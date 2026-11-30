@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { adminSettingsApi } from '../../api/adminSettingsApi.ts';
 import {
-  ShieldAlert,
   KeyRound,
   Mail,
   Eye,
@@ -72,14 +71,12 @@ export function AdminLoginPage() {
       {/* Top Utility Bar */}
       <div className="flex items-center justify-between max-w-5xl mx-auto w-full">
         <div className="flex items-center gap-2.5">
-          <div
-            className="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-sm shadow-md"
-            style={{
-              backgroundColor: 'var(--adm-primary)',
-              color: 'var(--adm-primary-contrast)',
-            }}
-          >
-            <ShieldAlert className="w-5 h-5" />
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center bg-white border border-zinc-200 p-1.5 shadow-sm shrink-0">
+            <img
+              src={`${import.meta.env.BASE_URL}qr-mark.svg`}
+              alt={siteTitle}
+              className="w-full h-full object-contain"
+            />
           </div>
           <div>
             <h1 className="text-sm font-bold tracking-tight" style={{ color: 'var(--adm-text)' }}>

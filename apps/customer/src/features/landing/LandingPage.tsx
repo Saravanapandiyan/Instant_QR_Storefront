@@ -4,7 +4,6 @@ import {
   UtensilsCrossed,
   Smartphone,
   Sparkles,
-  Clock,
   CheckCircle2,
 } from 'lucide-react';
 import { QRScannerModal } from './QRScannerModal.tsx';
@@ -17,11 +16,11 @@ export function LandingPage() {
       {/* Header */}
       <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-xl border-b border-zinc-200/80 px-4 sm:px-8 py-3.5 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl overflow-hidden shadow-sm border border-orange-200 shrink-0 bg-orange-50 flex items-center justify-center">
+          <div className="w-9 h-9 rounded-xl overflow-hidden shadow-sm border border-zinc-200 shrink-0 bg-white p-1.5 flex items-center justify-center">
             <img
-              src="/icons/pwa-192x192.png"
+              src="/qr-mark.svg"
               alt="InstaDine"
-              className="w-full h-full object-cover"
+              className="w-full h-full object-contain"
               onError={(e) => {
                 e.currentTarget.style.display = 'none';
               }}
@@ -158,8 +157,8 @@ export function LandingPage() {
       <footer className="border-t border-zinc-200 bg-white py-8 px-4 sm:px-8 text-xs text-zinc-500">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded-lg bg-orange-50 border border-orange-200 flex items-center justify-center">
-              <Clock className="w-3.5 h-3.5 text-orange-600" />
+            <div className="w-7 h-7 rounded-lg bg-white border border-zinc-200 p-1 flex items-center justify-center">
+              <img src="/qr-mark.svg" alt="InstaDine" className="w-full h-full object-contain" />
             </div>
             <span className="font-bold text-sm text-zinc-900">InstaDine</span>
           </div>

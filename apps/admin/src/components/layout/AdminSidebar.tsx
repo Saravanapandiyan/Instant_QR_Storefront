@@ -12,7 +12,6 @@ import {
   Sliders,
   Receipt,
   LogOut,
-  QrCode,
   Sun,
   Moon,
   HelpCircle,
@@ -78,14 +77,12 @@ export function AdminSidebar() {
           style={{ borderColor: 'var(--adm-border)' }}
         >
           <div className="flex items-center gap-2.5">
-            <div
-              className="w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs"
-              style={{
-                backgroundColor: 'var(--adm-primary)',
-                color: 'var(--adm-primary-contrast)',
-              }}
-            >
-              <QrCode className="w-4 h-4" />
+            <div className="w-8 h-8 rounded-lg flex items-center justify-center bg-white border border-zinc-200 p-1 shrink-0">
+              <img
+                src={`${import.meta.env.BASE_URL}qr-mark.svg`}
+                alt={siteTitle}
+                className="w-full h-full object-contain"
+              />
             </div>
             <div className="flex flex-col min-w-0">
               <span className="font-bold text-sm tracking-tight leading-none truncate" style={{ color: 'var(--adm-text)' }}>

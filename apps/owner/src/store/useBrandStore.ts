@@ -65,7 +65,7 @@ export const useBrandStore = create<BrandState>()(
                 const parts = document.title.split('|');
                 document.title = `${parts[0].trim()} | ${resolvedTitle}`;
               } else {
-                document.title = `${resolvedTitle} — Restaurant Portal`;
+                document.title = `${resolvedTitle} Owner`;
               }
 
               // Update favicon if provided

@@ -1,5 +1,4 @@
 import React from 'react';
-import { QrCode } from 'lucide-react';
 import { useBrandStore } from '../../store/useBrandStore';
 
 interface AppLogoProps {
@@ -38,13 +37,17 @@ export const AppLogo: React.FC<AppLogoProps> = ({
         />
       ) : (
         <div
-          className={`${dimensions.box} flex items-center justify-center shrink-0 ${
+          className={`${dimensions.box} flex items-center justify-center shrink-0 p-1 ${
             whiteLogo
-              ? 'bg-on-primary text-primary'
-              : 'bg-primary text-on-primary'
+              ? 'bg-on-primary'
+              : 'bg-white border border-zinc-200 shadow-xs'
           }`}
         >
-          <QrCode size={dimensions.icon} strokeWidth={2.4} />
+          <img
+            src={`${import.meta.env.BASE_URL}qr-mark.svg`}
+            alt={appName}
+            className="w-full h-full object-contain"
+          />
         </div>
       )}
 
