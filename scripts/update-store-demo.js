@@ -35,7 +35,6 @@ async function main() {
       demoUrl: 'https://ordzo.appkodes.in/',
       demo: {
         url: 'https://ordzo.appkodes.in/',
-        reset: 'every hour',
         channels: [
           {
             kind: 'web',

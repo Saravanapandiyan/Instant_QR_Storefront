@@ -121,22 +121,23 @@ export function QRScannerModal({ isOpen, onClose }: QRScannerModalProps) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fade-in">
-      <div className="relative w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-2xl shadow-2xl overflow-hidden text-white flex flex-col">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in">
+      <div className="relative w-full max-w-md bg-white border border-zinc-200 rounded-2xl shadow-2xl overflow-hidden text-zinc-900 flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-zinc-800">
+        <div className="flex items-center justify-between p-4 border-b border-zinc-200">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-orange-500/20 text-orange-400 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-orange-50 text-orange-600 flex items-center justify-center">
               <Camera className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-base font-semibold">Scan Storefront QR</h2>
-              <p className="text-xs text-zinc-400">Point your camera at a restaurant QR</p>
+              <h2 className="text-base font-semibold text-zinc-900">Scan Storefront QR</h2>
+              <p className="text-xs text-zinc-500">Point your camera at a restaurant QR</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors"
+            aria-label="Close scanner"
+            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -184,16 +185,16 @@ export function QRScannerModal({ isOpen, onClose }: QRScannerModalProps) {
           )}
         </div>
 
-        {/* Manual Slug or demo entry */}
-        <div className="p-4 bg-zinc-900 border-t border-zinc-800">
-          <p className="text-xs text-zinc-400 mb-2">Or enter branch link / slug directly:</p>
+        {/* Manual Slug entry */}
+        <div className="p-4 bg-zinc-50 border-t border-zinc-200">
+          <p className="text-xs text-zinc-500 mb-2">Or enter restaurant link / code directly:</p>
           <form onSubmit={handleManualSubmit} className="flex gap-2">
             <input
               type="text"
               value={manualSlug}
               onChange={(e) => setManualSlug(e.target.value)}
-              placeholder="e.g. ananda-non-veg-theppakulam"
-              className="flex-1 bg-zinc-800 border border-zinc-700 rounded-lg px-3 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-orange-500"
+              placeholder="e.g. restaurant-branch-slug"
+              className="flex-1 bg-white border border-zinc-300 rounded-lg px-3 py-2 text-xs text-zinc-900 placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
             />
             <button
               type="submit"

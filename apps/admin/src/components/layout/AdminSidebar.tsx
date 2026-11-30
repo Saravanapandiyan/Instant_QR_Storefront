@@ -203,7 +203,7 @@ export function AdminSidebar() {
                 {user?.name || 'Super Admin'}
               </span>
               <span className="text-[10px] truncate" style={{ color: 'var(--adm-muted)' }}>
-                {user?.email || 'admin@ordzo.io'}
+                {user?.email || 'admin@instadine.com'}
               </span>
             </div>
           </div>

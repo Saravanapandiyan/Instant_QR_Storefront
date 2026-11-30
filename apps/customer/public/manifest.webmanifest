@@ -1,6 +1,6 @@
 {
-  "name": "OrdZo — Customer Storefront",
-  "short_name": "OrdZo",
+  "name": "InstaDine — Customer Storefront",
+  "short_name": "InstaDine",
   "description": "Browse menus, dietary preferences, and place digital orders directly to the restaurant",
   "start_url": "/",
   "scope": "/",

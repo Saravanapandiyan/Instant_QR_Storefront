@@ -471,8 +471,8 @@ const ThermalReceiptBody: React.FC<ThermalReceiptBodyProps> = ({
         <div>Please visit again</div>
         <div className="text-[9px] text-neutral-600 pt-1">
           {isDineIn
-            ? `Instant QR Storefront • Table #${order.tableNumber || '-'}`
-            : 'Instant QR Storefront • Takeaway / Pickup'}
+            ? `InstaDine Storefront • Table #${order.tableNumber || '-'}`
+            : 'InstaDine Storefront • Takeaway / Pickup'}
         </div>
       </div>
     </div>

@@ -64,9 +64,9 @@ export class AiService {
   private async callGemini(
     payload: any,
     models: string[] = [
-      'gemini-3.5-flash',
       'gemini-3.1-flash-lite',
       'gemini-3.5-flash-lite',
+      'gemini-3.8-flash',
       'gemini-flash-latest',
     ],
   ): Promise<any> {
@@ -81,6 +81,7 @@ export class AiService {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(25000),
           },
         );
 
@@ -978,10 +979,13 @@ Do NOT include markdown backticks (\`\`\`json), comments, or introductory text. 
       productTransMap[prod.id] = { ...((prod.translations as Record<string, any>) || {}) };
     }
 
-    // Run translations in parallel across selected languages for ultra-fast response
-    const results = await Promise.allSettled(
-      validLanguages.map(async (lang) => {
-        const prompt = `You are a culinary translator and menu copywriting expert. Translate the provided restaurant menu category names, dish names, and dish descriptions accurately and appetizingly into ${lang.name} (${lang.nativeName}, ISO code: "${lang.code}").
+    // Run translations in batches of 2 languages to avoid API rate limits and timeouts
+    const results: PromiseSettledResult<{ langCode: string; parsed: any }>[] = [];
+    for (let i = 0; i < validLanguages.length; i += 2) {
+      const chunk = validLanguages.slice(i, i + 2);
+      const chunkResults = await Promise.allSettled(
+        chunk.map(async (lang) => {
+          const prompt = `You are a culinary translator and menu copywriting expert. Translate the provided restaurant menu category names, dish names, and dish descriptions accurately and appetizingly into ${lang.name} (${lang.nativeName}, ISO code: "${lang.code}").
 Ensure dish names that are typically transliterated (e.g. Biryani, Paneer, Tikka, Shawarma, Chai, Dosa) are phonetically transliterated into ${lang.nativeName} instead of meaningless literal translations. Descriptions should be rich, appetizing, and natural.
 
 Categories to translate:
@@ -1000,20 +1004,23 @@ Return strictly a JSON object with:
   ]
 }`;
 
-        const data = await this.callGemini({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            temperature: 0.3,
-            responseMimeType: 'application/json',
-          },
-        });
+          const data = await this.callGemini({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature: 0.3,
+              responseMimeType: 'application/json',
+              maxOutputTokens: 8192,
+            },
+          });
 
-        const respParts = data?.candidates?.[0]?.content?.parts || [];
-        const rawText = respParts.map((p: any) => p.text || '').join('\n').trim() || '{}';
-        const parsed = JSON.parse(rawText);
-        return { langCode: lang.code, parsed };
-      }),
-    );
+          const respParts = data?.candidates?.[0]?.content?.parts || [];
+          const rawText = respParts.map((p: any) => p.text || '').join('\n').trim() || '{}';
+          const parsed = JSON.parse(rawText);
+          return { langCode: lang.code, parsed };
+        }),
+      );
+      results.push(...chunkResults);
+    }
 
     let totalUpdated = 0;
     const successfullyTranslatedLangs: string[] = [];

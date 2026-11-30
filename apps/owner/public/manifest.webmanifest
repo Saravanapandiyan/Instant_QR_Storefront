@@ -1,6 +1,6 @@
 {
-  "name": "OrdZo — Restaurant Owner Portal",
-  "short_name": "OrdZo Owner",
+  "name": "InstaDine — Restaurant Owner Portal",
+  "short_name": "InstaDine Owner",
   "description": "Manage restaurant concepts, branches, live menu & stock availability",
   "start_url": "/owner/login?source=pwa",
   "scope": "/owner/",

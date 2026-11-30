@@ -151,7 +151,7 @@ export function AdminLoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@ordzo.io"
+                  placeholder="admin@instadine.com"
                   className="w-full h-10 pl-9 pr-3 rounded-xl text-xs border focus:outline-none focus:ring-1 transition-all"
                   style={{
                     backgroundColor: 'var(--adm-bg)',
