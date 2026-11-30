@@ -25,6 +25,26 @@ export class OrdersService {
     private readonly ordersGateway?: OrdersGateway,
   ) {}
 
+  private calculateDistanceMeters(
+    lat1: number,
+    lng1: number,
+    lat2: number,
+    lng2: number,
+  ): number {
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    const R = 6371000; // Earth radius in meters
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) *
+        Math.cos(toRad(lat2)) *
+        Math.sin(dLng / 2) *
+        Math.sin(dLng / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+  }
+
   // 1. Customer: Place new order with Cash
   async createOrder(dto: CreateOrderDto, storefrontToken?: string) {
     if (!dto.items || dto.items.length === 0) {
@@ -93,6 +113,27 @@ export class OrdersService {
       throw new BadRequestException(
         'This restaurant is currently unable to accept new digital orders due to credit limit. Please place your order directly at the counter.',
       );
+    }
+
+    // Verify customer is within the branch's configured geofence radius
+    if (branch.geofenceEnabled && branch.latitude != null && branch.longitude != null) {
+      if (dto.customerLat == null || dto.customerLng == null) {
+        throw new BadRequestException(
+          'Location access is required to verify you are at the restaurant. Please enable location and try again.',
+        );
+      }
+      const distanceMeters = this.calculateDistanceMeters(
+        dto.customerLat,
+        dto.customerLng,
+        branch.latitude,
+        branch.longitude,
+      );
+      const allowedRadius = branch.orderRadiusMeters ?? 100;
+      if (distanceMeters > allowedRadius) {
+        throw new BadRequestException(
+          `You are ${Math.round(distanceMeters)}m away from ${branch.name}. Orders can only be placed within ${allowedRadius}m of the restaurant.`,
+        );
+      }
     }
 
     // Extract product IDs

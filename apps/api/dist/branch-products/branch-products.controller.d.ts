@@ -32,8 +32,8 @@ export declare class BranchProductsController {
                 deletedAt: Date | null;
                 deletedBy: string | null;
                 restaurantId: string;
-                translations: import("@prisma/client/runtime/library").JsonValue | null;
                 sortOrder: number;
+                translations: import("@prisma/client/runtime/library").JsonValue | null;
             };
             branchProducts: {
                 id: string;
@@ -53,10 +53,10 @@ export declare class BranchProductsController {
             deletedAt: Date | null;
             deletedBy: string | null;
             restaurantId: string;
+            translations: import("@prisma/client/runtime/library").JsonValue | null;
             categoryId: string;
             basePrice: import("@prisma/client/runtime/library").Decimal;
             imageUrl: string | null;
-            translations: import("@prisma/client/runtime/library").JsonValue | null;
         })[];
         branches: {
             name: string;
@@ -70,6 +70,10 @@ export declare class BranchProductsController {
             deletedBy: string | null;
             restaurantId: string;
             address: string | null;
+            latitude: number | null;
+            longitude: number | null;
+            orderRadiusMeters: number;
+            geofenceEnabled: boolean;
             phone: string | null;
             countryCode: string | null;
             currency: string;
@@ -85,8 +89,8 @@ export declare class BranchProductsController {
             deletedAt: Date | null;
             deletedBy: string | null;
             restaurantId: string;
-            translations: import("@prisma/client/runtime/library").JsonValue | null;
             sortOrder: number;
+            translations: import("@prisma/client/runtime/library").JsonValue | null;
         }[];
     } & {
         description: string | null;
@@ -112,6 +116,10 @@ export declare class BranchProductsController {
             name: string;
             slug: string;
             address: string | null;
+            latitude: number | null;
+            longitude: number | null;
+            orderRadiusMeters: number;
+            geofenceEnabled: boolean;
             phone: string | null;
             countryCode: string | null;
             currency: string;
@@ -138,8 +146,8 @@ export declare class BranchProductsController {
             deletedAt: Date | null;
             deletedBy: string | null;
             restaurantId: string;
-            translations: import("@prisma/client/runtime/library").JsonValue | null;
             sortOrder: number;
+            translations: import("@prisma/client/runtime/library").JsonValue | null;
         }[];
         items: {
             id: string;

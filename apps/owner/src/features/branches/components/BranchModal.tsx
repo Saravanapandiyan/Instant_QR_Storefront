@@ -2,11 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Store, MapPin, Phone, ArrowRight, X, AlertCircle, Coins } from 'lucide-react';
+import { Store, Phone, ArrowRight, X, AlertCircle } from 'lucide-react';
 import { Button, Input } from '../../../components/ui';
 import { useRestaurants } from '../../restaurants/hooks/useRestaurants';
 import { SUPPORTED_CURRENCIES } from '../../../config/currencies.config';
 import { getCustomerDisplayHost, useEncryptedBranchTokens } from '../../../lib/urls';
+import { BranchLocationPicker } from './BranchLocationPicker';
 import type { Branch, CreateBranchInput } from '@instant-qr/shared-types';
 
 const branchSchema = z.object({
@@ -16,7 +17,7 @@ const branchSchema = z.object({
     .string()
     .regex(/^[a-z0-9-]*$/, 'Slug can only contain lowercase letters, numbers, and hyphens')
     .optional(),
-  address: z.string().optional(),
+  address: z.string().trim().min(3, 'Physical address is required'),
   countryCode: z.string().optional(),
   phone: z.string().optional(),
   currency: z.string().optional(),
@@ -51,6 +52,11 @@ export const BranchModal: React.FC<BranchModalProps> = ({
 }) => {
   const { restaurants } = useRestaurants();
   const [serverError, setServerError] = useState<string | null>(null);
+  const [latitude, setLatitude] = useState<number | null>(null);
+  const [longitude, setLongitude] = useState<number | null>(null);
+  const [orderRadiusMeters, setOrderRadiusMeters] = useState<number>(100);
+  const [geofenceEnabled, setGeofenceEnabled] = useState<boolean>(true);
+  const [locationError, setLocationError] = useState<string | null>(null);
 
   const isEditing = Boolean(initialData);
 
@@ -99,6 +105,10 @@ export const BranchModal: React.FC<BranchModalProps> = ({
         phone: initialData.phone || '',
         currency: initialData.currency || 'INR',
       });
+      setLatitude(initialData.latitude ?? null);
+      setLongitude(initialData.longitude ?? null);
+      setOrderRadiusMeters(initialData.orderRadiusMeters ?? 100);
+      setGeofenceEnabled(initialData.geofenceEnabled ?? true);
     } else {
       const parentRest = restaurants.find((r) => r.id === (defaultRestaurantId || restaurants[0]?.id));
       reset({
@@ -110,19 +120,35 @@ export const BranchModal: React.FC<BranchModalProps> = ({
         phone: '',
         currency: parentRest?.defaultCurrency || 'INR',
       });
+      setLatitude(null);
+      setLongitude(null);
+      setOrderRadiusMeters(100);
+      setGeofenceEnabled(true);
     }
     setServerError(null);
+    setLocationError(null);
   }, [initialData, defaultRestaurantId, restaurants, reset, isOpen]);
 
   if (!isOpen) return null;
 
   const onFormSubmit = async (values: BranchFormValues) => {
     setServerError(null);
+    setLocationError(null);
+
+    if (latitude == null || longitude == null) {
+      setLocationError('Please select a suggested address, click Use Current Location, or tap the map to set the store pin.');
+      return;
+    }
+
     try {
       const payload: any = {
         name: values.name.trim(),
         slug: values.slug?.trim() || undefined,
-        address: values.address?.trim() || undefined,
+        address: values.address.trim(),
+        latitude,
+        longitude,
+        orderRadiusMeters,
+        geofenceEnabled,
         countryCode: values.countryCode || undefined,
         phone: values.phone?.trim() || undefined,
         currency: values.currency || 'INR',
@@ -182,8 +208,9 @@ export const BranchModal: React.FC<BranchModalProps> = ({
           </button>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit(onFormSubmit)} className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4" noValidate>
+        {/* Form Body + Fixed Footer */}
+        <form onSubmit={handleSubmit(onFormSubmit)} className="flex flex-col flex-1 min-h-0" noValidate>
+          <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
           {serverError && (
             <div className="p-3 rounded-[8px] bg-danger/10 border border-danger/25 text-danger text-xs flex items-center gap-2">
               <AlertCircle size={15} className="shrink-0" />
@@ -265,12 +292,22 @@ export const BranchModal: React.FC<BranchModalProps> = ({
             </span>
           </div>
 
-          <Input
-            label="Physical Address"
-            placeholder="e.g. 102 Main Street, Suite 4"
-            error={errors.address?.message}
-            prefixElement={<MapPin size={15} />}
-            {...register('address')}
+          <BranchLocationPicker
+            address={watch('address') || ''}
+            onAddressChange={(val) => setValue('address', val, { shouldValidate: true })}
+            latitude={latitude}
+            longitude={longitude}
+            onCoordinatesChange={(lat, lng) => {
+              setLatitude(lat);
+              setLongitude(lng);
+              setLocationError(null);
+            }}
+            orderRadiusMeters={orderRadiusMeters}
+            onRadiusChange={setOrderRadiusMeters}
+            geofenceEnabled={geofenceEnabled}
+            onGeofenceEnabledChange={setGeofenceEnabled}
+            addressError={errors.address?.message}
+            locationError={locationError || undefined}
           />
 
           {/* Phone with Country Code */}
@@ -302,8 +339,10 @@ export const BranchModal: React.FC<BranchModalProps> = ({
             </div>
           </div>
 
-          {/* Actions */}
-          <div className="pt-3 pb-1 flex items-center justify-end gap-2.5 border-t border-border shrink-0 bg-surface sticky bottom-0">
+          </div>
+
+          {/* Actions Footer */}
+          <div className="px-4 sm:px-5 py-3 flex items-center justify-end gap-2.5 border-t border-border shrink-0 bg-surface">
             <Button type="button" variant="ghost" size="md" onClick={onClose}>
               Cancel
             </Button>

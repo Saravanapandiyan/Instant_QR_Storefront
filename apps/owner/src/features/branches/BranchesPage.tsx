@@ -503,12 +503,12 @@ export const BranchesPage: React.FC = () => {
                   </div>
 
                   {/* Card Bottom Actions */}
-                  <div className="px-2.5 sm:px-4 py-2.5 bg-surface-2/60 border-t border-border flex items-center justify-between gap-1 sm:gap-2">
-                    <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
+                  <div className="px-3 sm:px-4 py-2.5 bg-surface-2/60 border-t border-border flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
                       <button
                         type="button"
                         onClick={() => navigate(`${ROUTES.MENU}?tab=branch&branchId=${branch.id}`)}
-                        className="px-1.5 sm:px-2.5 h-7 sm:h-8 rounded-[6px] bg-surface border border-border hover:border-primary/40 text-[11px] sm:text-xs font-semibold text-text flex items-center gap-1 sm:gap-1.5 transition-colors cursor-pointer shadow-2xs whitespace-nowrap shrink-0"
+                        className="px-2 sm:px-2.5 h-7 sm:h-8 rounded-[6px] bg-surface border border-border hover:border-primary/40 text-[11px] sm:text-xs font-semibold text-text flex items-center gap-1 sm:gap-1.5 transition-colors cursor-pointer shadow-2xs whitespace-nowrap shrink-0"
                       >
                         <UtensilsCrossed size={11} className="text-primary shrink-0 sm:w-3 sm:h-3" />
                         <span>Stock &amp; Menu</span>
@@ -517,7 +517,7 @@ export const BranchesPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setTableQrBranch(branch)}
-                        className="px-1.5 sm:px-2.5 h-7 sm:h-8 rounded-[6px] bg-primary/10 border border-primary/20 hover:bg-primary/20 text-[11px] sm:text-xs font-bold text-primary flex items-center gap-1 sm:gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        className="px-2 sm:px-2.5 h-7 sm:h-8 rounded-[6px] bg-primary/10 border border-primary/20 hover:bg-primary/20 text-[11px] sm:text-xs font-bold text-primary flex items-center gap-1 sm:gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                         title="Download or Print Table QR Codes"
                       >
                         <QrCode size={11} className="shrink-0 sm:w-3 sm:h-3" />
@@ -525,7 +525,7 @@ export const BranchesPage: React.FC = () => {
                       </button>
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="flex items-center gap-1 ml-auto shrink-0">
                       {can('branches', 'edit') && (
                         <button
                           type="button"

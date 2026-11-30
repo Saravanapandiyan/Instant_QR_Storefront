@@ -80,18 +80,22 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div
+      className="fixed inset-0 z-50 bg-black/65 flex items-end sm:items-center justify-center p-0 sm:p-4 overscroll-contain"
+      onClick={onClose}
+    >
       <div
-        className="w-full sm:max-w-md max-h-[85vh] sm:rounded-3xl rounded-t-3xl border shadow-2xl flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom duration-200"
+        className="w-full sm:max-w-md max-h-[85dvh] sm:rounded-3xl rounded-t-3xl border shadow-2xl flex flex-col overflow-hidden"
         style={{
           backgroundColor: 'var(--sf-surface)',
           borderColor: 'var(--sf-border)',
           color: 'var(--sf-text)',
         }}
+        onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div
-          className="p-4 border-b flex items-center justify-between"
+          className="p-4 border-b flex items-center justify-between shrink-0"
           style={{ borderColor: 'var(--sf-border)' }}
         >
           <div className="flex items-center gap-2.5">
@@ -118,7 +122,10 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
         </div>
 
         {/* Orders List */}
-        <div className="p-4 overflow-y-auto space-y-3.5 flex-1">
+        <div
+          className="p-3.5 sm:p-4 flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
           {orders.length === 0 ? (
             <div className="py-12 text-center space-y-3">
               <div
@@ -146,7 +153,7 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
                   onClick={() => {
                     onSelectOrder(order.id);
                   }}
-                  className={`p-4 rounded-2xl border transition-all cursor-pointer hover:shadow-md active:scale-[0.99] relative overflow-hidden ${
+                  className={`p-3.5 sm:p-4 rounded-2xl border transition-all cursor-pointer hover:shadow-md active:scale-[0.99] relative ${
                     isActive ? 'border-primary ring-1 ring-primary/20' : ''
                   }`}
                   style={{
@@ -221,7 +228,7 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
 
         {/* Footer */}
         <div
-          className="p-3 border-t text-center text-[11px] opacity-60"
+          className="p-3 border-t text-center text-[11px] opacity-60 shrink-0"
           style={{ borderColor: 'var(--sf-border)' }}
         >
           Orders placed on this device are automatically tracked in real-time.

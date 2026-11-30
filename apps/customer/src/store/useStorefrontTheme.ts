@@ -75,6 +75,7 @@ export function useStorefrontTheme(themeConfig?: StorefrontThemeConfig | null) {
         };
 
     const root = document.documentElement;
+    root.classList.toggle('dark', isDarkMode);
 
     root.style.setProperty('--sf-primary', active.primary);
     root.style.setProperty('--sf-primary-contrast', getContrastColor(active.primary));

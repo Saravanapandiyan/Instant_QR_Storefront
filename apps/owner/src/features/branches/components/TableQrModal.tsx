@@ -136,11 +136,29 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
   const [showAddForm, setShowAddForm] = useState<boolean>(false);
   const [isBulk, setIsBulk] = useState<boolean>(true);
   const [newPrefix, setNewPrefix] = useState<string>('Table ');
-  const [newStart, setNewStart] = useState<number>(1);
-  const [newCount, setNewCount] = useState<number>(6);
+  const [newStart, setNewStart] = useState<string>('1');
+  const [newCount, setNewCount] = useState<string>('6');
   const [newSection, setNewSection] = useState<string>('Main Room');
   const [newCapacity, setNewCapacity] = useState<number>(4);
   const [isCreating, setIsCreating] = useState<boolean>(false);
+
+  const getNextStartNumber = (tableList: RestaurantTable[], prefix: string) => {
+    const trimmed = (prefix || 'Table').trim().toLowerCase();
+    let maxNum = 0;
+    for (const t of tableList) {
+      const name = t.tableNumber.trim();
+      const lower = name.toLowerCase();
+      if (!trimmed || lower.startsWith(trimmed)) {
+        const rest = trimmed ? name.slice(trimmed.length).trim() : name;
+        const match = rest.match(/^(\d+)$/);
+        if (match) {
+          const num = parseInt(match[1], 10);
+          if (num > maxNum) maxNum = num;
+        }
+      }
+    }
+    return maxNum + 1;
+  };
 
   // Table Editing state
   const [editingTableId, setEditingTableId] = useState<string | null>(null);
@@ -173,12 +191,29 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
       }
       if (isCancelled?.()) return;
 
+      const parseTableSortKey = (name: string) => {
+        const match = name.trim().match(/^(.*?)(\d+)$/);
+        if (!match) return null;
+        return { prefix: match[1].trim().toLowerCase(), num: parseInt(match[2], 10) };
+      };
+      const sortedData = [...data].sort((a, b) => {
+        const keyA = parseTableSortKey(a.tableNumber);
+        const keyB = parseTableSortKey(b.tableNumber);
+        if (keyA && keyB && keyA.prefix === keyB.prefix && keyA.num !== keyB.num) {
+          return keyA.num - keyB.num;
+        }
+        return a.tableNumber.localeCompare(b.tableNumber, undefined, {
+          numeric: true,
+          sensitivity: 'base',
+        });
+      });
       setEncryptedTableTokens(tokens);
-      setTables(data);
+      setTables(sortedData);
+      setNewStart(String(getNextStartNumber(sortedData, newPrefix)));
       // Select all tables by default
-      setSelectedIds(data.map((t) => t.id));
-      if (data.length > 0 && !previewTableId) {
-        setPreviewTableId(data[0].id);
+      setSelectedIds(sortedData.map((t) => t.id));
+      if (sortedData.length > 0 && !previewTableId) {
+        setPreviewTableId(sortedData[0].id);
       }
     } catch (err: any) {
       if (!isCancelled?.()) {
@@ -246,26 +281,55 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
   const activePreviewTable =
     tables.find((t) => t.id === previewTableId) || selectedTables[0] || tables[0];
 
+  const nextStartNumber = getNextStartNumber(tables, newPrefix);
+  const parsedStart = parseInt(newStart, 10);
+  const parsedCount = isBulk ? Math.min(50, parseInt(newCount, 10) || 0) : 1;
+  const trimmedPrefix = newPrefix.trim() || 'Table';
+  const targetNames =
+    !Number.isNaN(parsedStart) && parsedStart >= 1 && parsedCount >= 1
+      ? Array.from({ length: parsedCount }, (_, idx) => `${trimmedPrefix} ${parsedStart + idx}`)
+      : [];
+  const existingNameSet = new Set(tables.map((t) => t.tableNumber.trim().toLowerCase()));
+  const newNames = targetNames.filter((name) => !existingNameSet.has(name.toLowerCase()));
+  const duplicateCount = targetNames.length - newNames.length;
+
   const handleCreateTables = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (Number.isNaN(parsedStart) || parsedStart < 1) {
+      toast.error('Start # must be at least 1');
+      return;
+    }
+    if (isBulk && (Number.isNaN(parsedCount) || parsedCount < 1)) {
+      toast.error('Please enter how many tables to generate');
+      return;
+    }
+    if (newNames.length === 0) {
+      toast.error(
+        `${targetNames[0]}${targetNames.length > 1 ? ` – ${targetNames[targetNames.length - 1]}` : ''} already exist. Start from #${nextStartNumber} to add new tables.`,
+      );
+      return;
+    }
+
     setIsCreating(true);
     try {
       if (isBulk) {
         await branchesApi.bulkCreateTables(branch.id, {
           prefix: newPrefix,
-          startNumber: newStart,
-          count: newCount,
+          startNumber: parsedStart,
+          count: parsedCount,
           section: newSection,
-          capacity: Number(newCapacity) || 4,
         });
-        toast.success(`Generated ${newCount} tables successfully!`);
+        toast.success(
+          duplicateCount > 0
+            ? `Added ${newNames.length} new table${newNames.length === 1 ? '' : 's'} (${duplicateCount} already existed)`
+            : `Generated ${newNames.length} table${newNames.length === 1 ? '' : 's'} successfully!`,
+        );
       } else {
         await branchesApi.createTable(branch.id, {
-          tableNumber: `${newPrefix}${newStart}`.trim(),
+          tableNumber: `${trimmedPrefix} ${parsedStart}`.trim(),
           section: newSection,
-          capacity: Number(newCapacity) || 4,
         });
-        toast.success(`Table created successfully!`);
+        toast.success(`Table ${trimmedPrefix} ${parsedStart} created successfully!`);
       }
       setShowAddForm(false);
       await fetchTables();
@@ -400,7 +464,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
       {createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
         <div
-          className="relative w-full max-w-4xl bg-surface border border-border rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
+          className="relative w-full max-w-4xl bg-surface border border-border rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
           onClick={(e) => e.stopPropagation()}
         >
           {/* =========================================================================
@@ -457,7 +521,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
               </div>
 
               {/* Scrollable Body */}
-              <div className="flex-1 overflow-y-auto">
+              <div className="flex-1 min-h-0 max-h-[calc(90vh-140px)] overflow-y-auto">
                 {/* Mobile Primary Actions (< lg) */}
                 <div className="lg:hidden px-4 pt-3 pb-2.5 border-b border-border bg-surface grid grid-cols-2 gap-2">
                   <button
@@ -518,10 +582,19 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => setShowAddForm(!showAddForm)}
+                      onClick={() => {
+                        if (!showAddForm) {
+                          setNewStart(String(nextStartNumber));
+                        }
+                        setShowAddForm(!showAddForm);
+                      }}
                       className="px-2.5 sm:px-3 py-1.5 rounded-xl border border-border bg-surface-2 text-text hover:bg-surface text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
                     >
-                      <Plus className="w-3.5 h-3.5 shrink-0" />
+                      {showAddForm ? (
+                        <X className="w-3.5 h-3.5 shrink-0" />
+                      ) : (
+                        <Plus className="w-3.5 h-3.5 shrink-0" />
+                      )}
                       <span>{showAddForm ? 'Cancel' : 'Add Tables'}</span>
                     </button>
                   </div>
@@ -559,7 +632,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                     <div>
                       <label className="text-[11px] font-bold text-muted block mb-1">Prefix</label>
                       <input
@@ -572,12 +645,29 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                     </div>
 
                     <div>
-                      <label className="text-[11px] font-bold text-muted block mb-1">Start #</label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-[11px] font-bold text-muted">Start #</label>
+                        <button
+                          type="button"
+                          onClick={() => setNewStart(String(nextStartNumber))}
+                          className="text-[10px] font-bold text-primary hover:underline cursor-pointer"
+                          title={`Use next available #${nextStartNumber}`}
+                        >
+                          Next: #{nextStartNumber}
+                        </button>
+                      </div>
                       <input
                         type="number"
                         min={1}
+                        inputMode="numeric"
                         value={newStart}
-                        onChange={(e) => setNewStart(Number(e.target.value))}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          if (val === '' || /^\d+$/.test(val)) {
+                            setNewStart(val);
+                          }
+                        }}
+                        placeholder={String(nextStartNumber)}
                         className="w-full px-3 py-1.5 rounded-xl border border-border bg-surface text-text font-medium focus:outline-none focus:ring-1 focus:ring-primary"
                       />
                     </div>
@@ -589,8 +679,15 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                           type="number"
                           min={1}
                           max={50}
+                          inputMode="numeric"
                           value={newCount}
-                          onChange={(e) => setNewCount(Number(e.target.value))}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            if (val === '' || /^\d+$/.test(val)) {
+                              setNewCount(val);
+                            }
+                          }}
+                          placeholder="1 - 50"
                           className="w-full px-3 py-1.5 rounded-xl border border-border bg-surface text-text font-medium focus:outline-none focus:ring-1 focus:ring-primary"
                         />
                       </div>
@@ -606,40 +703,49 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                         className="w-full px-3 py-1.5 rounded-xl border border-border bg-surface text-text font-medium focus:outline-none focus:ring-1 focus:ring-primary"
                       />
                     </div>
-
-                    <div>
-                      <label className="text-[11px] font-bold text-muted block mb-1">Capacity (Seats)</label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={50}
-                        value={newCapacity}
-                        onChange={(e) => setNewCapacity(Number(e.target.value))}
-                        className="w-full px-3 py-1.5 rounded-xl border border-border bg-surface text-text font-medium focus:outline-none focus:ring-1 focus:ring-primary"
-                        placeholder="4"
-                      />
-                    </div>
                   </div>
 
-                  <div className="flex items-center justify-end gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setShowAddForm(false)}
-                      className="px-3 py-1.5 rounded-xl border border-border bg-surface text-muted hover:text-text font-semibold text-xs"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={isCreating}
-                      className="px-4 py-1.5 rounded-xl bg-primary text-on-primary font-bold text-xs hover:bg-primary-hover shadow-xs disabled:opacity-50"
-                    >
-                      {isCreating
-                        ? 'Generating...'
-                        : isBulk
-                        ? `Generate ${newCount} Tables`
-                        : 'Create Table'}
-                    </button>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                    <div className="text-[11px]">
+                      {targetNames.length > 0 && newNames.length === 0 ? (
+                        <span className="text-amber-600 font-semibold">
+                          {targetNames[0]}
+                          {targetNames.length > 1 ? ` – ${targetNames[targetNames.length - 1]}` : ''} already exist.
+                          Start from #{nextStartNumber} to add new tables.
+                        </span>
+                      ) : targetNames.length > 0 ? (
+                        <span className="text-muted">
+                          Will create:{' '}
+                          <strong className="text-text">
+                            {targetNames[0]}
+                            {targetNames.length > 1 ? ` – ${targetNames[targetNames.length - 1]}` : ''}
+                          </strong>
+                          {duplicateCount > 0 && (
+                            <span className="text-amber-600 ml-1">({duplicateCount} already exist)</span>
+                          )}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="flex items-center justify-end gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setShowAddForm(false)}
+                        className="px-3 py-1.5 rounded-xl border border-border bg-surface text-muted hover:text-text font-semibold text-xs"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={isCreating || !newStart || (isBulk && (!newCount || parsedCount < 1))}
+                        className="px-4 py-1.5 rounded-xl bg-primary text-on-primary font-bold text-xs hover:bg-primary-hover shadow-xs disabled:opacity-50"
+                      >
+                        {isCreating
+                          ? 'Generating...'
+                          : isBulk
+                          ? `Generate ${parsedCount} ${parsedCount === 1 ? 'Table' : 'Tables'}`
+                          : 'Create Table'}
+                      </button>
+                    </div>
                   </div>
                 </form>
               )}
@@ -691,23 +797,13 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                                 className="w-full px-3 py-1.5 rounded-lg border border-primary bg-surface text-text text-xs font-bold focus:outline-none"
                                 placeholder="Table 1"
                               />
-                              <div className="grid grid-cols-2 gap-2">
-                                <input
-                                  type="text"
-                                  value={editSection}
-                                  onChange={(e) => setEditSection(e.target.value)}
-                                  className="w-full px-3 py-1.5 rounded-lg border border-border bg-surface text-text text-xs focus:outline-none"
-                                  placeholder="Main Room"
-                                />
-                                <input
-                                  type="number"
-                                  min={1}
-                                  max={50}
-                                  value={editCapacity}
-                                  onChange={(e) => setEditCapacity(Number(e.target.value))}
-                                  className="w-full px-3 py-1.5 rounded-lg border border-border bg-surface text-text text-xs font-medium focus:outline-none"
-                                />
-                              </div>
+                              <input
+                                type="text"
+                                value={editSection}
+                                onChange={(e) => setEditSection(e.target.value)}
+                                className="w-full px-3 py-1.5 rounded-lg border border-border bg-surface text-text text-xs focus:outline-none"
+                                placeholder="Main Room"
+                              />
                               <div className="flex items-center justify-end gap-2">
                                 <button
                                   type="button"
@@ -768,10 +864,6 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
 
                             <div className="flex items-center justify-between gap-2 text-[11px] text-muted pl-6">
                               <span>{table.section || 'Main Room'}</span>
-                              <span className="inline-flex items-center gap-1 shrink-0">
-                                <Users className="w-3 h-3" />
-                                {table.capacity || 4} Guests
-                              </span>
                             </div>
 
                             <div className="flex items-center justify-between gap-2 pl-6 pt-1">
@@ -836,10 +928,10 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                     </div>
 
                     {/* Desktop Table (lg+) */}
-                    <div className="hidden lg:block overflow-x-auto">
+                    <div className="hidden lg:block">
                       <table className="w-full text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-border bg-surface-2/60">
+                    <thead className="sticky top-0 z-10 bg-surface shadow-2xs">
+                      <tr className="border-b border-border bg-surface-2/80 backdrop-blur-xs">
                         <th className="py-3 px-4 w-10 text-center">
                           <button
                             type="button"
@@ -856,7 +948,6 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                         </th>
                         <th className="py-3 px-4 font-bold text-text">Table Name</th>
                         <th className="py-3 px-4 font-bold text-text">Section</th>
-                        <th className="py-3 px-4 font-bold text-text">Capacity</th>
                         <th className="py-3 px-4 font-bold text-text">Unique QR URL</th>
                         <th className="py-3 px-4 font-bold text-text">Status</th>
                         <th className="py-3 px-4 text-right font-bold text-text">Actions</th>
@@ -891,19 +982,6 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                                   className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-surface text-text text-xs focus:outline-none"
                                   placeholder="Main Room"
                                 />
-                              </td>
-                              <td className="py-3 px-4">
-                                <div className="flex items-center gap-1">
-                                  <input
-                                    type="number"
-                                    min={1}
-                                    max={50}
-                                    value={editCapacity}
-                                    onChange={(e) => setEditCapacity(Number(e.target.value))}
-                                    className="w-20 px-2 py-1.5 rounded-lg border border-border bg-surface text-text text-xs font-medium focus:outline-none"
-                                  />
-                                  <span className="text-muted text-[11px]">seats</span>
-                                </div>
                               </td>
                               <td className="py-3 px-4 text-muted font-mono text-[11px] truncate max-w-xs">
                                 {qrUrl}
@@ -974,13 +1052,6 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
 
                             <td className="py-3.5 px-4 text-muted font-medium">
                               {table.section || 'Main Room'}
-                            </td>
-
-                            <td className="py-3.5 px-4 text-muted font-medium">
-                              <div className="flex items-center gap-1.5">
-                                <Users className="w-3.5 h-3.5 text-muted" />
-                                <span>{table.capacity || 4} Guests</span>
-                              </div>
                             </td>
 
                             <td className="py-3.5 px-4 text-muted">
@@ -1088,7 +1159,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
               (Ensures Download and Print both use the EXACT chosen design, matching Image 3)
               ========================================================================= */}
           {viewStep === 'design' && (
-            <div className="flex flex-col flex-1 overflow-hidden">
+            <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
               {/* Header */}
               <div className="border-b border-border bg-surface-2/40 shrink-0">
                 <div className="flex items-center justify-between gap-2 px-4 sm:px-6 py-3 sm:py-4">
@@ -1155,12 +1226,12 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
               </div>
 
               {/* Two Column Layout: Design Controls (Left) vs Real-Time Preview (Right) */}
-              <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
+              <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
                 {/* Left Controls Column */}
                 <div
                   className={`${
                     designMobileTab === 'customize' ? 'block' : 'hidden'
-                  } lg:block flex-1 p-4 sm:p-6 overflow-y-auto space-y-5 border-b lg:border-b-0 lg:border-r border-border`}
+                  } lg:block flex-1 min-h-0 p-4 sm:p-6 overflow-y-auto space-y-5 border-b lg:border-b-0 lg:border-r border-border`}
                 >
                   {/* 1. Stand Template Selection */}
                   <div className="space-y-2">

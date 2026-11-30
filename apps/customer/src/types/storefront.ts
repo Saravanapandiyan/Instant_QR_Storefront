@@ -6,6 +6,10 @@ export interface StorefrontBranch {
   name: string;
   slug: string;
   address: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  orderRadiusMeters?: number;
+  geofenceEnabled?: boolean;
   phone: string | null;
   countryCode: string | null;
   currency: string;

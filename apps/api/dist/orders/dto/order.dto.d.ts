@@ -14,6 +14,8 @@ export declare class CreateOrderDto {
     paymentMethod?: PaymentMethod;
     turnstileToken?: string;
     language?: string;
+    customerLat?: number;
+    customerLng?: number;
     items: OrderItemDto[];
 }
 export declare class UpdateOrderStatusDto {

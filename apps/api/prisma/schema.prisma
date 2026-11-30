@@ -126,12 +126,16 @@ model StaffMember {
 
 // 6. Branch Model (Physical Storefront Location with QR Code)
 model Branch {
-  id            String          @id @default(uuid())
-  restaurantId  String
-  name          String
-  slug          String          @unique // Customer QR scan storefront slug: /r/:slug
-  address       String?
-  phone         String?
+  id                String          @id @default(uuid())
+  restaurantId      String
+  name              String
+  slug              String          @unique // Customer QR scan storefront slug: /r/:slug
+  address           String?
+  latitude          Float?
+  longitude         Float?
+  orderRadiusMeters Int             @default(100)
+  geofenceEnabled   Boolean         @default(true)
+  phone             String?
   countryCode   String?
   currency      String          @default("INR")
   isActive      Boolean         @default(true)

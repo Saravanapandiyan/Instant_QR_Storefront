@@ -67,7 +67,7 @@ async function bootstrap() {
         transform: true,
     }));
     const config = new swagger_1.DocumentBuilder()
-        .setTitle('OrdZo API')
+        .setTitle('InstaDine API')
         .setDescription('Multi-restaurant in-store QR ordering platform API')
         .setVersion('1.0')
         .addTag('auth', 'Restaurant owner authentication & profile')

@@ -6,6 +6,7 @@ export declare class OrdersService {
     private readonly ordersGateway?;
     private readonly logger;
     constructor(prisma: PrismaService, ordersGateway?: OrdersGateway | undefined);
+    private calculateDistanceMeters;
     createOrder(dto: CreateOrderDto, storefrontToken?: string): Promise<{
         message: string;
         order: {
@@ -29,8 +30,8 @@ export declare class OrdersService {
                 product: {
                     name: string;
                     id: string;
-                    imageUrl: string | null;
                     translations: import("@prisma/client/runtime/library").JsonValue;
+                    imageUrl: string | null;
                 };
             } & {
                 id: string;
@@ -89,8 +90,8 @@ export declare class OrdersService {
             product: {
                 name: string;
                 id: string;
-                imageUrl: string | null;
                 translations: import("@prisma/client/runtime/library").JsonValue;
+                imageUrl: string | null;
             };
         } & {
             id: string;
@@ -277,8 +278,8 @@ export declare class OrdersService {
                 product: {
                     name: string;
                     id: string;
-                    imageUrl: string | null;
                     translations: import("@prisma/client/runtime/library").JsonValue;
+                    imageUrl: string | null;
                 };
             } & {
                 id: string;

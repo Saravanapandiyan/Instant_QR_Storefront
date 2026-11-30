@@ -17,6 +17,10 @@ class CreateBranchDto {
     name;
     slug;
     address;
+    latitude;
+    longitude;
+    orderRadiusMeters;
+    geofenceEnabled;
     countryCode;
     phone;
     currency;
@@ -53,14 +57,58 @@ __decorate([
     __metadata("design:type", String)
 ], CreateBranchDto.prototype, "slug", void 0);
 __decorate([
-    (0, swagger_1.ApiPropertyOptional)({
+    (0, swagger_1.ApiProperty)({
         example: '102 Main Street, Suite 4',
         description: 'Physical address of this branch location',
     }),
     (0, class_validator_1.IsString)(),
-    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsNotEmpty)({ message: 'Physical address is required' }),
     __metadata("design:type", String)
 ], CreateBranchDto.prototype, "address", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({
+        example: 9.9252,
+        description: 'Branch latitude coordinate for in-store geofencing',
+    }),
+    (0, class_validator_1.IsNumber)(),
+    (0, class_validator_1.Min)(-90),
+    (0, class_validator_1.Max)(90),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", Number)
+], CreateBranchDto.prototype, "latitude", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({
+        example: 78.1198,
+        description: 'Branch longitude coordinate for in-store geofencing',
+    }),
+    (0, class_validator_1.IsNumber)(),
+    (0, class_validator_1.Min)(-180),
+    (0, class_validator_1.Max)(180),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", Number)
+], CreateBranchDto.prototype, "longitude", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({
+        example: 100,
+        description: 'Allowed ordering radius in meters around the branch coordinates',
+        default: 100,
+    }),
+    (0, class_validator_1.IsInt)(),
+    (0, class_validator_1.Min)(10),
+    (0, class_validator_1.Max)(5000),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", Number)
+], CreateBranchDto.prototype, "orderRadiusMeters", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({
+        example: true,
+        description: 'Whether customers must be within the branch radius to place orders',
+        default: true,
+    }),
+    (0, class_validator_1.IsBoolean)(),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", Boolean)
+], CreateBranchDto.prototype, "geofenceEnabled", void 0);
 __decorate([
     (0, swagger_1.ApiPropertyOptional)({
         example: '+1',

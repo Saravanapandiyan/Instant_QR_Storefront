@@ -24,6 +24,19 @@ let OrdersService = OrdersService_1 = class OrdersService {
         this.prisma = prisma;
         this.ordersGateway = ordersGateway;
     }
+    calculateDistanceMeters(lat1, lng1, lat2, lng2) {
+        const toRad = (deg) => (deg * Math.PI) / 180;
+        const R = 6371000;
+        const dLat = toRad(lat2 - lat1);
+        const dLng = toRad(lng2 - lng1);
+        const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(toRad(lat1)) *
+                Math.cos(toRad(lat2)) *
+                Math.sin(dLng / 2) *
+                Math.sin(dLng / 2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        return R * c;
+    }
     async createOrder(dto, storefrontToken) {
         if (!dto.items || dto.items.length === 0) {
             throw new common_1.BadRequestException('Order must contain at least one item.');
@@ -79,6 +92,16 @@ let OrdersService = OrdersService_1 = class OrdersService {
         }
         if ((branch.restaurant.creditBalance ?? 0) <= -20) {
             throw new common_1.BadRequestException('This restaurant is currently unable to accept new digital orders due to credit limit. Please place your order directly at the counter.');
+        }
+        if (branch.geofenceEnabled && branch.latitude != null && branch.longitude != null) {
+            if (dto.customerLat == null || dto.customerLng == null) {
+                throw new common_1.BadRequestException('Location access is required to verify you are at the restaurant. Please enable location and try again.');
+            }
+            const distanceMeters = this.calculateDistanceMeters(dto.customerLat, dto.customerLng, branch.latitude, branch.longitude);
+            const allowedRadius = branch.orderRadiusMeters ?? 100;
+            if (distanceMeters > allowedRadius) {
+                throw new common_1.BadRequestException(`You are ${Math.round(distanceMeters)}m away from ${branch.name}. Orders can only be placed within ${allowedRadius}m of the restaurant.`);
+            }
         }
         const productIds = dto.items.map((i) => i.productId);
         const products = await this.prisma.product.findMany({

@@ -28,6 +28,9 @@ import {
   Sparkles,
   ExternalLink,
   HelpCircle,
+  Menu,
+  X,
+  MapPin,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { usePWAInstall } from '../../hooks/usePWAInstall.ts';
@@ -38,7 +41,8 @@ import {
   fetchPlatformBranding,
   type PlatformBranding,
 } from '../../api/storefrontApi.ts';
-import { placeCashOrder } from '../../api/ordersApi.ts';
+import { placeCashOrder, fetchOrderDetails } from '../../api/ordersApi.ts';
+import { getCustomerSocket } from '../../lib/socket.ts';
 import { useStorefrontTheme } from '../../store/useStorefrontTheme.ts';
 import { useCartStore } from '../../store/useCartStore.ts';
 import { DishDetailModal } from './DishDetailModal.tsx';
@@ -135,6 +139,29 @@ export function StorefrontPage() {
   });
 
   const [isHelpOpen, setIsHelpOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isLangMenuOpen, setIsLangMenuOpen] = useState(false);
+  const langMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isLangMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (langMenuRef.current && !langMenuRef.current.contains(e.target as Node)) {
+        setIsLangMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [isLangMenuOpen]);
+
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isMobileMenuOpen]);
 
   const getTranslatedItem = useCallback(
     (item: StorefrontItem | null) => {
@@ -243,6 +270,87 @@ export function StorefrontPage() {
   const [placedOrderId, setPlacedOrderId] = useState<string | null>(null);
   const [isMyOrdersOpen, setIsMyOrdersOpen] = useState<boolean>(false);
 
+  // Customer Geofencing / In-Store Location State
+  const [customerCoords, setCustomerCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [locationStatus, setLocationStatus] = useState<
+    'idle' | 'requesting' | 'granted' | 'denied' | 'error'
+  >('idle');
+
+  const calculateDistanceMeters = useCallback(
+    (lat1: number, lng1: number, lat2: number, lng2: number) => {
+      const toRad = (deg: number) => (deg * Math.PI) / 180;
+      const R = 6371000;
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) *
+          Math.cos(toRad(lat2)) *
+          Math.sin(dLng / 2) *
+          Math.sin(dLng / 2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    },
+    [],
+  );
+
+  const requestCustomerLocation = useCallback((): Promise<{
+    lat: number;
+    lng: number;
+  } | null> => {
+    return new Promise((resolve) => {
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        setLocationStatus('error');
+        resolve(null);
+        return;
+      }
+      setLocationStatus('requesting');
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          setCustomerCoords(coords);
+          setLocationStatus('granted');
+          setCheckoutError(null);
+          resolve(coords);
+        },
+        (err) => {
+          setLocationStatus(err.code === err.PERMISSION_DENIED ? 'denied' : 'error');
+          resolve(null);
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 },
+      );
+    });
+  }, []);
+
+  // Prompt for location when storefront loads if branch has geofence enabled
+  useEffect(() => {
+    const b = menuData?.branch;
+    if (
+      b &&
+      b.geofenceEnabled !== false &&
+      b.latitude != null &&
+      b.longitude != null &&
+      locationStatus === 'idle'
+    ) {
+      requestCustomerLocation();
+    }
+  }, [menuData?.branch, locationStatus, requestCustomerLocation]);
+
+  // Clear stale checkout errors on modal open/close and re-check location when opening
+  useEffect(() => {
+    setCheckoutError(null);
+    const b = menuData?.branch;
+    if (
+      isMobileCartOpen &&
+      b &&
+      b.geofenceEnabled !== false &&
+      b.latitude != null &&
+      b.longitude != null &&
+      !customerCoords
+    ) {
+      requestCustomerLocation();
+    }
+  }, [isMobileCartOpen]);
+
   // Cloudflare Turnstile state & invisible widget ref
   const [turnstileToken, setTurnstileToken] = useState<string>('');
   const turnstileWidgetRef = useRef<HTMLDivElement>(null);
@@ -311,6 +419,48 @@ export function StorefrontPage() {
     savePlacedOrder,
     updateOrderStatus,
   } = useCustomerOrders(branchSlug);
+
+  // Subscribe to real-time WebSocket updates for activeOrder even when tracking modal is closed
+  useEffect(() => {
+    const orderId = activeOrder?.id;
+    if (!orderId) return;
+
+    const socket = getCustomerSocket();
+    const joinRoom = () => {
+      socket.emit('join:order', { orderId });
+    };
+
+    const handleOrderUpdated = (updated: any) => {
+      if (!updated || updated.id !== orderId) return;
+      updateOrderStatus(updated.id, updated.status, updated.paymentStatus);
+    };
+
+    const syncLatestStatus = () => {
+      fetchOrderDetails(orderId)
+        .then((latest) => {
+          if (latest?.id) {
+            updateOrderStatus(latest.id, latest.status, latest.paymentStatus);
+          }
+        })
+        .catch(() => {});
+    };
+
+    const handleReconnect = () => {
+      joinRoom();
+      syncLatestStatus();
+    };
+
+    joinRoom();
+    syncLatestStatus();
+    socket.on('order:updated', handleOrderUpdated);
+    socket.on('connect', handleReconnect);
+
+    return () => {
+      socket.off('order:updated', handleOrderUpdated);
+      socket.off('connect', handleReconnect);
+      socket.emit('leave:order', { orderId });
+    };
+  }, [activeOrder?.id, updateOrderStatus]);
 
   // Play melodic ready chime and alert when active order is ready
   useEffect(() => {
@@ -513,7 +663,7 @@ export function StorefrontPage() {
         }}
       >
         {/* Left: Brand Avatar + Name + Location */}
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1 mr-3">
           <div
             className="w-9 h-9 rounded-xl flex items-center justify-center text-base font-black shadow-sm shrink-0 overflow-hidden"
             style={{
@@ -552,8 +702,8 @@ export function StorefrontPage() {
         </div>
 
         {/* Right: Search Input + Mode Toggle */}
-        <div className="flex items-center gap-1.5 lg:gap-2.5 shrink-0">
-          <div className="relative w-36 lg:w-56 xl:w-64">
+        <div className="flex items-center gap-1.5 lg:gap-2 shrink-0">
+          <div className="relative w-28 lg:w-44 xl:w-60">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 opacity-50" />
             <input
               type="text"
@@ -569,41 +719,37 @@ export function StorefrontPage() {
             />
           </div>
 
-          {/* My Orders Button */}
+          {/* My Orders Button (Icon + Badge) */}
           <button
             onClick={() => setIsMyOrdersOpen(true)}
-            className="flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all relative cursor-pointer whitespace-nowrap shrink-0"
+            aria-label="My Orders"
+            className="p-2 rounded-lg border transition-all relative cursor-pointer shrink-0 flex items-center justify-center"
             style={{
               backgroundColor: activeOrder ? 'var(--sf-primary)' : 'var(--sf-surface)',
               borderColor: activeOrder ? 'var(--sf-primary)' : 'var(--sf-border)',
               color: activeOrder ? 'var(--sf-primary-contrast, #ffffff)' : 'var(--sf-text)',
             }}
-            title="View my placed orders"
+            title="My Orders"
           >
-            <Receipt className="w-3.5 h-3.5 shrink-0" />
-            <span>My Orders</span>
+            <Receipt className="w-4 h-4 shrink-0" />
             {customerOrders.length > 0 && (
               <span
-                className="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold"
+                className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full text-[9px] font-black flex items-center justify-center shadow-xs"
                 style={{
-                  backgroundColor: activeOrder
-                    ? 'rgba(255,255,255,0.25)'
-                    : 'var(--sf-surface-2, rgba(0,0,0,0.08))',
-                  color: activeOrder ? '#ffffff' : 'var(--sf-text)',
+                  backgroundColor: activeOrder ? '#10b981' : 'var(--sf-primary)',
+                  color: '#ffffff',
                 }}
               >
                 {customerOrders.length}
               </span>
             )}
-            {activeOrder && (
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping absolute -top-0.5 -right-0.5" />
-            )}
           </button>
 
-          {/* Scan another QR Button */}
+          {/* Scan another QR Button (Icon only) */}
           <button
             onClick={() => setIsScannerOpen(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer shadow-xs hover:border-orange-500/40"
+            aria-label="Scan QR"
+            className="p-2 rounded-lg border transition-all cursor-pointer shrink-0 flex items-center justify-center"
             style={{
               backgroundColor: 'var(--sf-surface)',
               borderColor: 'var(--sf-border)',
@@ -611,15 +757,15 @@ export function StorefrontPage() {
             }}
             title="Scan another table or restaurant QR"
           >
-            <QrCode className="w-3.5 h-3.5 text-orange-500" />
-            <span className="hidden lg:inline">Scan QR</span>
+            <QrCode className="w-4 h-4 shrink-0" style={{ color: 'var(--sf-primary)' }} />
           </button>
 
-          {/* PWA Install Button when prompt is available */}
+          {/* PWA Install Button (Icon only) */}
           {isInstallable && (
             <button
               onClick={installApp}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer shadow-xs"
+              aria-label="Install App"
+              className="p-2 rounded-lg border transition-all cursor-pointer shrink-0 flex items-center justify-center"
               style={{
                 backgroundColor: 'var(--sf-surface)',
                 borderColor: 'var(--sf-border)',
@@ -627,54 +773,96 @@ export function StorefrontPage() {
               }}
               title="Install Storefront as PWA on your device"
             >
-              <Download className="w-3.5 h-3.5 text-orange-500" />
-              <span className="hidden sm:inline">Install App</span>
+              <Download className="w-4 h-4 shrink-0" style={{ color: 'var(--sf-primary)' }} />
             </button>
           )}
 
-          {/* Language Selector */}
-          <div className="relative flex items-center">
-            <select
+          {/* Language Selector (Themed Popover) */}
+          <div ref={langMenuRef} className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsLangMenuOpen((prev) => !prev)}
               aria-label="Select Menu Language"
-              value={selectedLanguage}
-              onChange={(e) => {
-                setSelectedLanguage(e.target.value);
-                localStorage.setItem('instadine_customer_lang', e.target.value);
-              }}
-              className="appearance-none pl-2 pr-6 py-1 rounded-lg border text-xs font-bold transition-all cursor-pointer focus:outline-none"
+              aria-expanded={isLangMenuOpen}
+              className="p-2 rounded-lg border flex items-center justify-center cursor-pointer transition-colors"
               style={{
-                backgroundColor: 'var(--sf-surface)',
-                borderColor: 'var(--sf-border)',
-                color: 'var(--sf-text)',
+                backgroundColor: isLangMenuOpen ? 'var(--sf-primary)' : 'var(--sf-surface)',
+                borderColor: isLangMenuOpen ? 'var(--sf-primary)' : 'var(--sf-border)',
+                color: isLangMenuOpen ? 'var(--sf-primary-contrast, #ffffff)' : 'var(--sf-text)',
               }}
+              title="Select Menu Language"
             >
-              {storefrontLanguages.map((l) => (
-                <option key={l.code} value={l.code}>
-                  {l.flag} {l.nativeName}
-                </option>
-              ))}
-            </select>
-            <Globe
-              className="w-3 h-3 absolute right-1.5 pointer-events-none opacity-60"
-              style={{ color: 'var(--sf-text)' }}
-            />
+              <Globe className="w-4 h-4 shrink-0" />
+            </button>
+
+            {isLangMenuOpen && (
+              <div
+                className="absolute right-0 top-full mt-2 w-44 rounded-xl border shadow-2xl py-1.5 z-50 max-h-72 overflow-y-auto"
+                style={{
+                  backgroundColor: 'var(--sf-surface)',
+                  borderColor: 'var(--sf-border)',
+                  color: 'var(--sf-text)',
+                }}
+              >
+                {storefrontLanguages.map((l) => {
+                  const isActive = selectedLanguage === l.code;
+                  return (
+                    <button
+                      key={l.code}
+                      type="button"
+                      onClick={() => {
+                        setSelectedLanguage(l.code);
+                        localStorage.setItem('instadine_customer_lang', l.code);
+                        setIsLangMenuOpen(false);
+                      }}
+                      className="w-full px-3 py-2 text-left text-xs font-semibold flex items-center justify-between gap-2 hover:opacity-80 transition-opacity cursor-pointer"
+                      style={
+                        isActive
+                          ? {
+                              backgroundColor: 'color-mix(in srgb, var(--sf-primary) 15%, transparent)',
+                              color: 'var(--sf-primary)',
+                            }
+                          : undefined
+                      }
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <span>{l.flag}</span>
+                        <span className="truncate">{l.nativeName}</span>
+                      </span>
+                      {isActive && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <button
             onClick={() => setIsHelpOpen(true)}
-            className="p-1.5 rounded-lg opacity-70 hover:opacity-100 transition-opacity cursor-pointer flex items-center gap-1 text-xs font-semibold"
+            aria-label="Help & FAQs"
+            className="p-2 rounded-lg border opacity-80 hover:opacity-100 transition-opacity cursor-pointer shrink-0 flex items-center justify-center"
+            style={{
+              backgroundColor: 'var(--sf-surface)',
+              borderColor: 'var(--sf-border)',
+              color: 'var(--sf-text)',
+            }}
             title="Help & FAQs"
           >
-            <HelpCircle className="w-3.5 h-3.5" />
-            <span className="hidden lg:inline text-[11px]">Help</span>
+            <HelpCircle className="w-4 h-4 shrink-0" />
           </button>
 
           <button
             onClick={toggleDarkMode}
-            className="p-1.5 rounded-lg opacity-70 hover:opacity-100 transition-opacity cursor-pointer"
+            aria-label="Toggle theme"
+            className="p-2 rounded-lg border opacity-80 hover:opacity-100 transition-opacity cursor-pointer shrink-0 flex items-center justify-center"
+            style={{
+              backgroundColor: 'var(--sf-surface)',
+              borderColor: 'var(--sf-border)',
+              color: 'var(--sf-text)',
+            }}
             title="Toggle theme"
           >
-            {isDarkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            {isDarkMode ? <Sun className="w-4 h-4 shrink-0" /> : <Moon className="w-4 h-4 shrink-0" />}
           </button>
         </div>
       </header>
@@ -723,35 +911,22 @@ export function StorefrontPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
-            {/* Mobile Scan QR Button */}
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
-              onClick={() => setIsScannerOpen(true)}
-              className="p-1.5 rounded-lg border flex items-center justify-center transition-all cursor-pointer hover:border-orange-500/40 shrink-0"
+              type="button"
+              onClick={() => setIsMobileMenuOpen(true)}
+              aria-label="Open menu"
+              className="p-2 rounded-xl border relative flex items-center justify-center transition-all cursor-pointer shrink-0"
               style={{
                 backgroundColor: 'var(--sf-surface)',
                 borderColor: 'var(--sf-border)',
                 color: 'var(--sf-text)',
               }}
-              title="Scan another table or restaurant QR"
             >
-              <QrCode className="w-3.5 h-3.5 text-orange-500" />
-            </button>
-
-            <button
-              onClick={() => setIsMyOrdersOpen(true)}
-              className="p-1.5 rounded-lg border relative flex items-center justify-center transition-all cursor-pointer shrink-0"
-              style={{
-                backgroundColor: activeOrder ? 'var(--sf-primary)' : 'var(--sf-surface)',
-                borderColor: activeOrder ? 'var(--sf-primary)' : 'var(--sf-border)',
-                color: activeOrder ? 'var(--sf-primary-contrast, #ffffff)' : 'var(--sf-text)',
-              }}
-              title="My Orders"
-            >
-              <Receipt className="w-3.5 h-3.5" />
+              <Menu className="w-5 h-5" />
               {customerOrders.length > 0 && (
                 <span
-                  className="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full text-[9px] font-black flex items-center justify-center shadow-xs"
+                  className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full text-[9px] font-black flex items-center justify-center shadow-xs"
                   style={{
                     backgroundColor: activeOrder ? '#10b981' : 'var(--sf-primary)',
                     color: '#ffffff',
@@ -760,49 +935,6 @@ export function StorefrontPage() {
                   {customerOrders.length}
                 </span>
               )}
-            </button>
-
-            {/* Mobile Language Selector */}
-            <div className="relative flex items-center shrink-0">
-              <select
-                aria-label="Select Menu Language"
-                value={selectedLanguage}
-                onChange={(e) => {
-                  setSelectedLanguage(e.target.value);
-                  localStorage.setItem('instadine_customer_lang', e.target.value);
-                }}
-                className="appearance-none pl-1.5 pr-4 py-1 rounded-lg border text-[11px] font-bold transition-all cursor-pointer focus:outline-none max-w-[72px] min-[380px]:max-w-none truncate"
-                style={{
-                  backgroundColor: 'var(--sf-surface)',
-                  borderColor: 'var(--sf-border)',
-                  color: 'var(--sf-text)',
-                }}
-              >
-                {storefrontLanguages.map((l) => (
-                  <option key={l.code} value={l.code}>
-                    {l.flag} {l.nativeName}
-                  </option>
-                ))}
-              </select>
-              <Globe
-                className="w-2.5 h-2.5 absolute right-1 pointer-events-none opacity-60"
-                style={{ color: 'var(--sf-text)' }}
-              />
-            </div>
-
-            <button
-              onClick={() => setIsHelpOpen(true)}
-              className="p-1 rounded-lg opacity-70 shrink-0"
-              title="Help & FAQs"
-            >
-              <HelpCircle className="w-4 h-4" />
-            </button>
-
-            <button
-              onClick={toggleDarkMode}
-              className="p-1 rounded-lg opacity-70 shrink-0"
-            >
-              {isDarkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
           </div>
         </div>
@@ -893,6 +1025,37 @@ export function StorefrontPage() {
           </span>
         </div>
       </div>
+
+      {/* In-Store Location Verification Banner (Desktop & Mobile) */}
+      {branch.geofenceEnabled !== false &&
+        branch.latitude != null &&
+        branch.longitude != null &&
+        locationStatus !== 'granted' && (
+          <div className="px-3 lg:px-6 pt-2.5">
+            <div className="px-3.5 py-2.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-xs font-semibold text-amber-800 dark:text-amber-200 flex items-center justify-between gap-3">
+              <span className="flex items-center gap-2 min-w-0">
+                <MapPin className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span className="leading-snug">
+                  {locationStatus === 'denied'
+                    ? 'Location is blocked in your browser. Allow location in site settings, then click Enable.'
+                    : `Enable location to verify you are within ${branch.orderRadiusMeters ?? 100}m of ${branch.name} before placing an order.`}
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => requestCustomerLocation()}
+                disabled={locationStatus === 'requesting'}
+                className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shrink-0 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+              >
+                {locationStatus === 'requesting'
+                  ? 'Checking...'
+                  : locationStatus === 'denied' || locationStatus === 'error'
+                  ? 'Enable'
+                  : 'Enable Location'}
+              </button>
+            </div>
+          </div>
+        )}
 
       {/* =========================================================================
           EXACT 15% / 60% / 25% SPLIT SCREEN (From 768px to 2560px)
@@ -1489,28 +1652,28 @@ export function StorefrontPage() {
           >
             {/* Header */}
             <div
-              className="flex items-center justify-between pb-3 border-b mb-3"
+              className="flex items-center justify-between gap-2 pb-3 border-b mb-3 shrink-0"
               style={{ borderColor: 'var(--sf-border)' }}
             >
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
                 <button
                   onClick={() => setIsMobileCartOpen(false)}
-                  className="p-1 -ml-1 opacity-70 hover:opacity-100 rounded-lg hover:bg-black/5"
+                  className="p-1 -ml-1 opacity-70 hover:opacity-100 rounded-lg hover:bg-black/5 shrink-0"
                 >
                   <ChevronLeft className="w-5 h-5" />
                 </button>
-                <div>
-                  <h2 className="text-base font-bold leading-none" style={{ color: 'var(--sf-text)' }}>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-base font-bold leading-none truncate" style={{ color: 'var(--sf-text)' }}>
                     Checkout Order
                   </h2>
-                  <p className="text-[11px] mt-0.5" style={{ color: 'var(--sf-muted)' }}>
+                  <p className="text-[11px] mt-1 truncate" style={{ color: 'var(--sf-muted)' }}>
                     {branch.name} {branch.address ? `• ${branch.address}` : ''}
                   </p>
                 </div>
               </div>
 
               <span
-                className="px-2.5 py-0.5 rounded-full text-xs font-bold"
+                className="px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap shrink-0"
                 style={{
                   backgroundColor: 'var(--sf-primary)',
                   color: 'var(--sf-primary-contrast)',
@@ -1634,58 +1797,61 @@ export function StorefrontPage() {
               </div>
             </div>
 
-            {/* 2. Dining Preference Toggle: Dine-in vs Takeaway */}
-            <div className="mb-3 shrink-0">
-              <label className="text-[11px] font-bold block mb-1" style={{ color: 'var(--sf-text)' }}>
-                Dining Preference
-              </label>
-              <div
-                className="grid grid-cols-2 p-1 rounded-xl border text-xs font-bold"
-                style={{
-                  backgroundColor: 'var(--sf-bg)',
-                  borderColor: 'var(--sf-border)',
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => setOrderType('DINE_IN')}
-                  className={`py-1.5 px-3 rounded-lg text-center transition-all cursor-pointer ${
-                    orderType === 'DINE_IN'
-                      ? 'shadow-xs font-bold'
-                      : 'opacity-70 hover:opacity-100'
-                  }`}
-                  style={
-                    orderType === 'DINE_IN'
-                      ? {
-                          backgroundColor: 'var(--sf-primary)',
-                          color: 'var(--sf-primary-contrast)',
-                        }
-                      : {}
-                  }
+            {/* 2. Dining Preference Toggle: Dine-in vs Takeaway (hidden when scanned from table QR) */}
+            {!isTableFromQr && (
+              <div className="mb-3 shrink-0">
+                <label className="text-[11px] font-bold block mb-1" style={{ color: 'var(--sf-text)' }}>
+                  Dining Preference
+                </label>
+                <div
+                  className="grid grid-cols-2 p-1 rounded-xl border text-xs font-bold"
+                  style={{
+                    backgroundColor: 'var(--sf-bg)',
+                    borderColor: 'var(--sf-border)',
+                  }}
                 >
-                  🍽️ Dine-in
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOrderType('TAKEAWAY')}
-                  className={`py-1.5 px-3 rounded-lg text-center transition-all cursor-pointer ${
-                    orderType === 'TAKEAWAY'
-                      ? 'shadow-xs font-bold'
-                      : 'opacity-70 hover:opacity-100'
-                  }`}
-                  style={
-                    orderType === 'TAKEAWAY'
-                      ? {
-                          backgroundColor: 'var(--sf-primary)',
-                          color: 'var(--sf-primary-contrast)',
-                        }
-                      : {}
-                  }
-                >
-                  🥡 Takeaway / Pickup
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setOrderType('DINE_IN')}
+                    className={`py-1.5 px-3 rounded-lg text-center transition-all cursor-pointer ${
+                      orderType === 'DINE_IN'
+                        ? 'shadow-xs font-bold'
+                        : 'opacity-70 hover:opacity-100'
+                    }`}
+                    style={
+                      orderType === 'DINE_IN'
+                        ? {
+                            backgroundColor: 'var(--sf-primary)',
+                            color: 'var(--sf-primary-contrast)',
+                          }
+                        : {}
+                    }
+                  >
+                    🍽️ Dine-in
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOrderType('TAKEAWAY')}
+                    className={`py-1.5 px-3 rounded-lg text-center transition-all cursor-pointer ${
+                      orderType === 'TAKEAWAY'
+                        ? 'shadow-xs font-bold'
+                        : 'opacity-70 hover:opacity-100'
+                    }`}
+                    style={
+                      orderType === 'TAKEAWAY'
+                        ? {
+                            backgroundColor: 'var(--sf-primary)',
+                            color: 'var(--sf-primary-contrast)',
+                          }
+                        : {}
+                    }
+                  >
+                    🥡 <span className="sm:hidden">Takeaway</span>
+                    <span className="hidden sm:inline">Takeaway / Pickup</span>
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
 
             {/* 3. Customer Details & Table inputs */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-3 shrink-0">
@@ -2015,6 +2181,13 @@ export function StorefrontPage() {
               <span>Protected by Cloudflare Turnstile • Human Verified</span>
             </div>
 
+            {checkoutError && (
+              <div className="mb-2.5 p-2.5 rounded-xl bg-red-500/10 border border-red-500/25 text-red-600 dark:text-red-400 text-xs flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span className="leading-snug">{checkoutError}</span>
+              </div>
+            )}
+
             <button
               onClick={async () => {
                 if (cartItems.length === 0) return;
@@ -2037,6 +2210,40 @@ export function StorefrontPage() {
                 setIsPlacingOrder(true);
                 setCheckoutError(null);
 
+                // Verify in-store geofence if configured on this branch
+                let coords = customerCoords;
+                const requiresGeofence =
+                  branch.geofenceEnabled !== false &&
+                  branch.latitude != null &&
+                  branch.longitude != null;
+
+                if (requiresGeofence) {
+                  if (!coords) {
+                    coords = await requestCustomerLocation();
+                  }
+                  if (!coords) {
+                    setCheckoutError(
+                      'Location access is required to verify you are at the restaurant. Please enable location permissions and try again.',
+                    );
+                    setIsPlacingOrder(false);
+                    return;
+                  }
+                  const distanceMeters = calculateDistanceMeters(
+                    coords.lat,
+                    coords.lng,
+                    branch.latitude!,
+                    branch.longitude!,
+                  );
+                  const allowedRadius = branch.orderRadiusMeters ?? 100;
+                  if (distanceMeters > allowedRadius) {
+                    setCheckoutError(
+                      `You appear to be ${Math.round(distanceMeters)}m away from ${branch.name}. Orders can only be placed within ${allowedRadius}m of the restaurant.`,
+                    );
+                    setIsPlacingOrder(false);
+                    return;
+                  }
+                }
+
                 const orderPayload = {
                   branchSlug: branch.slug,
                   customerName: customerName.trim(),
@@ -2047,6 +2254,8 @@ export function StorefrontPage() {
                   paymentMethod: selectedPaymentMethod,
                   turnstileToken: turnstileToken || undefined,
                   language: selectedLanguage,
+                  customerLat: coords?.lat,
+                  customerLng: coords?.lng,
                   items: cartItems.map((ci) => ({
                     productId: ci.item.id,
                     quantity: ci.quantity,
@@ -2162,7 +2371,7 @@ export function StorefrontPage() {
         >
           <div
             onClick={() => setPlacedOrderId(activeOrder.id)}
-            className={`p-3 rounded-2xl shadow-2xl border flex items-center justify-between cursor-pointer active:scale-[0.99] transition-all backdrop-blur-md ${
+            className={`p-2.5 sm:p-3 rounded-2xl shadow-2xl border flex items-center justify-between gap-2 cursor-pointer active:scale-[0.99] transition-all ${
               activeOrder.status === 'READY'
                 ? 'ring-2 ring-emerald-500 shadow-emerald-500/20'
                 : 'ring-1 ring-black/5 hover:shadow-xl'
@@ -2173,56 +2382,77 @@ export function StorefrontPage() {
               color: 'var(--sf-text)',
             }}
           >
-            <div className="flex items-center gap-3 overflow-hidden">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <div
-                className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-white shrink-0 shadow-xs ${
+                className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center font-bold text-white shrink-0 shadow-xs ${
                   activeOrder.status === 'READY' ? 'bg-emerald-500 animate-bounce' : ''
                 }`}
                 style={activeOrder.status !== 'READY' ? { backgroundColor: 'var(--sf-primary)' } : undefined}
               >
                 {activeOrder.status === 'READY' ? (
-                  <Bell className="w-5 h-5 text-white" />
+                  <Bell className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
                 ) : (
-                  <ChefHat className="w-5 h-5 animate-pulse" />
+                  <ChefHat className="w-4 h-4 sm:w-5 sm:h-5 animate-pulse" />
                 )}
               </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-black tracking-tight">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 flex-nowrap">
+                  <span className="text-xs font-black tracking-tight whitespace-nowrap shrink-0">
                     Order #{activeOrder.orderNumber}
                   </span>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                    className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-extrabold whitespace-nowrap shrink-0 ${
                       activeOrder.status === 'READY'
                         ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 animate-pulse'
-                        : 'bg-orange-500/15 text-orange-600'
+                        : 'bg-orange-500/15 text-orange-600 dark:text-orange-400'
                     }`}
                   >
-                    {activeOrder.status === 'READY'
-                      ? '🎉 Ready to Collect!'
-                      : activeOrder.status === 'PREPARING'
-                      ? 'Kitchen Preparing'
-                      : 'Order Received'}
+                    {activeOrder.status === 'READY' ? (
+                      <>
+                        <span className="sm:hidden">🎉 Ready!</span>
+                        <span className="hidden sm:inline">🎉 Ready to Collect!</span>
+                      </>
+                    ) : activeOrder.status === 'PREPARING' ? (
+                      <>
+                        <span className="sm:hidden">Preparing</span>
+                        <span className="hidden sm:inline">Kitchen Preparing</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="sm:hidden">Received</span>
+                        <span className="hidden sm:inline">Order Received</span>
+                      </>
+                    )}
                   </span>
                 </div>
                 <p className="text-[11px] opacity-75 truncate mt-0.5">
                   {activeOrder.itemCount} {activeOrder.itemCount === 1 ? 'dish' : 'dishes'} • {currencySymbol}
-                  {activeOrder.totalAmount.toFixed(2)} • {activeOrder.status === 'READY' ? 'Sound alert played • Tap to view' : 'Tap to view status'}
+                  {activeOrder.totalAmount.toFixed(2)}
+                  <span className="hidden sm:inline">
+                    {' '}• {activeOrder.status === 'READY' ? 'Tap to view' : 'Tap to track'}
+                  </span>
                 </p>
               </div>
             </div>
 
             <div
-              className={`flex items-center gap-1.5 text-xs font-black shrink-0 pl-2 ${
-                activeOrder.status === 'READY' ? 'text-emerald-600 dark:text-emerald-400' : ''
+              className={`flex items-center gap-1 text-[11px] sm:text-xs font-black shrink-0 px-2.5 py-1.5 rounded-xl whitespace-nowrap ${
+                activeOrder.status === 'READY'
+                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                  : 'bg-orange-500/10'
               }`}
               style={activeOrder.status !== 'READY' ? { color: 'var(--sf-primary)' } : undefined}
             >
               {activeOrder.status === 'READY' && (
-                <Volume2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 animate-pulse" />
+                <Volume2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 animate-pulse shrink-0" />
               )}
-              <span>{activeOrder.status === 'READY' ? 'View Ticket' : 'Live Track'}</span>
-              <ChevronRight className="w-4 h-4" />
+              <span className="sm:hidden">
+                {activeOrder.status === 'READY' ? 'Ticket' : 'Track'}
+              </span>
+              <span className="hidden sm:inline">
+                {activeOrder.status === 'READY' ? 'View Ticket' : 'Live Track'}
+              </span>
+              <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
             </div>
           </div>
         </div>
@@ -2281,6 +2511,222 @@ export function StorefrontPage() {
         branchSlug={branchSlug || ''}
         brandName={menuData?.branch?.restaurant?.name || 'InstaDine'}
       />
+
+      {/* Mobile Right-Side Navigation Drawer */}
+      <div
+        aria-hidden={!isMobileMenuOpen}
+        className={`fixed inset-0 md:hidden flex justify-end bg-black/60 overscroll-contain transition-opacity duration-200 ${
+          isMobileMenuOpen ? 'z-50 opacity-100 pointer-events-auto' : '-z-10 opacity-0 pointer-events-none'
+        }`}
+        onClick={() => setIsMobileMenuOpen(false)}
+      >
+        <div
+          className={`w-full max-w-[300px] h-full flex flex-col border-l shadow-2xl overscroll-contain transition-transform duration-200 ease-out will-change-transform ${
+            isMobileMenuOpen ? 'translate-x-0' : 'translate-x-full'
+          }`}
+          style={{
+            backgroundColor: 'var(--sf-surface)',
+            borderColor: 'var(--sf-border)',
+            color: 'var(--sf-text)',
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+            {/* Drawer Header */}
+            <div
+              className="flex items-center justify-between px-4 py-3.5 border-b shrink-0"
+              style={{ borderColor: 'var(--sf-border)' }}
+            >
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold truncate">{restaurant.name}</h3>
+                <p className="text-[11px] truncate" style={{ color: 'var(--sf-muted)' }}>
+                  Quick Actions & Settings
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsMobileMenuOpen(false)}
+                aria-label="Close menu"
+                className="p-2 rounded-xl border transition-colors cursor-pointer shrink-0"
+                style={{
+                  backgroundColor: 'var(--sf-bg)',
+                  borderColor: 'var(--sf-border)',
+                  color: 'var(--sf-text)',
+                }}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Drawer Body */}
+            <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-3">
+              {/* Scan QR */}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setIsScannerOpen(true);
+                }}
+                className="w-full flex items-center justify-between px-3.5 py-3 rounded-xl border text-xs font-bold transition-all cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--sf-bg)',
+                  borderColor: 'var(--sf-border)',
+                  color: 'var(--sf-text)',
+                }}
+              >
+                <span className="flex items-center gap-2.5">
+                  <QrCode className="w-4 h-4 text-orange-500 shrink-0" />
+                  <span>Scan Table QR</span>
+                </span>
+                <ChevronRight className="w-4 h-4 opacity-50" />
+              </button>
+
+              {/* My Orders */}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setIsMyOrdersOpen(true);
+                }}
+                className="w-full flex items-center justify-between px-3.5 py-3 rounded-xl border text-xs font-bold transition-all cursor-pointer"
+                style={{
+                  backgroundColor: activeOrder ? 'var(--sf-primary)' : 'var(--sf-bg)',
+                  borderColor: activeOrder ? 'var(--sf-primary)' : 'var(--sf-border)',
+                  color: activeOrder ? 'var(--sf-primary-contrast, #ffffff)' : 'var(--sf-text)',
+                }}
+              >
+                <span className="flex items-center gap-2.5">
+                  <Receipt className="w-4 h-4 shrink-0" />
+                  <span>My Orders</span>
+                </span>
+                <span className="flex items-center gap-1.5">
+                  {customerOrders.length > 0 && (
+                    <span
+                      className="px-2 py-0.5 rounded-full text-[10px] font-black"
+                      style={{
+                        backgroundColor: activeOrder
+                          ? 'rgba(255,255,255,0.22)'
+                          : 'var(--sf-primary)',
+                        color: '#ffffff',
+                      }}
+                    >
+                      {customerOrders.length}
+                    </span>
+                  )}
+                  <ChevronRight className="w-4 h-4 opacity-60" />
+                </span>
+              </button>
+
+              {/* Language Selector */}
+              <div
+                className="px-3.5 py-3 rounded-xl border space-y-2"
+                style={{
+                  backgroundColor: 'var(--sf-bg)',
+                  borderColor: 'var(--sf-border)',
+                }}
+              >
+                <label className="flex items-center gap-2 text-xs font-bold">
+                  <Globe className="w-4 h-4 text-orange-500 shrink-0" />
+                  <span>Menu Language</span>
+                </label>
+                <select
+                  aria-label="Select Menu Language"
+                  value={selectedLanguage}
+                  onChange={(e) => {
+                    setSelectedLanguage(e.target.value);
+                    localStorage.setItem('instadine_customer_lang', e.target.value);
+                  }}
+                  className="w-full px-3 py-2 rounded-lg border text-xs font-bold cursor-pointer focus:outline-none"
+                  style={{
+                    backgroundColor: 'var(--sf-surface)',
+                    borderColor: 'var(--sf-border)',
+                    color: 'var(--sf-text)',
+                  }}
+                >
+                  {storefrontLanguages.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.flag} {l.nativeName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Theme Toggle */}
+              <button
+                type="button"
+                onClick={toggleDarkMode}
+                className="w-full flex items-center justify-between px-3.5 py-3 rounded-xl border text-xs font-bold transition-all cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--sf-bg)',
+                  borderColor: 'var(--sf-border)',
+                  color: 'var(--sf-text)',
+                }}
+              >
+                <span className="flex items-center gap-2.5">
+                  {isDarkMode ? (
+                    <Sun className="w-4 h-4 text-amber-400 shrink-0" />
+                  ) : (
+                    <Moon className="w-4 h-4 text-indigo-500 shrink-0" />
+                  )}
+                  <span>{isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
+                </span>
+                <span
+                  className="px-2 py-0.5 rounded-full text-[10px] font-extrabold border"
+                  style={{
+                    backgroundColor: 'var(--sf-surface)',
+                    borderColor: 'var(--sf-border)',
+                    color: 'var(--sf-muted)',
+                  }}
+                >
+                  {isDarkMode ? 'Dark' : 'Light'}
+                </span>
+              </button>
+
+              {/* Help & FAQs */}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  setIsHelpOpen(true);
+                }}
+                className="w-full flex items-center justify-between px-3.5 py-3 rounded-xl border text-xs font-bold transition-all cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--sf-bg)',
+                  borderColor: 'var(--sf-border)',
+                  color: 'var(--sf-text)',
+                }}
+              >
+                <span className="flex items-center gap-2.5">
+                  <HelpCircle className="w-4 h-4 text-orange-500 shrink-0" />
+                  <span>Help & FAQs</span>
+                </span>
+                <ChevronRight className="w-4 h-4 opacity-50" />
+              </button>
+
+              {/* Install App (PWA) */}
+              {isInstallable && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    installApp();
+                  }}
+                  className="w-full flex items-center justify-between px-3.5 py-3 rounded-xl border text-xs font-bold transition-all cursor-pointer"
+                  style={{
+                    backgroundColor: 'var(--sf-bg)',
+                    borderColor: 'var(--sf-border)',
+                    color: 'var(--sf-text)',
+                  }}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Download className="w-4 h-4 text-orange-500 shrink-0" />
+                    <span>Install App</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 opacity-50" />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
     </div>
   );
 }

@@ -1,5 +1,16 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsNotEmpty, IsOptional, IsString, IsUUID, Matches } from 'class-validator';
+import {
+  IsBoolean,
+  IsInt,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  Max,
+  Min,
+} from 'class-validator';
 
 export class CreateBranchDto {
   @ApiProperty({
@@ -30,13 +41,53 @@ export class CreateBranchDto {
   })
   slug?: string;
 
-  @ApiPropertyOptional({
+  @ApiProperty({
     example: '102 Main Street, Suite 4',
     description: 'Physical address of this branch location',
   })
   @IsString()
+  @IsNotEmpty({ message: 'Physical address is required' })
+  address!: string;
+
+  @ApiPropertyOptional({
+    example: 9.9252,
+    description: 'Branch latitude coordinate for in-store geofencing',
+  })
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
   @IsOptional()
-  address?: string;
+  latitude?: number;
+
+  @ApiPropertyOptional({
+    example: 78.1198,
+    description: 'Branch longitude coordinate for in-store geofencing',
+  })
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  @IsOptional()
+  longitude?: number;
+
+  @ApiPropertyOptional({
+    example: 100,
+    description: 'Allowed ordering radius in meters around the branch coordinates',
+    default: 100,
+  })
+  @IsInt()
+  @Min(10)
+  @Max(5000)
+  @IsOptional()
+  orderRadiusMeters?: number;
+
+  @ApiPropertyOptional({
+    example: true,
+    description: 'Whether customers must be within the branch radius to place orders',
+    default: true,
+  })
+  @IsBoolean()
+  @IsOptional()
+  geofenceEnabled?: boolean;
 
   @ApiPropertyOptional({
     example: '+1',

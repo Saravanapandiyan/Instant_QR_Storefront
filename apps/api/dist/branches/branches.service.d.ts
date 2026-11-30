@@ -37,6 +37,10 @@ export declare class BranchesService {
         deletedBy: string | null;
         restaurantId: string;
         address: string | null;
+        latitude: number | null;
+        longitude: number | null;
+        orderRadiusMeters: number;
+        geofenceEnabled: boolean;
         phone: string | null;
         countryCode: string | null;
         currency: string;
@@ -73,6 +77,10 @@ export declare class BranchesService {
         deletedBy: string | null;
         restaurantId: string;
         address: string | null;
+        latitude: number | null;
+        longitude: number | null;
+        orderRadiusMeters: number;
+        geofenceEnabled: boolean;
         phone: string | null;
         countryCode: string | null;
         currency: string;
@@ -108,6 +116,10 @@ export declare class BranchesService {
         deletedBy: string | null;
         restaurantId: string;
         address: string | null;
+        latitude: number | null;
+        longitude: number | null;
+        orderRadiusMeters: number;
+        geofenceEnabled: boolean;
         phone: string | null;
         countryCode: string | null;
         currency: string;
@@ -152,6 +164,10 @@ export declare class BranchesService {
         deletedBy: string | null;
         restaurantId: string;
         address: string | null;
+        latitude: number | null;
+        longitude: number | null;
+        orderRadiusMeters: number;
+        geofenceEnabled: boolean;
         phone: string | null;
         countryCode: string | null;
         currency: string;
@@ -187,6 +203,10 @@ export declare class BranchesService {
         deletedBy: string | null;
         restaurantId: string;
         address: string | null;
+        latitude: number | null;
+        longitude: number | null;
+        orderRadiusMeters: number;
+        geofenceEnabled: boolean;
         phone: string | null;
         countryCode: string | null;
         currency: string;
@@ -203,6 +223,10 @@ export declare class BranchesService {
         deletedBy: string | null;
         restaurantId: string;
         address: string | null;
+        latitude: number | null;
+        longitude: number | null;
+        orderRadiusMeters: number;
+        geofenceEnabled: boolean;
         phone: string | null;
         countryCode: string | null;
         currency: string;

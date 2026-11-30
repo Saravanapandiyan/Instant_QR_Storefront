@@ -63,12 +63,19 @@ let BranchesService = class BranchesService {
         else {
             slug = await this.generateUniqueSlug(`${restaurant.slug}-${createDto.name}`);
         }
+        if (createDto.latitude == null || createDto.longitude == null) {
+            throw new common_1.BadRequestException('Branch location coordinates are required. Please select an address or use your current location.');
+        }
         const branch = await this.prisma.branch.create({
             data: {
                 restaurantId: createDto.restaurantId,
                 name: createDto.name,
                 slug,
-                address: createDto.address,
+                address: createDto.address.trim(),
+                latitude: createDto.latitude,
+                longitude: createDto.longitude,
+                orderRadiusMeters: createDto.orderRadiusMeters ?? 100,
+                geofenceEnabled: createDto.geofenceEnabled ?? true,
                 phone: createDto.phone,
                 countryCode: createDto.countryCode,
                 currency: createDto.currency || restaurant.defaultCurrency || 'INR',
@@ -369,7 +376,8 @@ let BranchesService = class BranchesService {
         });
     }
     async bulkCreateTables(branchId, data) {
-        const prefix = data.prefix?.trim() || 'Table ';
+        const trimmedPrefix = data.prefix?.trim();
+        const prefix = trimmedPrefix ? `${trimmedPrefix} ` : 'Table ';
         const section = data.section?.trim() || 'Main Room';
         const capacity = data.capacity || 4;
         const start = data.startNumber || 1;

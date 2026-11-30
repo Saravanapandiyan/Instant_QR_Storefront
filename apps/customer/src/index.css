@@ -318,10 +318,24 @@ body:has(.fixed.inset-0.z-\[60\]) {
 }
 
 .fixed.inset-0.z-50,
-.fixed.inset-0.z-50 *,
 .fixed.inset-0.z-\[60\],
-.fixed.inset-0.z-\[60\] * {
+.fixed.inset-0 .overflow-y-auto {
   overscroll-behavior: contain;
+}
+
+.fixed.inset-0 .overflow-y-auto {
+  scrollbar-width: thin !important;
+  scrollbar-color: var(--sf-scrollbar-thumb) transparent !important;
+}
+
+.fixed.inset-0 .overflow-y-auto::-webkit-scrollbar {
+  display: block !important;
+  width: 4px !important;
+}
+
+.fixed.inset-0 .overflow-y-auto::-webkit-scrollbar-thumb {
+  background-color: var(--sf-scrollbar-thumb);
+  border-radius: 9999px;
 }
 
 

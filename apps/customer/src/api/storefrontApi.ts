@@ -49,7 +49,16 @@ export async function fetchStorefrontBySlug(slug: string): Promise<StorefrontMen
     // 2. Fetch full branch menu & stock matrix
     const menuData = await fetchBranchMenu(branchData.id);
 
-    // Ensure restaurant themeConfig from branch lookup is preserved
+    // Ensure restaurant themeConfig and branch geofence fields from branch lookup are preserved
+    if (branchData) {
+      menuData.branch = {
+        ...menuData.branch,
+        latitude: branchData.latitude ?? menuData.branch?.latitude ?? null,
+        longitude: branchData.longitude ?? menuData.branch?.longitude ?? null,
+        orderRadiusMeters: branchData.orderRadiusMeters ?? menuData.branch?.orderRadiusMeters ?? 100,
+        geofenceEnabled: branchData.geofenceEnabled ?? menuData.branch?.geofenceEnabled ?? true,
+      };
+    }
     if (branchData.restaurant && !menuData.restaurant.themeConfig) {
       menuData.restaurant.themeConfig = branchData.restaurant.themeConfig;
     }

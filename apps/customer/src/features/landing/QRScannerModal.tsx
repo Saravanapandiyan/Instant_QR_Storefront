@@ -121,23 +121,48 @@ export function QRScannerModal({ isOpen, onClose }: QRScannerModalProps) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fade-in">
-      <div className="relative w-full max-w-md bg-white border border-zinc-200 rounded-2xl shadow-2xl overflow-hidden text-zinc-900 flex flex-col">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 overscroll-contain"
+      onClick={onClose}
+    >
+      <div
+        className="relative w-full max-w-md border rounded-2xl shadow-2xl overflow-hidden flex flex-col"
+        style={{
+          backgroundColor: 'var(--sf-surface, #ffffff)',
+          borderColor: 'var(--sf-border, #e4e4e7)',
+          color: 'var(--sf-text, #18181b)',
+        }}
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-zinc-200">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-orange-50 text-orange-600 flex items-center justify-center">
+        <div
+          className="flex items-center justify-between p-4 border-b"
+          style={{ borderColor: 'var(--sf-border, #e4e4e7)' }}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div
+              className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
+              style={{
+                backgroundColor: 'color-mix(in srgb, var(--sf-primary, #ea580c) 15%, transparent)',
+                color: 'var(--sf-primary, #ea580c)',
+              }}
+            >
               <Camera className="w-4 h-4" />
             </div>
-            <div>
-              <h2 className="text-base font-semibold text-zinc-900">Scan Storefront QR</h2>
-              <p className="text-xs text-zinc-500">Point your camera at a restaurant QR</p>
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold truncate" style={{ color: 'var(--sf-text, #18181b)' }}>
+                Scan Storefront QR
+              </h2>
+              <p className="text-xs truncate" style={{ color: 'var(--sf-muted, #71717a)' }}>
+                Point your camera at a restaurant QR
+              </p>
             </div>
           </div>
           <button
             onClick={onClose}
             aria-label="Close scanner"
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 transition-colors"
+            className="p-1.5 rounded-lg opacity-70 hover:opacity-100 transition-opacity cursor-pointer shrink-0"
+            style={{ color: 'var(--sf-text, #18181b)' }}
           >
             <X className="w-5 h-5" />
           </button>
@@ -152,7 +177,7 @@ export function QRScannerModal({ isOpen, onClose }: QRScannerModalProps) {
               <p className="text-xs text-zinc-400 mb-4">{cameraError}</p>
               <button
                 onClick={startCamera}
-                className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-white transition-colors"
+                className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-white transition-colors cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" /> Retry Camera
               </button>
@@ -168,16 +193,36 @@ export function QRScannerModal({ isOpen, onClose }: QRScannerModalProps) {
 
               {/* QR Scanner Frame overlay */}
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="relative w-56 h-56 border-2 border-orange-500/60 rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.5)]">
+                <div
+                  className="relative w-56 h-56 border-2 rounded-2xl shadow-[0_0_0_9999px_rgba(0,0,0,0.5)]"
+                  style={{ borderColor: 'color-mix(in srgb, var(--sf-primary, #ea580c) 60%, transparent)' }}
+                >
                   {/* Corner accents */}
-                  <span className="absolute -top-1 -left-1 w-5 h-5 border-t-4 border-l-4 border-orange-500 rounded-tl-lg" />
-                  <span className="absolute -top-1 -right-1 w-5 h-5 border-t-4 border-r-4 border-orange-500 rounded-tr-lg" />
-                  <span className="absolute -bottom-1 -left-1 w-5 h-5 border-b-4 border-l-4 border-orange-500 rounded-bl-lg" />
-                  <span className="absolute -bottom-1 -right-1 w-5 h-5 border-b-4 border-r-4 border-orange-500 rounded-br-lg" />
+                  <span
+                    className="absolute -top-1 -left-1 w-5 h-5 border-t-4 border-l-4 rounded-tl-lg"
+                    style={{ borderColor: 'var(--sf-primary, #ea580c)' }}
+                  />
+                  <span
+                    className="absolute -top-1 -right-1 w-5 h-5 border-t-4 border-r-4 rounded-tr-lg"
+                    style={{ borderColor: 'var(--sf-primary, #ea580c)' }}
+                  />
+                  <span
+                    className="absolute -bottom-1 -left-1 w-5 h-5 border-b-4 border-l-4 rounded-bl-lg"
+                    style={{ borderColor: 'var(--sf-primary, #ea580c)' }}
+                  />
+                  <span
+                    className="absolute -bottom-1 -right-1 w-5 h-5 border-b-4 border-r-4 rounded-br-lg"
+                    style={{ borderColor: 'var(--sf-primary, #ea580c)' }}
+                  />
 
                   {/* Animated laser scan line */}
                   {isScanning && (
-                    <div className="absolute inset-x-2 top-2 h-0.5 bg-gradient-to-r from-transparent via-orange-400 to-transparent animate-bounce" />
+                    <div
+                      className="absolute inset-x-2 top-2 h-0.5 animate-bounce"
+                      style={{
+                        background: 'linear-gradient(to right, transparent, var(--sf-primary, #ea580c), transparent)',
+                      }}
+                    />
                   )}
                 </div>
               </div>
@@ -186,19 +231,36 @@ export function QRScannerModal({ isOpen, onClose }: QRScannerModalProps) {
         </div>
 
         {/* Manual Slug entry */}
-        <div className="p-4 bg-zinc-50 border-t border-zinc-200">
-          <p className="text-xs text-zinc-500 mb-2">Or enter restaurant link / code directly:</p>
+        <div
+          className="p-4 border-t"
+          style={{
+            backgroundColor: 'var(--sf-bg, #f8fafc)',
+            borderColor: 'var(--sf-border, #e4e4e7)',
+          }}
+        >
+          <p className="text-xs mb-2" style={{ color: 'var(--sf-muted, #71717a)' }}>
+            Or enter restaurant link / code directly:
+          </p>
           <form onSubmit={handleManualSubmit} className="flex gap-2">
             <input
               type="text"
               value={manualSlug}
               onChange={(e) => setManualSlug(e.target.value)}
               placeholder="e.g. restaurant-branch-slug"
-              className="flex-1 bg-white border border-zinc-300 rounded-lg px-3 py-2 text-xs text-zinc-900 placeholder-zinc-400 focus:outline-none focus:ring-2 focus:ring-orange-500/30 focus:border-orange-500"
+              className="flex-1 min-w-0 border rounded-lg px-3 py-2 text-xs focus:outline-none focus:ring-1"
+              style={{
+                backgroundColor: 'var(--sf-surface, #ffffff)',
+                borderColor: 'var(--sf-border, #d4d4d8)',
+                color: 'var(--sf-text, #18181b)',
+              }}
             />
             <button
               type="submit"
-              className="px-3.5 py-2 rounded-lg bg-orange-600 hover:bg-orange-500 text-xs font-medium text-white transition-colors flex items-center gap-1"
+              className="px-3.5 py-2 rounded-lg text-xs font-bold transition-opacity hover:opacity-90 flex items-center gap-1 cursor-pointer shrink-0"
+              style={{
+                backgroundColor: 'var(--sf-primary, #ea580c)',
+                color: 'var(--sf-primary-contrast, #ffffff)',
+              }}
             >
               Open <ArrowRight className="w-3.5 h-3.5" />
             </button>

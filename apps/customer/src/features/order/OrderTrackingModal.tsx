@@ -188,41 +188,46 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl max-w-lg w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-fade-in my-auto">
+    <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-3 sm:p-4 overscroll-contain">
+      <div
+        className="border rounded-2xl sm:rounded-3xl max-w-lg w-full max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden"
+        style={{
+          backgroundColor: 'var(--sf-surface, #ffffff)',
+          borderColor: 'var(--sf-border, #e4e4e7)',
+          color: 'var(--sf-text, #18181b)',
+        }}
+      >
         {/* Top Header */}
-        <div className="p-4 sm:p-5 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between bg-zinc-50 dark:bg-zinc-800/50">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-extrabold text-lg sm:text-xl text-zinc-900 dark:text-zinc-50">
+        <div
+          className="px-3.5 sm:px-5 py-3 sm:py-4 border-b flex items-center justify-between gap-2 shrink-0"
+          style={{
+            backgroundColor: 'var(--sf-surface, #ffffff)',
+            borderColor: 'var(--sf-border, #e4e4e7)',
+          }}
+        >
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <span className="font-extrabold text-base sm:text-xl text-zinc-900 dark:text-zinc-50 whitespace-nowrap">
                 Order #{order.orderNumber}
               </span>
-              <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-zinc-200 dark:bg-zinc-700 text-zinc-800 dark:text-zinc-200">
+              <span className="text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-md bg-zinc-200 dark:bg-zinc-700 text-zinc-800 dark:text-zinc-200 whitespace-nowrap shrink-0">
                 {order.orderType === 'DINE_IN'
                   ? `Table ${order.tableNumber || '-'}`
                   : 'Takeaway'}
               </span>
             </div>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 flex items-center gap-1">
-              <MapPin className="w-3 h-3 text-zinc-400" />
-              {order.restaurant.name} ({order.branch.name})
+            <p className="text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 flex items-center gap-1 truncate">
+              <MapPin className="w-3 h-3 text-zinc-400 shrink-0" />
+              <span className="truncate">
+                {order.restaurant.name} ({order.branch.name})
+              </span>
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowReceipt(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-700 shadow-2xs hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
-              title="View & Print Digital Receipt"
-            >
-              <Receipt className="w-3.5 h-3.5 text-orange-600" />
-              <span className="hidden sm:inline">Digital</span> Receipt
-            </button>
-
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-zinc-200/80 dark:bg-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-300 dark:hover:bg-zinc-700 transition-colors"
+              className="w-8 h-8 rounded-full bg-zinc-200/80 dark:bg-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-300 dark:hover:bg-zinc-700 transition-colors shrink-0 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -230,7 +235,10 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
         </div>
 
         {/* Modal Scrollable Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto space-y-5">
+        <div
+          className="p-3.5 sm:p-6 flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 sm:space-y-5"
+          style={{ WebkitOverflowScrolling: 'touch' }}
+        >
           {/* Status Tracker */}
           {isCancelled ? (
             <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 flex items-start gap-3">
@@ -257,9 +265,18 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
                           state === 'done'
                             ? 'bg-emerald-600 text-white'
                             : state === 'current'
-                            ? 'bg-orange-600 text-white ring-4 ring-orange-500/20 animate-pulse'
+                            ? 'text-white ring-4 animate-pulse'
                             : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400 border border-zinc-200 dark:border-zinc-700'
                         }`}
+                        style={
+                          state === 'current'
+                            ? {
+                                backgroundColor: 'var(--sf-primary, #ea580c)',
+                                color: 'var(--sf-primary-contrast, #ffffff)',
+                                boxShadow: '0 0 0 4px color-mix(in srgb, var(--sf-primary, #ea580c) 22%, transparent)',
+                              }
+                            : undefined
+                        }
                       >
                         {state === 'done' ? (
                           <Check className="w-4 h-4" />
@@ -276,11 +293,16 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
                       <span
                         className={`text-[11px] font-bold mt-2 leading-tight ${
                           state === 'current'
-                            ? 'text-orange-600 dark:text-orange-400'
+                            ? ''
                             : state === 'done'
                             ? 'text-zinc-900 dark:text-zinc-100'
                             : 'text-zinc-400'
                         }`}
+                        style={
+                          state === 'current'
+                            ? { color: 'var(--sf-primary, #ea580c)' }
+                            : undefined
+                        }
                       >
                         {st.label}
                       </span>
@@ -379,25 +401,25 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
 
           {/* Payment Status Callout */}
           <div
-            className={`p-4 rounded-2xl border flex items-start justify-between gap-3 ${
+            className={`p-3.5 sm:p-4 rounded-2xl border space-y-2 ${
               isPaid
                 ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900/60'
                 : 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/60'
             }`}
           >
-            <div className="flex items-start gap-3">
-              <div
-                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                  isPaid
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-amber-500 text-white'
-                }`}
-              >
-                {isUpi ? <Smartphone className="w-5 h-5" /> : <Banknote className="w-5 h-5" />}
-              </div>
-              <div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                    isPaid
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-amber-500 text-white'
+                  }`}
+                >
+                  {isUpi ? <Smartphone className="w-4 h-4 sm:w-5 sm:h-5" /> : <Banknote className="w-4 h-4 sm:w-5 sm:h-5" />}
+                </div>
                 <h4
-                  className={`font-bold text-xs sm:text-sm ${
+                  className={`font-bold text-xs sm:text-sm leading-tight truncate ${
                     isPaid
                       ? 'text-emerald-900 dark:text-emerald-200'
                       : 'text-amber-900 dark:text-amber-200'
@@ -407,32 +429,32 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
                     ? (isUpi ? 'UPI Payment Confirmed' : 'Payment Confirmed')
                     : (isUpi ? 'Pay via UPI' : 'Pay Cash at Counter')}
                 </h4>
-                <p
-                  className={`text-xs mt-0.5 ${
-                    isPaid
-                      ? 'text-emerald-700 dark:text-emerald-300'
-                      : 'text-amber-700 dark:text-amber-300'
-                  }`}
-                >
-                  {isPaid
-                    ? (isUpi
-                        ? 'Payment received & verified by restaurant. Thank you!'
-                        : 'Cash received by cashier. Thank you!')
-                    : (isUpi
-                        ? `Please complete payment of ${currencySymbol}${order.totalAmount} via UPI. Restaurant will verify once received.`
-                        : `Please pay ${currencySymbol}${order.totalAmount} in cash at the cashier desk.`)}
-                </p>
               </div>
+              <span
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase whitespace-nowrap shrink-0 ${
+                  isPaid
+                    ? 'bg-emerald-200 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-100'
+                    : 'bg-amber-200 dark:bg-amber-900 text-amber-800 dark:text-amber-100'
+                }`}
+              >
+                {isPaid ? 'Paid' : (isUpi ? 'Pending Payment' : 'Pending Cash')}
+              </span>
             </div>
-            <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase shrink-0 ${
+            <p
+              className={`text-xs leading-relaxed ${
                 isPaid
-                  ? 'bg-emerald-200 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-100'
-                  : 'bg-amber-200 dark:bg-amber-900 text-amber-800 dark:text-amber-100'
+                  ? 'text-emerald-700 dark:text-emerald-300'
+                  : 'text-amber-700 dark:text-amber-300'
               }`}
             >
-              {isPaid ? 'Paid' : (isUpi ? 'Pending Payment' : 'Pending Cash')}
-            </span>
+              {isPaid
+                ? (isUpi
+                    ? 'Payment received & verified by restaurant. Thank you!'
+                    : 'Cash received by cashier. Thank you!')
+                : (isUpi
+                    ? `Please complete payment of ${currencySymbol}${order.totalAmount} via UPI. Restaurant will verify once received.`
+                    : `Please pay ${currencySymbol}${order.totalAmount} in cash at the cashier desk.`)}
+            </p>
           </div>
 
           {/* Itemized Order Details */}
@@ -448,7 +470,9 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
                 return (
                   <div key={item.id} className="p-3 flex items-center justify-between text-xs">
                     <div className="flex items-center gap-2">
-                      <span className="font-extrabold text-orange-600">{item.quantity}x</span>
+                      <span className="font-extrabold" style={{ color: 'var(--sf-primary, #ea580c)' }}>
+                        {item.quantity}x
+                      </span>
                       <div>
                         <span className="font-semibold text-zinc-900 dark:text-zinc-100">
                           {localizedName}
@@ -500,37 +524,65 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
         </div>
 
         {/* Modal Bottom Actions */}
-        <div className="p-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/50 flex items-center justify-between gap-3">
-          <button
-            onClick={() => loadStatus(true)}
-            disabled={isRefreshing}
-            className="flex items-center gap-1.5 text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors cursor-pointer"
-          >
-            <RotateCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-            <span>Update Status</span>
-          </button>
+        <div
+          className="px-3.5 py-3 sm:p-4 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0"
+          style={{
+            backgroundColor: 'var(--sf-surface, #ffffff)',
+            borderColor: 'var(--sf-border, #e4e4e7)',
+          }}
+        >
+          <div className="flex items-center justify-between sm:justify-start gap-2 w-full sm:w-auto">
+            <button
+              onClick={() => loadStatus(true)}
+              disabled={isRefreshing}
+              className="flex items-center gap-1.5 text-xs font-semibold opacity-75 hover:opacity-100 transition-opacity cursor-pointer whitespace-nowrap"
+              style={{ color: 'var(--sf-text, #18181b)' }}
+            >
+              <RotateCw className={`w-3.5 h-3.5 shrink-0 ${isRefreshing ? 'animate-spin' : ''}`} />
+              <span>Update Status</span>
+            </button>
 
-          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setShowReceipt(true)}
-              className="px-3.5 py-2 rounded-xl text-xs font-bold text-zinc-700 dark:text-zinc-300 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-700 transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs"
+              className="sm:hidden px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer flex items-center gap-1.5 shadow-2xs whitespace-nowrap"
+              style={{
+                backgroundColor: 'var(--sf-bg, #f8fafc)',
+                borderColor: 'var(--sf-border, #e4e4e7)',
+                color: 'var(--sf-text, #18181b)',
+              }}
             >
-              <Receipt className="w-3.5 h-3.5 text-orange-600" />
-              <span>Print Receipt</span>
+              <Receipt className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--sf-primary, #ea580c)' }} />
+              <span>Receipt</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={() => setShowReceipt(true)}
+              className="hidden sm:flex px-3.5 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer items-center gap-1.5 shadow-2xs whitespace-nowrap"
+              style={{
+                backgroundColor: 'var(--sf-bg, #f8fafc)',
+                borderColor: 'var(--sf-border, #e4e4e7)',
+                color: 'var(--sf-text, #18181b)',
+              }}
+            >
+              <Receipt className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--sf-primary, #ea580c)' }} />
+              <span>Receipt</span>
             </button>
             <button
               onClick={() => {
                 onClose();
                 onOrderAgain();
               }}
-              className="px-4 py-2 rounded-xl text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors cursor-pointer"
+              className="px-3 sm:px-4 py-2 rounded-xl text-xs font-bold text-zinc-700 dark:text-zinc-300 bg-zinc-200/70 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors cursor-pointer whitespace-nowrap text-center"
             >
               Order More
             </button>
             <button
               onClick={onClose}
-              className="px-5 py-2 rounded-xl text-xs font-bold shadow-md transition-transform active:scale-95 cursor-pointer"
+              className="px-4 sm:px-5 py-2 rounded-xl text-xs font-bold shadow-md transition-transform active:scale-95 cursor-pointer whitespace-nowrap text-center"
               style={{
                 backgroundColor: 'var(--sf-primary, #ea580c)',
                 color: 'var(--sf-primary-contrast, #ffffff)',

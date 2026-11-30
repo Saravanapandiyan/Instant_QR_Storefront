@@ -104,49 +104,70 @@ export const CustomerReceiptModal: React.FC<CustomerReceiptModalProps> = ({
       {/* =========================================================================
           SCREEN MODAL: High-fidelity thermal paper preview matching restaurant POS
           ========================================================================= */}
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
+      {createPortal(
         <div
-          className="relative w-full max-w-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden"
-          onClick={(e) => e.stopPropagation()}
+          className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-black/65 overscroll-contain"
+          onClick={onClose}
         >
-          {/* Header */}
-          <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-800/60">
-            <div className="flex items-center gap-2.5">
-              <div
-                className="w-9 h-9 rounded-xl flex items-center justify-center text-white"
-                style={{ backgroundColor: 'var(--sf-primary, #ea580c)' }}
-              >
-                <Receipt className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50 leading-tight">
-                  Customer Digital Receipt
-                </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400 font-medium mt-0.5">
-                  Order #{order.orderNumber} &bull; {order.customerName}
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-2 rounded-xl text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-              title="Close (Esc)"
+          <div
+            className="relative w-full max-w-lg border rounded-2xl sm:rounded-3xl shadow-2xl flex flex-col max-h-[90dvh] overflow-hidden"
+            style={{
+              backgroundColor: 'var(--sf-surface, #ffffff)',
+              borderColor: 'var(--sf-border, #e4e4e7)',
+              color: 'var(--sf-text, #18181b)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div
+              className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3 sm:py-4 border-b shrink-0"
+              style={{
+                backgroundColor: 'var(--sf-surface, #ffffff)',
+                borderColor: 'var(--sf-border, #e4e4e7)',
+              }}
             >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center text-white shrink-0"
+                  style={{
+                    backgroundColor: 'var(--sf-primary, #ea580c)',
+                    color: 'var(--sf-primary-contrast, #ffffff)',
+                  }}
+                >
+                  <Receipt className="w-4 h-4 sm:w-5 sm:h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-bold leading-tight truncate" style={{ color: 'var(--sf-text, #18181b)' }}>
+                    <span className="sm:hidden">Digital Receipt</span>
+                    <span className="hidden sm:inline">Customer Digital Receipt</span>
+                  </h3>
+                  <p className="text-[11px] sm:text-xs font-medium mt-0.5 truncate" style={{ color: 'var(--sf-muted, #71717a)' }}>
+                    Order #{order.orderNumber} &bull; {order.customerName}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 sm:p-2 rounded-xl opacity-70 hover:opacity-100 transition-opacity cursor-pointer shrink-0"
+                style={{ color: 'var(--sf-text, #18181b)' }}
+                title="Close (Esc)"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
 
           {/* Scrollable Receipt Preview Canvas (Auto width from restaurant settings) */}
           <div
             ref={scrollContainerRef}
-            className="flex-1 overflow-y-auto p-4 sm:p-6 bg-neutral-900/10 dark:bg-black/40 flex justify-center items-start"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-6 bg-neutral-900/10 dark:bg-black/40"
+            style={{ WebkitOverflowScrolling: 'touch' }}
           >
             {/* Realistic Thermal Paper Container in Restaurant Width */}
             <div
-              className={`bg-white text-black font-mono transition-all duration-200 shadow-2xl border border-neutral-300 rounded-xs p-3.5 sm:p-4 my-2 shrink-0 ${
-                paperSize === '80mm' ? 'w-[330px]' : 'w-[260px]'
+              className={`mx-auto bg-white text-black font-mono transition-all duration-200 shadow-2xl border border-neutral-300 rounded-xs p-3 sm:p-4 my-1 sm:my-2 w-full ${
+                paperSize === '80mm' ? 'max-w-[330px]' : 'max-w-[260px]'
               }`}
               style={{
                 fontFamily: "'Courier New', Courier, monospace",
@@ -170,16 +191,23 @@ export const CustomerReceiptModal: React.FC<CustomerReceiptModalProps> = ({
           </div>
 
           {/* Footer Actions */}
-          <div className="flex items-center justify-between px-5 py-3.5 border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
-            <span className="text-xs text-zinc-500 dark:text-zinc-400">
+          <div
+            className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3 sm:py-3.5 border-t shrink-0"
+            style={{
+              backgroundColor: 'var(--sf-surface, #ffffff)',
+              borderColor: 'var(--sf-border, #e4e4e7)',
+            }}
+          >
+            <span className="hidden sm:inline text-xs whitespace-nowrap" style={{ color: 'var(--sf-muted, #71717a)' }}>
               Official Storefront Receipt
             </span>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                className="flex-1 sm:flex-none px-4 py-2 rounded-xl text-xs font-bold opacity-80 hover:opacity-100 transition-opacity cursor-pointer whitespace-nowrap"
+                style={{ color: 'var(--sf-text, #18181b)' }}
               >
                 Close
               </button>
@@ -187,16 +215,21 @@ export const CustomerReceiptModal: React.FC<CustomerReceiptModalProps> = ({
               <button
                 type="button"
                 onClick={handlePrint}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-white shadow-xs flex items-center gap-2 transition-all cursor-pointer active:scale-95"
-                style={{ backgroundColor: 'var(--sf-primary, #ea580c)' }}
+                className="flex-1 sm:flex-none justify-center px-4 py-2 rounded-xl text-xs font-bold shadow-xs flex items-center gap-2 transition-all cursor-pointer active:scale-95 whitespace-nowrap"
+                style={{
+                  backgroundColor: 'var(--sf-primary, #ea580c)',
+                  color: 'var(--sf-primary-contrast, #ffffff)',
+                }}
               >
-                <Printer className="w-4 h-4" />
+                <Printer className="w-4 h-4 shrink-0" />
                 <span>Print Receipt</span>
               </button>
             </div>
           </div>
         </div>
-      </div>
+      </div>,
+        document.body,
+      )}
 
       {/* =========================================================================
           PRINT PORTAL: Rendered directly on document.body for clean @media print

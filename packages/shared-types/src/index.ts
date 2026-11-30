@@ -137,6 +137,10 @@ export interface Branch {
   name: string;
   slug: string; // Customer QR scan storefront slug: /r/:slug
   address: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  orderRadiusMeters?: number;
+  geofenceEnabled?: boolean;
   phone: string | null;
   countryCode: string | null;
   currency?: string;
@@ -151,6 +155,10 @@ export interface CreateBranchInput {
   name: string;
   slug?: string;
   address?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  orderRadiusMeters?: number;
+  geofenceEnabled?: boolean;
   phone?: string;
   countryCode?: string;
   currency?: string;

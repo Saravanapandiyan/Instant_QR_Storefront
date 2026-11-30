@@ -16,6 +16,8 @@ export interface CreateOrderInput {
   paymentMethod: 'CASH' | 'UPI' | 'STRIPE';
   turnstileToken?: string;
   language?: string;
+  customerLat?: number;
+  customerLng?: number;
   items: CreateOrderItemInput[];
 }
 
