@@ -90,7 +90,12 @@ let OrdersService = OrdersService_1 = class OrdersService {
         if (!branch || !branch.restaurant || !branch.restaurant.isActive) {
             throw new common_1.NotFoundException('Restaurant or branch storefront is currently not accepting orders.');
         }
-        if ((branch.restaurant.creditBalance ?? 0) <= -20) {
+        const creditSetting = await this.prisma.platformSetting.findUnique({
+            where: { key: 'CREDIT_CONFIG' },
+        });
+        const enableGraceCredits = creditSetting?.value?.enableGraceCredits !== false;
+        const minAllowedBalance = enableGraceCredits ? -20 : 0;
+        if ((branch.restaurant.creditBalance ?? 0) <= minAllowedBalance) {
             throw new common_1.BadRequestException('This restaurant is currently unable to accept new digital orders due to credit limit. Please place your order directly at the counter.');
         }
         if (branch.geofenceEnabled && branch.latitude != null && branch.longitude != null) {
@@ -490,12 +495,19 @@ let OrdersService = OrdersService_1 = class OrdersService {
                     },
                 });
                 if (!existingDebit) {
-                    const currentRest = await tx.restaurant.findUnique({
-                        where: { id: order.restaurantId },
-                        select: { creditBalance: true, name: true },
-                    });
-                    if ((currentRest?.creditBalance ?? 0) <= -20) {
-                        throw new common_1.BadRequestException(`Credit balance exhausted (-20 grace buffer orders used). Please top up credits to accept new orders.`);
+                    const [currentRest, creditSetting] = await Promise.all([
+                        tx.restaurant.findUnique({
+                            where: { id: order.restaurantId },
+                            select: { creditBalance: true, name: true },
+                        }),
+                        tx.platformSetting.findUnique({ where: { key: 'CREDIT_CONFIG' } }),
+                    ]);
+                    const enableGraceCredits = creditSetting?.value?.enableGraceCredits !== false;
+                    const minAllowedBalance = enableGraceCredits ? -20 : 0;
+                    if ((currentRest?.creditBalance ?? 0) <= minAllowedBalance) {
+                        throw new common_1.BadRequestException(enableGraceCredits
+                            ? `Credit balance exhausted (-20 grace buffer orders used). Please top up credits to accept new orders.`
+                            : `Credit balance exhausted. Please top up credits to accept new orders.`);
                     }
                     const rest = await tx.restaurant.update({
                         where: { id: order.restaurantId },

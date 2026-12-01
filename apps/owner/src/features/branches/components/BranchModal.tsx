@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Store, Phone, ArrowRight, X, AlertCircle } from 'lucide-react';
+import { Store, Phone, ArrowRight, X, AlertCircle, ChevronDown } from 'lucide-react';
 import { Button, Input } from '../../../components/ui';
 import { useRestaurants } from '../../restaurants/hooks/useRestaurants';
 import { SUPPORTED_CURRENCIES } from '../../../config/currencies.config';
@@ -223,20 +223,26 @@ export const BranchModal: React.FC<BranchModalProps> = ({
             <label className="text-xs font-medium text-text">
               Restaurant Concept <span className="text-danger ml-0.5">*</span>
             </label>
-            <select
-              {...register('restaurantId')}
-              disabled={isEditing}
-              className="h-[44px] px-3.5 rounded-[8px] border border-border bg-surface text-text text-xs focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors cursor-pointer disabled:opacity-50"
-            >
-              <option value="" disabled>
-                -- Select Restaurant Concept --
-              </option>
-              {restaurants.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
+            <div className="relative">
+              <select
+                {...register('restaurantId')}
+                disabled={isEditing}
+                className="appearance-none w-full h-[44px] px-3.5 pr-9 rounded-[8px] border border-border bg-surface text-text text-xs focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <option value="" disabled>
+                  -- Select Restaurant Concept --
                 </option>
-              ))}
-            </select>
+                {restaurants.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                size={14}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none"
+              />
+            </div>
             {errors.restaurantId?.message && (
               <span className="text-xs text-danger">{errors.restaurantId.message}</span>
             )}
@@ -262,16 +268,22 @@ export const BranchModal: React.FC<BranchModalProps> = ({
                 </span>
               )}
             </div>
-            <select
-              {...register('currency')}
-              className="h-[44px] px-3.5 rounded-[8px] border border-border bg-surface text-text text-xs focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors cursor-pointer"
-            >
-              {SUPPORTED_CURRENCIES.map((curr) => (
-                <option key={curr.code} value={curr.code}>
-                  {curr.symbol} — {curr.name} ({curr.code})
-                </option>
-              ))}
-            </select>
+            <div className="relative">
+              <select
+                {...register('currency')}
+                className="appearance-none w-full h-[44px] px-3.5 pr-9 rounded-[8px] border border-border bg-surface text-text text-xs focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors cursor-pointer"
+              >
+                {SUPPORTED_CURRENCIES.map((curr) => (
+                  <option key={curr.code} value={curr.code}>
+                    {curr.symbol} — {curr.name} ({curr.code})
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                size={14}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none"
+              />
+            </div>
             {watch('currency') &&
               activeRestaurant?.defaultCurrency &&
               watch('currency') !== activeRestaurant.defaultCurrency && (
@@ -316,16 +328,22 @@ export const BranchModal: React.FC<BranchModalProps> = ({
               Branch Contact Phone (Optional)
             </label>
             <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-              <select
-                {...register('countryCode')}
-                className="h-[44px] w-full sm:w-auto px-2.5 rounded-[8px] border border-border bg-surface text-text text-xs focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors cursor-pointer shrink-0"
-              >
-                {COUNTRY_CODES.map((c) => (
-                  <option key={c.code} value={c.code}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
+              <div className="relative w-full sm:w-auto shrink-0">
+                <select
+                  {...register('countryCode')}
+                  className="appearance-none h-[44px] w-full sm:w-auto pl-2.5 pr-8 rounded-[8px] border border-border bg-surface text-text text-xs focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors cursor-pointer"
+                >
+                  {COUNTRY_CODES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  size={14}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none"
+                />
+              </div>
 
               <div className="flex-1 min-w-0">
                 <Input

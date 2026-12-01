@@ -46,6 +46,12 @@ let AdminSettingsController = class AdminSettingsController {
     testStripeConnection() {
         return this.settingsService.testStripeConnection();
     }
+    getCreditConfig() {
+        return this.settingsService.getCreditConfig();
+    }
+    updateCreditConfig(dto, user) {
+        return this.settingsService.updateCreditConfig(dto, user?.id || 'admin');
+    }
 };
 exports.AdminSettingsController = AdminSettingsController;
 __decorate([
@@ -116,6 +122,26 @@ __decorate([
     __metadata("design:paramtypes", []),
     __metadata("design:returntype", void 0)
 ], AdminSettingsController.prototype, "testStripeConnection", null);
+__decorate([
+    (0, common_1.Get)('admin/settings/credits'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, super_admin_guard_1.SuperAdminGuard),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Get global credit & grace buffer settings' }),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", []),
+    __metadata("design:returntype", void 0)
+], AdminSettingsController.prototype, "getCreditConfig", null);
+__decorate([
+    (0, common_1.Patch)('admin/settings/credits'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, super_admin_guard_1.SuperAdminGuard),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Enable or disable emergency grace credits' }),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:returntype", void 0)
+], AdminSettingsController.prototype, "updateCreditConfig", null);
 exports.AdminSettingsController = AdminSettingsController = __decorate([
     (0, swagger_1.ApiTags)('admin-settings'),
     (0, common_1.Controller)(),

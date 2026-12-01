@@ -13,6 +13,7 @@ import {
   X,
   AlertTriangle,
   Flame,
+  ShieldCheck,
 } from 'lucide-react';
 import { AdminLayout } from '../../components/layout/AdminLayout.tsx';
 import { AdminPageHeader } from '../../components/layout/AdminPageHeader.tsx';
@@ -81,6 +82,29 @@ export function AdminPlansPage() {
     queryKey: ['admin-plans-all'],
     queryFn: adminPlansApi.getAllPacks,
   });
+
+  const { data: creditConfig } = useQuery({
+    queryKey: ['admin-credit-settings'],
+    queryFn: adminSettingsApi.getCreditConfig,
+  });
+
+  const graceToggleMutation = useMutation({
+    mutationFn: (enableGraceCredits: boolean) =>
+      adminSettingsApi.updateCreditConfig({ enableGraceCredits }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['admin-credit-settings'], updated);
+      toast.success(
+        updated.enableGraceCredits
+          ? 'Emergency grace credits enabled (-20 order buffer active).'
+          : 'Emergency grace credits disabled (orders stop at 0 credits).',
+      );
+    },
+    onError: (err: any) => {
+      toast.error(err.message || 'Failed to update grace credit setting.');
+    },
+  });
+
+  const isGraceEnabled = creditConfig?.enableGraceCredits !== false;
 
   const createMutation = useMutation({
     mutationFn: (payload: CreatePlanPayload) => adminPlansApi.createPack(payload),
@@ -218,6 +242,67 @@ export function AdminPlansPage() {
             New Plan
           </button>
         </AdminPageHeader>
+
+        {/* Global Grace Credits Toggle Card */}
+        <div
+          className="p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          style={{
+            backgroundColor: 'var(--adm-surface)',
+            borderColor: 'var(--adm-border)',
+            color: 'var(--adm-text)',
+          }}
+        >
+          <div className="flex items-start sm:items-center gap-3 min-w-0">
+            <div
+              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+              style={{
+                backgroundColor: isGraceEnabled
+                  ? 'rgba(16, 185, 129, 0.12)'
+                  : 'rgba(244, 63, 94, 0.12)',
+                color: isGraceEnabled ? '#10b981' : '#f43f5e',
+              }}
+            >
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="text-sm font-bold">Emergency Grace Credits (-20 Buffer)</h3>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                    isGraceEnabled
+                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                      : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                  }`}
+                >
+                  {isGraceEnabled ? 'Enabled' : 'Disabled'}
+                </span>
+              </div>
+              <p className="text-xs opacity-70 mt-0.5">
+                {isGraceEnabled
+                  ? 'Restaurants can accept up to 20 extra grace orders after credits hit 0 (deducted on recharge).'
+                  : 'Orders are immediately paused when restaurant credit balance reaches 0. No grace buffer is shown.'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isGraceEnabled}
+            disabled={graceToggleMutation.isPending}
+            onClick={() => graceToggleMutation.mutate(!isGraceEnabled)}
+            className={`w-12 h-6 rounded-full transition-colors p-0.5 cursor-pointer shrink-0 disabled:opacity-60 ${
+              isGraceEnabled ? 'bg-emerald-500' : 'bg-neutral-400 dark:bg-neutral-700'
+            }`}
+            title={isGraceEnabled ? 'Disable Grace Credits' : 'Enable Grace Credits'}
+          >
+            <div
+              className={`w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${
+                isGraceEnabled ? 'translate-x-6' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
 
         {/* Filter and Search Bar */}
         <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">

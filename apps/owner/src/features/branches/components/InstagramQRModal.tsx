@@ -17,6 +17,7 @@ import {
   UtensilsCrossed,
   Pizza,
   Wine,
+  ChevronDown,
 } from 'lucide-react';
 import { Button, toast } from '../../../components/ui';
 import {
@@ -496,18 +497,40 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
                   </button>
                 )}
               </div>
-              <select
-                value={selectedTableNumber || ''}
-                onChange={(e) => setSelectedTableNumber(e.target.value || null)}
-                className="w-full px-3 pr-8 py-1.5 rounded-lg border border-border bg-surface text-text text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer truncate"
-              >
-                <option value="">Main Storefront QR (All Tables / Walk-in)</option>
-                {allTables.map((t) => (
-                  <option key={t.id} value={t.tableNumber}>
-                    {t.tableNumber} • {t.section || 'Main Room'} ({t.capacity || 4} Guests)
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  value={selectedTableNumber || ''}
+                  onChange={(e) => setSelectedTableNumber(e.target.value || null)}
+                  className="appearance-none w-full px-3 pr-9 py-2 rounded-lg border border-border bg-surface text-text text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer truncate"
+                >
+                  <option value="">Main Storefront QR (All Tables / Walk-in)</option>
+                  {[...allTables]
+                    .sort((a, b) => {
+                      const parseKey = (name: string) => {
+                        const m = name.trim().match(/^(.*?)(\d+)$/);
+                        return m ? { prefix: m[1].trim().toLowerCase(), num: parseInt(m[2], 10) } : null;
+                      };
+                      const ka = parseKey(a.tableNumber);
+                      const kb = parseKey(b.tableNumber);
+                      if (ka && kb && ka.prefix === kb.prefix && ka.num !== kb.num) {
+                        return ka.num - kb.num;
+                      }
+                      return a.tableNumber.localeCompare(b.tableNumber, undefined, {
+                        numeric: true,
+                        sensitivity: 'base',
+                      });
+                    })
+                    .map((t) => (
+                      <option key={t.id} value={t.tableNumber}>
+                        {t.tableNumber} • {t.section || 'Main Room'}
+                      </option>
+                    ))}
+                </select>
+                <ChevronDown
+                  size={14}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none"
+                />
+              </div>
             </div>
 
             {/* 1. Stand Template Layouts */}

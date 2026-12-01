@@ -90,7 +90,17 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
 
     const handleOrderUpdated = (updated: PlacedOrder) => {
       if (!updated || updated.id !== orderId) return;
-      setOrder(updated);
+      setOrder((prev) =>
+        prev
+          ? {
+              ...prev,
+              ...updated,
+              restaurant: updated.restaurant || prev.restaurant,
+              branch: updated.branch || prev.branch,
+              items: updated.items || prev.items,
+            }
+          : updated,
+      );
       onStatusUpdate?.(updated);
       if (updated.status === 'READY') {
         notifyCustomerOrderReady({
@@ -115,7 +125,6 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
     return () => {
       socket.off('order:updated', handleOrderUpdated);
       socket.off('connect', handleReconnect);
-      socket.emit('leave:order', { orderId });
     };
   }, [orderId]);
 
@@ -219,7 +228,8 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
             <p className="text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 flex items-center gap-1 truncate">
               <MapPin className="w-3 h-3 text-zinc-400 shrink-0" />
               <span className="truncate">
-                {order.restaurant.name} ({order.branch.name})
+                {order.restaurant?.name || 'Restaurant'}
+                {order.branch?.name ? ` (${order.branch.name})` : ''}
               </span>
             </p>
           </div>

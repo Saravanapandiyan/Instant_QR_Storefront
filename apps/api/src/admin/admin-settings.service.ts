@@ -56,6 +56,14 @@ export const DEFAULT_STRIPE_CONFIG: StripeConfig = {
   isActive: false,
 };
 
+export interface CreditConfig {
+  enableGraceCredits: boolean;
+}
+
+export const DEFAULT_CREDIT_CONFIG: CreditConfig = {
+  enableGraceCredits: true,
+};
+
 @Injectable()
 export class AdminSettingsService {
   constructor(
@@ -74,23 +82,79 @@ export class AdminSettingsService {
   }
 
   // 1. Public branding configuration (consumed by customer storefront & owner portal)
-  async getPublicBranding(): Promise<SiteBrandingConfig> {
+  async getPublicBranding(): Promise<SiteBrandingConfig & { enableGraceCredits: boolean }> {
     try {
-      const setting = await this.prisma.platformSetting.findUnique({
-        where: { key: 'SITE_BRANDING' },
-      });
+      const [setting, creditConfig] = await Promise.all([
+        this.prisma.platformSetting.findUnique({
+          where: { key: 'SITE_BRANDING' },
+        }),
+        this.getCreditConfig(),
+      ]);
 
-      if (!setting || !setting.value) {
-        return DEFAULT_BRANDING;
-      }
+      const branding =
+        !setting || !setting.value
+          ? DEFAULT_BRANDING
+          : {
+              ...DEFAULT_BRANDING,
+              ...(setting.value as Record<string, any>),
+            };
 
       return {
+        ...branding,
+        enableGraceCredits: creditConfig.enableGraceCredits,
+      };
+    } catch {
+      return {
         ...DEFAULT_BRANDING,
+        enableGraceCredits: DEFAULT_CREDIT_CONFIG.enableGraceCredits,
+      };
+    }
+  }
+
+  // 1b. Get global credit & grace buffer configuration
+  async getCreditConfig(): Promise<CreditConfig> {
+    try {
+      const setting = await this.prisma.platformSetting.findUnique({
+        where: { key: 'CREDIT_CONFIG' },
+      });
+      if (!setting || !setting.value) {
+        return DEFAULT_CREDIT_CONFIG;
+      }
+      return {
+        ...DEFAULT_CREDIT_CONFIG,
         ...(setting.value as Record<string, any>),
       };
     } catch {
-      return DEFAULT_BRANDING;
+      return DEFAULT_CREDIT_CONFIG;
     }
+  }
+
+  // 1c. Admin: Update global credit & grace buffer configuration
+  async updateCreditConfig(dto: Partial<CreditConfig>, userId: string): Promise<CreditConfig> {
+    const current = await this.getCreditConfig();
+    const updated: CreditConfig = {
+      enableGraceCredits:
+        typeof dto.enableGraceCredits === 'boolean'
+          ? dto.enableGraceCredits
+          : current.enableGraceCredits,
+    };
+
+    await this.prisma.platformSetting.upsert({
+      where: { key: 'CREDIT_CONFIG' },
+      create: {
+        key: 'CREDIT_CONFIG',
+        value: updated as any,
+        description: 'Global credit ledger and emergency grace buffer configuration',
+        isSecret: false,
+        updatedBy: userId,
+      },
+      update: {
+        value: updated as any,
+        updatedBy: userId,
+      },
+    });
+
+    return updated;
   }
 
   // 2. Admin: Get full branding settings

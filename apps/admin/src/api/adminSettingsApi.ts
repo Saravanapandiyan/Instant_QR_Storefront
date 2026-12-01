@@ -63,4 +63,11 @@ export const adminSettingsApi = {
 
   testStripeConnection: () =>
     adminApiClient.post<StripeTestConnectionResponse>('admin/settings/stripe/test-connection'),
+
+  // Credit & Grace Buffer Settings
+  getCreditConfig: () =>
+    adminApiClient.get<{ enableGraceCredits: boolean }>('admin/settings/credits'),
+
+  updateCreditConfig: (data: { enableGraceCredits: boolean }) =>
+    adminApiClient.patch<{ enableGraceCredits: boolean }>('admin/settings/credits', data),
 };

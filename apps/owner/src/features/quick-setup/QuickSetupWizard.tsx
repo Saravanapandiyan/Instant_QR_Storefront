@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useBrandStore } from '../../store/useBrandStore';
 import {
   Sparkles,
   Upload,
@@ -1491,12 +1492,14 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                       <strong>1 Confirmed Order = 1 Credit:</strong> Credits never expire and roll over indefinitely—no monthly fees or contracts.
                     </span>
                   </li>
-                  <li className="flex items-start gap-2.5">
-                    <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                    <span>
-                      <strong>20-Order Emergency Grace Buffer:</strong> If credits hit 0 during a rush, up to 20 extra orders are allowed (used grace credits are deducted on your next recharge).
-                    </span>
-                  </li>
+                  {useBrandStore.getState().enableGraceCredits && (
+                    <li className="flex items-start gap-2.5">
+                      <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                      <span>
+                        <strong>20-Order Emergency Grace Buffer:</strong> If credits hit 0 during a rush, up to 20 extra orders are allowed (used grace credits are deducted on your next recharge).
+                      </span>
+                    </li>
+                  )}
                   <li className="flex items-start gap-2.5">
                     <Check className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                     <span>

@@ -12,6 +12,7 @@ export interface PlatformBranding {
   poweredByLink: string;
   showPoweredByBadge: boolean;
   customFooterNote: string;
+  enableGraceCredits?: boolean;
 }
 
 interface BrandState {
@@ -26,6 +27,7 @@ interface BrandState {
   poweredByLink: string;
   showPoweredByBadge: boolean;
   customFooterNote: string;
+  enableGraceCredits: boolean;
   setBrandConfig: (config: Partial<Omit<BrandState, 'setBrandConfig' | 'syncPlatformBranding'>>) => void;
   syncPlatformBranding: () => Promise<void>;
 }
@@ -44,6 +46,7 @@ export const useBrandStore = create<BrandState>()(
       poweredByLink: '/register',
       showPoweredByBadge: true,
       customFooterNote: 'Multi-restaurant touchless QR storefront platform.',
+      enableGraceCredits: true,
 
       setBrandConfig: (config) =>
         set((state) => ({
@@ -93,6 +96,7 @@ export const useBrandStore = create<BrandState>()(
               poweredByLink: data.poweredByLink || state.poweredByLink,
               showPoweredByBadge: data.showPoweredByBadge !== undefined ? data.showPoweredByBadge : true,
               customFooterNote: data.customFooterNote || state.customFooterNote,
+              enableGraceCredits: data.enableGraceCredits !== false,
             }));
           }
         } catch {

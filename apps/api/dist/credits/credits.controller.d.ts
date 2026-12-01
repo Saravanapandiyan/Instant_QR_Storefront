@@ -8,6 +8,7 @@ export declare class CreditsController {
         restaurantId: string;
         restaurantName: string;
         creditBalance: number;
+        enableGraceCredits: boolean;
         isGraceMode: boolean;
         graceOrdersUsed: number;
         graceOrdersRemaining: number;

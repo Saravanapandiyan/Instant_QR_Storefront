@@ -2,14 +2,28 @@ import { io, type Socket } from 'socket.io-client';
 
 let socketInstance: Socket | null = null;
 
+function getSocketBaseUrl(): string | undefined {
+  const apiBase = (import.meta.env as any).VITE_API_BASE_URL as string | undefined;
+  if (apiBase && /^https?:\/\//i.test(apiBase)) {
+    try {
+      return new URL(apiBase).origin;
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
 export function getCustomerSocket(): Socket {
   if (!socketInstance) {
-    socketInstance = io({
+    const baseUrl = getSocketBaseUrl();
+    const options = {
       path: '/socket.io',
       transports: ['websocket', 'polling'],
       withCredentials: true,
       autoConnect: true,
-    });
+    };
+    socketInstance = baseUrl ? io(baseUrl, options) : io(options);
   }
   return socketInstance;
 }

@@ -9,7 +9,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.AdminSettingsService = exports.DEFAULT_STRIPE_CONFIG = exports.DEFAULT_BRANDING = void 0;
+exports.AdminSettingsService = exports.DEFAULT_CREDIT_CONFIG = exports.DEFAULT_STRIPE_CONFIG = exports.DEFAULT_BRANDING = void 0;
 const common_1 = require("@nestjs/common");
 const prisma_service_1 = require("../prisma/prisma.service");
 const storage_service_1 = require("../common/storage/storage.service");
@@ -38,6 +38,9 @@ exports.DEFAULT_STRIPE_CONFIG = {
     platformFeePercentage: 0,
     isActive: false,
 };
+exports.DEFAULT_CREDIT_CONFIG = {
+    enableGraceCredits: true,
+};
 let AdminSettingsService = class AdminSettingsService {
     prisma;
     storageService;
@@ -55,20 +58,69 @@ let AdminSettingsService = class AdminSettingsService {
     }
     async getPublicBranding() {
         try {
-            const setting = await this.prisma.platformSetting.findUnique({
-                where: { key: 'SITE_BRANDING' },
-            });
-            if (!setting || !setting.value) {
-                return exports.DEFAULT_BRANDING;
-            }
+            const [setting, creditConfig] = await Promise.all([
+                this.prisma.platformSetting.findUnique({
+                    where: { key: 'SITE_BRANDING' },
+                }),
+                this.getCreditConfig(),
+            ]);
+            const branding = !setting || !setting.value
+                ? exports.DEFAULT_BRANDING
+                : {
+                    ...exports.DEFAULT_BRANDING,
+                    ...setting.value,
+                };
+            return {
+                ...branding,
+                enableGraceCredits: creditConfig.enableGraceCredits,
+            };
+        }
+        catch {
             return {
                 ...exports.DEFAULT_BRANDING,
+                enableGraceCredits: exports.DEFAULT_CREDIT_CONFIG.enableGraceCredits,
+            };
+        }
+    }
+    async getCreditConfig() {
+        try {
+            const setting = await this.prisma.platformSetting.findUnique({
+                where: { key: 'CREDIT_CONFIG' },
+            });
+            if (!setting || !setting.value) {
+                return exports.DEFAULT_CREDIT_CONFIG;
+            }
+            return {
+                ...exports.DEFAULT_CREDIT_CONFIG,
                 ...setting.value,
             };
         }
         catch {
-            return exports.DEFAULT_BRANDING;
+            return exports.DEFAULT_CREDIT_CONFIG;
         }
+    }
+    async updateCreditConfig(dto, userId) {
+        const current = await this.getCreditConfig();
+        const updated = {
+            enableGraceCredits: typeof dto.enableGraceCredits === 'boolean'
+                ? dto.enableGraceCredits
+                : current.enableGraceCredits,
+        };
+        await this.prisma.platformSetting.upsert({
+            where: { key: 'CREDIT_CONFIG' },
+            create: {
+                key: 'CREDIT_CONFIG',
+                value: updated,
+                description: 'Global credit ledger and emergency grace buffer configuration',
+                isSecret: false,
+                updatedBy: userId,
+            },
+            update: {
+                value: updated,
+                updatedBy: userId,
+            },
+        });
+        return updated;
     }
     async getBranding() {
         return this.getPublicBranding();

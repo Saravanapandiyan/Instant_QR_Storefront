@@ -6,6 +6,7 @@ import { Header } from './Header';
 import { useRestaurants } from '../../features/restaurants/hooks/useRestaurants';
 import { useBranches } from '../../features/branches/hooks/useBranches';
 import { useActiveStore } from '../../store/useActiveStore';
+import { useBrandStore } from '../../store/useBrandStore';
 import { ROUTES } from '../../constants/routes';
 
 interface DashboardLayoutProps {
@@ -38,6 +39,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     typeof activeRestaurant?.creditBalance === 'number'
       ? activeRestaurant.creditBalance
       : 100;
+  const enableGraceCredits = useBrandStore((state) => state.enableGraceCredits);
 
   // Network offline state monitoring
   const [isOnline, setIsOnline] = useState<boolean>(() =>
@@ -59,7 +61,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const isBillingPage = location.pathname.startsWith('/billing');
 
   return (
-    <div className="min-h-screen w-full flex bg-bg text-text transition-colors overflow-x-hidden">
+    <div className="min-h-screen w-full flex bg-bg text-text transition-colors overflow-x-clip">
       {/* Sidebar (~248px) */}
       <Sidebar
         isOpen={sidebarOpen}
@@ -107,14 +109,23 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
               <div className="min-w-0 truncate">
                 {creditBalance <= 0 ? (
-                  <span>
-                    <strong className="font-bold text-red-600 dark:text-red-400">
-                      {creditBalance <= -20 ? 'Credits Exhausted!' : '0 Credits Remaining!'}
-                    </strong>{' '}
-                    {creditBalance <= -20
-                      ? '20/20 grace orders used — recharge to resume orders (deducted on top-up).'
-                      : `${Math.max(0, 20 + creditBalance)}/20 grace orders left (used grace credits deduct on recharge).`}
-                  </span>
+                  enableGraceCredits ? (
+                    <span>
+                      <strong className="font-bold text-red-600 dark:text-red-400">
+                        {creditBalance <= -20 ? 'Credits Exhausted!' : '0 Credits Remaining!'}
+                      </strong>{' '}
+                      {creditBalance <= -20
+                        ? '20/20 grace orders used — recharge to resume orders (deducted on top-up).'
+                        : `${Math.max(0, 20 + creditBalance)}/20 grace orders left (used grace credits deduct on recharge).`}
+                    </span>
+                  ) : (
+                    <span>
+                      <strong className="font-bold text-red-600 dark:text-red-400">
+                        Credits Exhausted!
+                      </strong>{' '}
+                      0 credits remaining — top up credits to resume accepting orders.
+                    </span>
+                  )
                 ) : (
                   <span>
                     <strong className="font-bold text-amber-700 dark:text-amber-300">

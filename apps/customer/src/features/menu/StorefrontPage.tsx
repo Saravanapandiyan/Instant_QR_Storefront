@@ -54,6 +54,7 @@ import { useCustomerOrders } from '../order/useCustomerOrders.ts';
 import {
   requestNotificationPermission,
   notifyCustomerOrderReady,
+  unlockCustomerAudio,
 } from '../../utils/customerAudio.ts';
 import type {
   StorefrontMenuData,
@@ -1025,6 +1026,25 @@ export function StorefrontPage() {
           </span>
         </div>
       </div>
+
+      {/* Order Ready In-App Banner (Works on both HTTP LAN and HTTPS) */}
+      {activeOrder?.status === 'READY' && !placedOrderId && (
+        <div className="px-3 lg:px-6 pt-2.5">
+          <button
+            type="button"
+            onClick={() => setPlacedOrderId(activeOrder.id)}
+            className="w-full px-3.5 py-2.5 rounded-xl bg-emerald-500/15 border-2 border-emerald-500 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center justify-between gap-2 cursor-pointer shadow-md"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <Bell className="w-4 h-4 text-emerald-500 animate-bounce shrink-0" />
+              <span className="truncate">
+                🎉 Order #{activeOrder.orderNumber} is Ready! Tap to view your ticket.
+              </span>
+            </span>
+            <ChevronRight className="w-4 h-4 shrink-0" />
+          </button>
+        </div>
+      )}
 
       {/* In-Store Location Verification Banner (Desktop & Mobile) */}
       {branch.geofenceEnabled !== false &&
@@ -2207,6 +2227,7 @@ export function StorefrontPage() {
                   return;
                 }
 
+                unlockCustomerAudio();
                 setIsPlacingOrder(true);
                 setCheckoutError(null);
 

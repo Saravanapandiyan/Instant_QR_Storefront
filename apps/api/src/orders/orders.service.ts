@@ -109,7 +109,14 @@ export class OrdersService {
       throw new NotFoundException('Restaurant or branch storefront is currently not accepting orders.');
     }
 
-    if ((branch.restaurant.creditBalance ?? 0) <= -20) {
+    const creditSetting = await this.prisma.platformSetting.findUnique({
+      where: { key: 'CREDIT_CONFIG' },
+    });
+    const enableGraceCredits =
+      (creditSetting?.value as Record<string, any> | null)?.enableGraceCredits !== false;
+    const minAllowedBalance = enableGraceCredits ? -20 : 0;
+
+    if ((branch.restaurant.creditBalance ?? 0) <= minAllowedBalance) {
       throw new BadRequestException(
         'This restaurant is currently unable to accept new digital orders due to credit limit. Please place your order directly at the counter.',
       );
@@ -599,15 +606,24 @@ export class OrdersService {
         });
 
         if (!existingDebit) {
-          const currentRest = await tx.restaurant.findUnique({
-            where: { id: order.restaurantId },
-            select: { creditBalance: true, name: true },
-          });
+          const [currentRest, creditSetting] = await Promise.all([
+            tx.restaurant.findUnique({
+              where: { id: order.restaurantId },
+              select: { creditBalance: true, name: true },
+            }),
+            tx.platformSetting.findUnique({ where: { key: 'CREDIT_CONFIG' } }),
+          ]);
 
-          // Grace buffer rule: Up to 20 orders allowed after balance hits 0 (balance down to -20)
-          if ((currentRest?.creditBalance ?? 0) <= -20) {
+          const enableGraceCredits =
+            (creditSetting?.value as Record<string, any> | null)?.enableGraceCredits !== false;
+          const minAllowedBalance = enableGraceCredits ? -20 : 0;
+
+          // Grace buffer rule: Up to 20 orders allowed after balance hits 0 when enabled
+          if ((currentRest?.creditBalance ?? 0) <= minAllowedBalance) {
             throw new BadRequestException(
-              `Credit balance exhausted (-20 grace buffer orders used). Please top up credits to accept new orders.`,
+              enableGraceCredits
+                ? `Credit balance exhausted (-20 grace buffer orders used). Please top up credits to accept new orders.`
+                : `Credit balance exhausted. Please top up credits to accept new orders.`,
             );
           }
 

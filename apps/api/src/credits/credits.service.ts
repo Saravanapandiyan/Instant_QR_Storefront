@@ -48,19 +48,30 @@ export class CreditsService {
    * 1. Get real-time credit balance and grace buffer metrics
    */
   async getBalance(restaurantId: string, userId: string) {
-    const restaurant = await this.verifyRestaurantAccess(restaurantId, userId);
+    const [restaurant, creditSetting] = await Promise.all([
+      this.verifyRestaurantAccess(restaurantId, userId),
+      this.prisma.platformSetting.findUnique({ where: { key: 'CREDIT_CONFIG' } }),
+    ]);
+
+    const enableGraceCredits =
+      (creditSetting?.value as Record<string, any> | null)?.enableGraceCredits !== false;
     const balance = restaurant.creditBalance;
 
-    const isGraceMode = balance < 0;
+    const isGraceMode = enableGraceCredits && balance < 0;
     const graceOrdersUsed = isGraceMode ? Math.abs(balance) : 0;
-    const graceOrdersRemaining = isGraceMode ? Math.max(0, 20 + balance) : 20;
-    const isExhausted = balance <= -20;
+    const graceOrdersRemaining = enableGraceCredits
+      ? isGraceMode
+        ? Math.max(0, 20 + balance)
+        : 20
+      : 0;
+    const isExhausted = enableGraceCredits ? balance <= -20 : balance <= 0;
     const isLowCredit = balance < 20 && balance > 0;
 
     return {
       restaurantId: restaurant.id,
       restaurantName: restaurant.name,
       creditBalance: balance,
+      enableGraceCredits,
       isGraceMode,
       graceOrdersUsed,
       graceOrdersRemaining,

@@ -4,6 +4,7 @@ export interface CreditBalanceInfo {
   restaurantId: string;
   restaurantName: string;
   creditBalance: number;
+  enableGraceCredits?: boolean;
   isGraceMode: boolean;
   graceOrdersUsed: number;
   graceOrdersRemaining: number;

@@ -79,4 +79,21 @@ export class AdminSettingsController {
   testStripeConnection() {
     return this.settingsService.testStripeConnection();
   }
+
+  // 4. ADMIN ENDPOINTS: Global Credit & Grace Buffer Configuration
+  @Get('admin/settings/credits')
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Super Admin: Get global credit & grace buffer settings' })
+  getCreditConfig() {
+    return this.settingsService.getCreditConfig();
+  }
+
+  @Patch('admin/settings/credits')
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Super Admin: Enable or disable emergency grace credits' })
+  updateCreditConfig(@Body() dto: any, @CurrentUser() user: any) {
+    return this.settingsService.updateCreditConfig(dto, user?.id || 'admin');
+  }
 }

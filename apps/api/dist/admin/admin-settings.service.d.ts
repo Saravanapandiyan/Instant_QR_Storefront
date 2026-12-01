@@ -27,6 +27,10 @@ export interface StripeConfig {
     isActive: boolean;
 }
 export declare const DEFAULT_STRIPE_CONFIG: StripeConfig;
+export interface CreditConfig {
+    enableGraceCredits: boolean;
+}
+export declare const DEFAULT_CREDIT_CONFIG: CreditConfig;
 export declare class AdminSettingsService {
     private readonly prisma;
     private readonly storageService;
@@ -34,7 +38,11 @@ export declare class AdminSettingsService {
     uploadLogo(file: Express.Multer.File): Promise<{
         url: string;
     }>;
-    getPublicBranding(): Promise<SiteBrandingConfig>;
+    getPublicBranding(): Promise<SiteBrandingConfig & {
+        enableGraceCredits: boolean;
+    }>;
+    getCreditConfig(): Promise<CreditConfig>;
+    updateCreditConfig(dto: Partial<CreditConfig>, userId: string): Promise<CreditConfig>;
     getBranding(): Promise<SiteBrandingConfig>;
     updateBranding(dto: Partial<SiteBrandingConfig>, userId: string): Promise<SiteBrandingConfig>;
     getStripeConfig(): Promise<any>;

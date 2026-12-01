@@ -23,17 +23,28 @@ function getAudioContext(): AudioContext | null {
   return audioCtx;
 }
 
+export function unlockCustomerAudio(): void {
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    // Play a 1-sample silent buffer to unlock audio on iOS Safari & Android Chrome
+    const buffer = ctx.createBuffer(1, 1, 22050);
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+    source.start(0);
+  } catch {
+    // ignore
+  }
+}
+
 // User-gesture unlocker for mobile browsers (iOS Safari, Android Chrome)
 if (typeof window !== 'undefined') {
   const unlock = () => {
-    try {
-      const ctx = getAudioContext();
-      if (ctx && ctx.state === 'suspended') {
-        ctx.resume();
-      }
-    } catch {
-      // ignore
-    }
+    unlockCustomerAudio();
     window.removeEventListener('click', unlock);
     window.removeEventListener('touchstart', unlock);
     window.removeEventListener('pointerdown', unlock);
@@ -84,10 +95,13 @@ export function markOrderAsNotified(orderId: string): void {
  * Tone 3: G5  (783.99 Hz)
  * Tone 4: C6 (1046.50 Hz) with lingering bell resonance
  */
-export function playOrderReadyChime(): void {
+export async function playOrderReadyChime(): Promise<void> {
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      await ctx.resume().catch(() => {});
+    }
 
     const now = ctx.currentTime;
     const notes = [

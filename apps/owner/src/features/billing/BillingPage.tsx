@@ -23,6 +23,7 @@ import {
   CreditCard,
 } from 'lucide-react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
+import { useBrandStore } from '../../store/useBrandStore';
 import { useRestaurants } from '../restaurants/hooks/useRestaurants';
 import { useActiveStore } from '../../store/useActiveStore';
 import { QUERY_KEYS } from '../../constants/query-keys';
@@ -162,21 +163,31 @@ export const BillingPage: React.FC = () => {
   const isLoading = isPacksLoading || (Boolean(targetRestId) && isBalanceLoading);
 
   // Optimistic fallback for balanceInfo until query resolves
+  const enableGraceCredits = useBrandStore((state) => state.enableGraceCredits);
+
   const balanceInfo: CreditBalanceInfo | null = useMemo(() => {
     if (fetchedBalanceInfo) return fetchedBalanceInfo;
     if (!selectedRestaurant) return null;
     const bal = selectedRestaurant.creditBalance ?? 100;
+    const isGraceMode = enableGraceCredits && bal < 0;
     return {
       restaurantId: selectedRestaurant.id,
       restaurantName: selectedRestaurant.name,
       creditBalance: bal,
-      isGraceMode: bal < 0,
-      graceOrdersUsed: bal < 0 ? Math.abs(bal) : 0,
-      graceOrdersRemaining: bal < 0 ? Math.max(0, 20 + bal) : 20,
-      isExhausted: bal <= -20,
+      enableGraceCredits,
+      isGraceMode,
+      graceOrdersUsed: isGraceMode ? Math.abs(bal) : 0,
+      graceOrdersRemaining: enableGraceCredits
+        ? isGraceMode
+          ? Math.max(0, 20 + bal)
+          : 20
+        : 0,
+      isExhausted: enableGraceCredits ? bal <= -20 : bal <= 0,
       isLowCredit: bal < 20 && bal > 0,
     };
-  }, [fetchedBalanceInfo, selectedRestaurant]);
+  }, [fetchedBalanceInfo, selectedRestaurant, enableGraceCredits]);
+
+  const effectiveGraceEnabled = balanceInfo?.enableGraceCredits ?? enableGraceCredits;
 
   const loadData = useCallback(
     async (showSpinner = false) => {
@@ -612,16 +623,29 @@ export const BillingPage: React.FC = () => {
                     </span>
                   </div>
 
-                  <div className="p-3 rounded-xl bg-surface-2/60 border border-border/80">
-                    <span className="text-muted block text-[11px]">Emergency Buffer</span>
-                    <span className="font-semibold text-emerald-600 dark:text-emerald-400 mt-0.5 flex items-center gap-1">
-                      <ShieldCheck className="w-3.5 h-3.5" />
-                      <span>{balanceInfo.graceOrdersRemaining}/20 Grace Orders Left</span>
-                    </span>
-                    <span className="text-[10px] text-muted mt-0.5 block">
-                      Used grace credits deduct on recharge
-                    </span>
-                  </div>
+                  {effectiveGraceEnabled ? (
+                    <div className="p-3 rounded-xl bg-surface-2/60 border border-border/80">
+                      <span className="text-muted block text-[11px]">Emergency Buffer</span>
+                      <span className="font-semibold text-emerald-600 dark:text-emerald-400 mt-0.5 flex items-center gap-1">
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <span>{balanceInfo.graceOrdersRemaining}/20 Grace Orders Left</span>
+                      </span>
+                      <span className="text-[10px] text-muted mt-0.5 block">
+                        Used grace credits deduct on recharge
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="p-3 rounded-xl bg-surface-2/60 border border-border/80">
+                      <span className="text-muted block text-[11px]">Order Cutoff</span>
+                      <span className="font-semibold text-text mt-0.5 flex items-center gap-1">
+                        <ShieldAlert className="w-3.5 h-3.5 text-amber-500" />
+                        <span>Pauses at 0 Credits</span>
+                      </span>
+                      <span className="text-[10px] text-muted mt-0.5 block">
+                        Top up anytime to keep orders live
+                      </span>
+                    </div>
+                  )}
 
                   <div className="p-3 rounded-xl bg-surface-2/60 border border-border/80">
                     <span className="text-muted block text-[11px]">Credit Expiration</span>
@@ -636,10 +660,12 @@ export const BillingPage: React.FC = () => {
                   <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 dark:text-rose-300 flex items-center gap-2 text-xs">
                     <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
                     <span>
-                      Credit balance exhausted. New orders cannot be accepted until topped up (the 20 used grace credits will be automatically deducted once you recharge).
+                      {effectiveGraceEnabled
+                        ? 'Credit balance exhausted. New orders cannot be accepted until topped up (the 20 used grace credits will be automatically deducted once you recharge).'
+                        : 'Credit balance exhausted. New orders cannot be accepted until you top up credits.'}
                     </span>
                   </div>
-                ) : balanceInfo.isGraceMode ? (
+                ) : effectiveGraceEnabled && balanceInfo.isGraceMode ? (
                   <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-200 flex items-center gap-2 text-xs">
                     <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
                     <span>
