@@ -10,6 +10,7 @@ import {
   CreditCard,
   Palette,
   Sliders,
+  Image as ImageIcon,
   Receipt,
   LogOut,
   Sun,
@@ -48,6 +49,7 @@ const NAV_SECTIONS: NavSection[] = [
       { label: 'Help & Knowledge Base', path: '/help', icon: HelpCircle },
       { label: 'Site Branding & Footer', path: '/settings/site', icon: Palette },
       { label: 'Stripe & Gateway', path: '/settings/pay', icon: Sliders },
+      { label: 'AI Dish Photos', path: '/settings/ai-images', icon: ImageIcon },
     ],
   },
 ];

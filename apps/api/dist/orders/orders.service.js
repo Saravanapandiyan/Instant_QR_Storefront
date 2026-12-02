@@ -477,7 +477,7 @@ let OrdersService = OrdersService_1 = class OrdersService {
                 updateData.prepStartedAt = now;
             }
             updateData.estimatedReadyAt = new Date(now.getTime() + prepMinutes * 60 * 1000);
-            if (dto.paymentStatus) {
+            if (dto.paymentStatus && !(order.paymentStatus === client_1.PaymentStatus.PAID && dto.paymentStatus !== client_1.PaymentStatus.PAID)) {
                 updateData.paymentStatus = dto.paymentStatus;
             }
             else if (order.status === client_1.OrderStatus.PENDING || order.paymentStatus === client_1.PaymentStatus.PENDING) {
@@ -589,6 +589,9 @@ let OrdersService = OrdersService_1 = class OrdersService {
             if (!staff || !staff.isActive || !perms?.orders?.collectCash) {
                 throw new common_1.ForbiddenException('You do not have permission to mark payment status for this order.');
             }
+        }
+        if (order.paymentStatus === client_1.PaymentStatus.PAID && dto.paymentStatus !== client_1.PaymentStatus.PAID) {
+            throw new common_1.BadRequestException('A paid order cannot be changed back to unpaid.');
         }
         const updated = await this.prisma.order.update({
             where: { id: orderId },

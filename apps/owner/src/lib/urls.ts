@@ -27,6 +27,20 @@ export function getCustomerBaseUrl(): string {
 
 export const CUSTOMER_APP_URL: string = getCustomerBaseUrl();
 
+/**
+ * Address of this owner app as a phone should open it.
+ * Set VITE_OWNER_APP_URL (for example https://example.com/owner) when the address in the
+ * browser is not reachable from other devices.
+ */
+export function getOwnerAppUrl(): string {
+  const envUrl = import.meta.env.VITE_OWNER_APP_URL;
+  if (envUrl && typeof envUrl === 'string' && envUrl.trim() !== '') {
+    return envUrl.trim().replace(/\/+$/, '');
+  }
+  const base = (import.meta.env.BASE_URL || '/owner/').replace(/\/+$/, '');
+  return `${window.location.origin}${base}`;
+}
+
 import { useEffect, useState } from 'react';
 import { apiClient } from './api-client';
 

@@ -25,7 +25,6 @@ import {
   ShieldCheck,
   Check,
   Smartphone,
-  Sparkles,
   ExternalLink,
   HelpCircle,
   Menu,
@@ -167,7 +166,7 @@ export function StorefrontPage() {
   const getTranslatedItem = useCallback(
     (item: StorefrontItem | null) => {
       if (!item) return { name: '', description: '' };
-      if (selectedLanguage === 'en' || !item.translations) {
+      if (!item.translations) {
         return { name: item.name, description: item.description };
       }
       const trans = (item.translations as any)[selectedLanguage];
@@ -182,7 +181,7 @@ export function StorefrontPage() {
   const getTranslatedCategory = useCallback(
     (category: StorefrontCategory | null) => {
       if (!category) return { name: '', description: '' };
-      if (selectedLanguage === 'en' || !category.translations) {
+      if (!category.translations) {
         return { name: category.name, description: category.description };
       }
       const trans = (category.translations as any)[selectedLanguage];
@@ -672,9 +671,9 @@ export function StorefrontPage() {
               color: 'var(--sf-primary-contrast)',
             }}
           >
-            {restaurant.logoUrl ? (
+            {(branch.logoUrl || restaurant.logoUrl) ? (
               <img
-                src={getAssetUrl(restaurant.logoUrl)!}
+                src={getAssetUrl(branch.logoUrl || restaurant.logoUrl)!}
                 alt={restaurant.name}
                 className="w-full h-full object-cover"
               />
@@ -882,9 +881,9 @@ export function StorefrontPage() {
                 color: 'var(--sf-primary-contrast)',
               }}
             >
-              {restaurant.logoUrl ? (
+              {(branch.logoUrl || restaurant.logoUrl) ? (
                 <img
-                  src={getAssetUrl(restaurant.logoUrl)!}
+                  src={getAssetUrl(branch.logoUrl || restaurant.logoUrl)!}
                   alt={restaurant.name}
                   className="w-full h-full object-cover"
                 />
@@ -1817,14 +1816,14 @@ export function StorefrontPage() {
               </div>
             </div>
 
-            {/* 2. Dining Preference Toggle: Dine-in vs Takeaway (hidden when scanned from table QR) */}
+            {/* 2. Dining Preference Toggle: Dine-in (hidden when scanned from table QR) */}
             {!isTableFromQr && (
               <div className="mb-3 shrink-0">
                 <label className="text-[11px] font-bold block mb-1" style={{ color: 'var(--sf-text)' }}>
                   Dining Preference
                 </label>
                 <div
-                  className="grid grid-cols-2 p-1 rounded-xl border text-xs font-bold"
+                  className="grid grid-cols-1 p-1 rounded-xl border text-xs font-bold"
                   style={{
                     backgroundColor: 'var(--sf-bg)',
                     borderColor: 'var(--sf-border)',
@@ -1848,26 +1847,6 @@ export function StorefrontPage() {
                     }
                   >
                     🍽️ Dine-in
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setOrderType('TAKEAWAY')}
-                    className={`py-1.5 px-3 rounded-lg text-center transition-all cursor-pointer ${
-                      orderType === 'TAKEAWAY'
-                        ? 'shadow-xs font-bold'
-                        : 'opacity-70 hover:opacity-100'
-                    }`}
-                    style={
-                      orderType === 'TAKEAWAY'
-                        ? {
-                            backgroundColor: 'var(--sf-primary)',
-                            color: 'var(--sf-primary-contrast)',
-                          }
-                        : {}
-                    }
-                  >
-                    🥡 <span className="sm:hidden">Takeaway</span>
-                    <span className="hidden sm:inline">Takeaway / Pickup</span>
                   </button>
                 </div>
               </div>

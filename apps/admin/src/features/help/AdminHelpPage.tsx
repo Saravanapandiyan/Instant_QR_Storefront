@@ -10,7 +10,6 @@ import {
   Eye,
   CheckCircle2,
   Clock,
-  Sparkles,
   X,
   FileText,
   Filter,
@@ -426,8 +425,7 @@ export function AdminHelpPage() {
             <div className="px-6 py-4 border-b border-[var(--adm-border)] flex items-center justify-between">
               <div>
                 <h2 className="text-base font-bold text-[var(--adm-text)] flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-emerald-500" />
-                  {editingArticle ? 'Edit Help Article' : 'Create New Help Article'}
+                                    {editingArticle ? 'Edit Help Article' : 'Create New Help Article'}
                 </h2>
                 <p className="text-xs text-[var(--adm-muted)] mt-0.5">
                   Compose guidance for customers or restaurant teams with Summernote-style rich text.

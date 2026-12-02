@@ -143,6 +143,7 @@ export interface Branch {
   geofenceEnabled?: boolean;
   phone: string | null;
   countryCode: string | null;
+  logoUrl?: string | null;
   currency?: string;
   isActive: boolean;
   createdAt: string | Date;
@@ -321,7 +322,7 @@ export const ROLE_PRESET_PERMISSIONS: Record<StaffRole, StaffPermissions> = {
     pages: {
       overview: false,
       orders: true,
-      kds: true,
+      kds: false,
       tv: false,
       analytics: false,
       branches: false,

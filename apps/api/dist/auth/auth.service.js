@@ -41,13 +41,16 @@ var __importStar = (this && this.__importStar) || (function () {
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var AuthService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AuthService = void 0;
 const common_1 = require("@nestjs/common");
 const jwt_1 = require("@nestjs/jwt");
 const bcrypt = __importStar(require("bcrypt"));
+const crypto_1 = require("crypto");
 const prisma_service_1 = require("../prisma/prisma.service");
 let AuthService = class AuthService {
+    static { AuthService_1 = this; }
     prisma;
     jwtService;
     constructor(prisma, jwtService) {
@@ -172,6 +175,51 @@ let AuthService = class AuthService {
             accessToken,
         };
     }
+    static QR_LOGIN_TTL_MS = 2 * 60 * 1000;
+    hashHandoff(token) {
+        return (0, crypto_1.createHash)('sha256').update(token).digest('hex');
+    }
+    async createQrLogin(userId, ip) {
+        const now = new Date();
+        await this.prisma.loginHandoff.deleteMany({
+            where: { OR: [{ expiresAt: { lt: new Date(now.getTime() - 60 * 60 * 1000) } }, { userId, usedAt: null }] },
+        });
+        const token = (0, crypto_1.randomBytes)(32).toString('base64url');
+        const expiresAt = new Date(now.getTime() + AuthService_1.QR_LOGIN_TTL_MS);
+        await this.prisma.loginHandoff.create({
+            data: { userId, tokenHash: this.hashHandoff(token), expiresAt, createdIp: ip || null },
+        });
+        return { token, expiresAt };
+    }
+    async redeemQrLogin(token, ip) {
+        const tokenHash = this.hashHandoff(token);
+        const claimed = await this.prisma.loginHandoff.updateMany({
+            where: { tokenHash, usedAt: null, expiresAt: { gt: new Date() } },
+            data: { usedAt: new Date(), usedIp: ip || null },
+        });
+        if (claimed.count !== 1) {
+            throw new common_1.UnauthorizedException('This QR code has expired or was already used. Create a new one and scan again.');
+        }
+        const handoff = await this.prisma.loginHandoff.findUnique({ where: { tokenHash } });
+        const user = handoff
+            ? await this.prisma.user.findUnique({
+                where: { id: handoff.userId },
+                include: {
+                    staffProfiles: {
+                        include: { restaurant: { select: { id: true, name: true, slug: true } } },
+                    },
+                },
+            })
+            : null;
+        if (!user || user.isDeleted) {
+            throw new common_1.UnauthorizedException('This account is no longer available.');
+        }
+        if (user.role === 'STAFF' && user.staffProfiles.length > 0 && !user.staffProfiles.some((sp) => sp.isActive)) {
+            throw new common_1.ForbiddenException('Your staff account has been deactivated. Please contact your restaurant administrator.');
+        }
+        const { passwordHash: _, ...sanitizedUser } = user;
+        return { user: sanitizedUser, accessToken: this.generateToken(user.id, user.email, user.role) };
+    }
     generateToken(userId, email, role) {
         const payload = { sub: userId, email, role };
         return this.jwtService.sign(payload);
@@ -290,7 +338,7 @@ let AuthService = class AuthService {
     }
 };
 exports.AuthService = AuthService;
-exports.AuthService = AuthService = __decorate([
+exports.AuthService = AuthService = AuthService_1 = __decorate([
     (0, common_1.Injectable)(),
     __metadata("design:paramtypes", [prisma_service_1.PrismaService,
         jwt_1.JwtService])

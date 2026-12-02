@@ -9,20 +9,60 @@ var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.UpdateTranslationDto = exports.TranslateMenuDto = exports.SearchDishImageDto = exports.GenerateDescriptionDto = exports.QuickSetupDto = exports.MenuCategoryDto = exports.MenuItemDto = void 0;
+exports.UpdateTranslationDto = exports.TranslateMenuDto = exports.RetryImagesDto = exports.QueueImagesDto = exports.BulkImportMenuDto = exports.SearchDishImageDto = exports.GenerateDescriptionDto = exports.QuickSetupDto = exports.MenuCategoryDto = exports.MenuItemDto = exports.ImageCreditDto = void 0;
+const role_presets_1 = require("../../staff/role-presets");
 const class_validator_1 = require("class-validator");
 const class_transformer_1 = require("class-transformer");
+class ImageCreditDto {
+    source;
+    name;
+    link;
+    downloadLocation;
+}
+exports.ImageCreditDto = ImageCreditDto;
+__decorate([
+    (0, class_validator_1.IsIn)(['unsplash', 'pexels']),
+    __metadata("design:type", String)
+], ImageCreditDto.prototype, "source", void 0);
+__decorate([
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], ImageCreditDto.prototype, "name", void 0);
+__decorate([
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], ImageCreditDto.prototype, "link", void 0);
+__decorate([
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", String)
+], ImageCreditDto.prototype, "downloadLocation", void 0);
 class MenuItemDto {
     name;
+    nameEn;
+    descriptionEn;
     price;
     description;
     imageUrl;
+    imageCredit;
+    generateImage;
+    allowDuplicate;
 }
 exports.MenuItemDto = MenuItemDto;
 __decorate([
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], MenuItemDto.prototype, "name", void 0);
+__decorate([
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", String)
+], MenuItemDto.prototype, "nameEn", void 0);
+__decorate([
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", String)
+], MenuItemDto.prototype, "descriptionEn", void 0);
 __decorate([
     (0, class_validator_1.IsNumber)(),
     __metadata("design:type", Number)
@@ -37,8 +77,25 @@ __decorate([
     (0, class_validator_1.IsOptional)(),
     __metadata("design:type", String)
 ], MenuItemDto.prototype, "imageUrl", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.ValidateNested)(),
+    (0, class_transformer_1.Type)(() => ImageCreditDto),
+    __metadata("design:type", ImageCreditDto)
+], MenuItemDto.prototype, "imageCredit", void 0);
+__decorate([
+    (0, class_validator_1.IsBoolean)(),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", Boolean)
+], MenuItemDto.prototype, "generateImage", void 0);
+__decorate([
+    (0, class_validator_1.IsBoolean)(),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", Boolean)
+], MenuItemDto.prototype, "allowDuplicate", void 0);
 class MenuCategoryDto {
     name;
+    nameEn;
     items;
 }
 exports.MenuCategoryDto = MenuCategoryDto;
@@ -46,6 +103,11 @@ __decorate([
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], MenuCategoryDto.prototype, "name", void 0);
+__decorate([
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", String)
+], MenuCategoryDto.prototype, "nameEn", void 0);
 __decorate([
     (0, class_validator_1.IsArray)(),
     (0, class_validator_1.ValidateNested)({ each: true }),
@@ -56,6 +118,11 @@ class QuickSetupDto {
     restaurantName;
     currency;
     serviceType;
+    address;
+    latitude;
+    longitude;
+    orderRadiusMeters;
+    geofenceEnabled;
     tablesCount;
     staffName;
     staffEmail;
@@ -80,6 +147,37 @@ __decorate([
     __metadata("design:type", String)
 ], QuickSetupDto.prototype, "serviceType", void 0);
 __decorate([
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", String)
+], QuickSetupDto.prototype, "address", void 0);
+__decorate([
+    (0, class_validator_1.IsNumber)(),
+    (0, class_validator_1.Min)(-90),
+    (0, class_validator_1.Max)(90),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", Number)
+], QuickSetupDto.prototype, "latitude", void 0);
+__decorate([
+    (0, class_validator_1.IsNumber)(),
+    (0, class_validator_1.Min)(-180),
+    (0, class_validator_1.Max)(180),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", Number)
+], QuickSetupDto.prototype, "longitude", void 0);
+__decorate([
+    (0, class_validator_1.IsInt)(),
+    (0, class_validator_1.Min)(10),
+    (0, class_validator_1.Max)(5000),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", Number)
+], QuickSetupDto.prototype, "orderRadiusMeters", void 0);
+__decorate([
+    (0, class_validator_1.IsBoolean)(),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", Boolean)
+], QuickSetupDto.prototype, "geofenceEnabled", void 0);
+__decorate([
     (0, class_validator_1.IsNumber)(),
     (0, class_validator_1.IsOptional)(),
     __metadata("design:type", Number)
@@ -100,7 +198,7 @@ __decorate([
     __metadata("design:type", String)
 ], QuickSetupDto.prototype, "staffPassword", void 0);
 __decorate([
-    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.IsIn)(role_presets_1.STAFF_ROLES),
     (0, class_validator_1.IsOptional)(),
     __metadata("design:type", String)
 ], QuickSetupDto.prototype, "staffRole", void 0);
@@ -132,12 +230,71 @@ __decorate([
 ], GenerateDescriptionDto.prototype, "categoryName", void 0);
 class SearchDishImageDto {
     dishName;
+    categoryName;
+    refresh;
 }
 exports.SearchDishImageDto = SearchDishImageDto;
 __decorate([
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], SearchDishImageDto.prototype, "dishName", void 0);
+__decorate([
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", String)
+], SearchDishImageDto.prototype, "categoryName", void 0);
+__decorate([
+    (0, class_validator_1.IsBoolean)(),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", Boolean)
+], SearchDishImageDto.prototype, "refresh", void 0);
+class BulkImportMenuDto {
+    restaurantId;
+    categories;
+}
+exports.BulkImportMenuDto = BulkImportMenuDto;
+__decorate([
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], BulkImportMenuDto.prototype, "restaurantId", void 0);
+__decorate([
+    (0, class_validator_1.IsArray)(),
+    (0, class_validator_1.ArrayNotEmpty)(),
+    (0, class_validator_1.ValidateNested)({ each: true }),
+    (0, class_transformer_1.Type)(() => MenuCategoryDto),
+    __metadata("design:type", Array)
+], BulkImportMenuDto.prototype, "categories", void 0);
+class QueueImagesDto {
+    restaurantId;
+    productIds;
+    idempotencyKey;
+}
+exports.QueueImagesDto = QueueImagesDto;
+__decorate([
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], QueueImagesDto.prototype, "restaurantId", void 0);
+__decorate([
+    (0, class_validator_1.IsArray)(),
+    (0, class_validator_1.ArrayNotEmpty)(),
+    (0, class_validator_1.ArrayMaxSize)(200),
+    (0, class_validator_1.IsString)({ each: true }),
+    __metadata("design:type", Array)
+], QueueImagesDto.prototype, "productIds", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MaxLength)(100),
+    __metadata("design:type", String)
+], QueueImagesDto.prototype, "idempotencyKey", void 0);
+class RetryImagesDto {
+    restaurantId;
+}
+exports.RetryImagesDto = RetryImagesDto;
+__decorate([
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], RetryImagesDto.prototype, "restaurantId", void 0);
 class TranslateMenuDto {
     restaurantId;
     targetLanguages;

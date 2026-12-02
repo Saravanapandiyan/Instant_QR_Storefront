@@ -19,6 +19,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/plans': 'Subscription & Plans',
   '/settings/site': 'Site Branding & Footer',
   '/settings/pay': 'Stripe & Gateway',
+  '/settings/ai-images': 'AI Dish Photos',
   '/orders': 'Live Orders Stream',
 };
 

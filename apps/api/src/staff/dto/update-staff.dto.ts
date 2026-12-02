@@ -1,5 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEmail, IsOptional, IsString, IsArray, IsObject, IsBoolean, MinLength } from 'class-validator';
+import { STAFF_ROLES } from '../role-presets';
+import { IsEmail, IsIn, IsOptional, IsString, IsArray, IsObject, IsBoolean, MinLength } from 'class-validator';
 
 export class UpdateStaffDto {
   @ApiPropertyOptional({ example: 'Ramesh Kumar' })
@@ -34,7 +35,7 @@ export class UpdateStaffDto {
   pinCode?: string;
 
   @ApiPropertyOptional({ example: 'MANAGER' })
-  @IsString()
+  @IsIn(STAFF_ROLES as unknown as string[], { message: 'Role must be MANAGER, CASHIER, KITCHEN or CUSTOM' })
   @IsOptional()
   role?: string;
 

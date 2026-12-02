@@ -26,6 +26,15 @@ export const authApi = {
     return apiClient.patch<User>(API_ENDPOINTS.AUTH.UPDATE_PROFILE, data);
   },
 
+  /** One-time code that signs another device in to this account */
+  createQrLogin: async (): Promise<{ token: string; expiresAt: string }> => {
+    return apiClient.post(API_ENDPOINTS.AUTH.QR_LOGIN_CREATE);
+  },
+
+  redeemQrLogin: async (token: string): Promise<AuthResponse> => {
+    return apiClient.post<AuthResponse>(API_ENDPOINTS.AUTH.QR_LOGIN_REDEEM, { token });
+  },
+
   changePassword: async (data: ChangePasswordInput): Promise<{ message: string }> => {
     return apiClient.patch<{ message: string }>(API_ENDPOINTS.AUTH.CHANGE_PASSWORD, data);
   },

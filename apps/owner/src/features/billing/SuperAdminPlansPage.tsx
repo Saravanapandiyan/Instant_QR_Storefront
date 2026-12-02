@@ -7,7 +7,6 @@ import {
   Check,
   X,
   Coins,
-  Sparkles,
   RotateCw,
   AlertCircle,
   Eye,

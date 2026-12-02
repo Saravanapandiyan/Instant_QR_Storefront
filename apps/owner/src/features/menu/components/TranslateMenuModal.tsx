@@ -1,9 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Globe,
   Languages,
   Check,
-  Sparkles,
   Loader2,
   X,
   Edit2,
@@ -154,8 +153,16 @@ export const TranslateMenuModal: React.FC<TranslateMenuModalProps> = ({
     };
   };
 
+  // Set up once per opening, so a menu refresh does not reset what the owner is looking at
+  const setUpFor = useRef<boolean>(false);
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) {
+      setUpFor.current = false;
+      return;
+    }
+    if (setUpFor.current) return;
+    setUpFor.current = true;
+    {
       getSupportedLanguages()
         .then((res) => {
           setLanguages(res);
@@ -176,12 +183,15 @@ export const TranslateMenuModal: React.FC<TranslateMenuModalProps> = ({
             products.some((p) => Boolean((p.translations as any)?.[l.code]?.name)),
           );
           setReviewLang(firstWithTrans ? firstWithTrans.code : res[0]?.code || 'hi');
+          // Saved translations are the first thing the owner sees
+          setActiveTab(firstWithTrans ? 'review' : 'translate');
         })
         .catch((err) => {
           console.error('Failed to load supported languages', err);
         });
     }
-  }, [isOpen, products]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -293,9 +303,8 @@ export const TranslateMenuModal: React.FC<TranslateMenuModalProps> = ({
                 : 'border-transparent text-muted hover:text-text'
             }`}
           >
-            <Sparkles className="w-3.5 h-3.5 shrink-0" />
-            <span className="sm:hidden">AI Setup</span>
-            <span className="hidden sm:inline">AI Translation Setup</span>
+                        <span className="sm:hidden">Translate</span>
+            <span className="hidden sm:inline">Translate or Regenerate</span>
           </button>
           <button
             type="button"
@@ -318,8 +327,7 @@ export const TranslateMenuModal: React.FC<TranslateMenuModalProps> = ({
             <div className="space-y-6">
               {/* Info Banner */}
               <div className="p-4 rounded-2xl bg-primary/5 border border-primary/20 flex items-start gap-3 text-xs text-text">
-                <Sparkles className="w-4 h-4 text-primary shrink-0 mt-0.5" />
-                <div className="space-y-1">
+                                <div className="space-y-1">
                   <p className="font-bold text-primary">
                     Smart Culinary Translation
                   </p>
@@ -632,6 +640,61 @@ export const TranslateMenuModal: React.FC<TranslateMenuModalProps> = ({
                 </div>
               )}
 
+              {/* Categories */}
+              {categories.length > 0 && (
+                <div className="space-y-3">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
+                    Categories in {languages.find((l) => l.code === reviewLang)?.name || reviewLang}
+                  </h3>
+                  <div className="space-y-2">
+                    {categories.map((c) => {
+                      const trans = (c.translations as any)?.[reviewLang];
+                      const translatedName = trans?.name || c.name;
+                      return (
+                        <div
+                          key={c.id}
+                          className="p-3 rounded-2xl border border-border bg-surface flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-bold text-text truncate">{translatedName}</span>
+                              {trans?.name ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
+                                  <CheckCircle2 className="w-2.5 h-2.5" />
+                                  Translated
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 border border-amber-500/20">
+                                  Untranslated
+                                </span>
+                              )}
+                            </div>
+                            {c.name !== translatedName && (
+                              <p className="text-[11px] text-muted italic mt-0.5 truncate">Original: {c.name}</p>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingItem({
+                                id: c.id,
+                                type: 'category',
+                                name: translatedName,
+                                description: trans?.description || c.description || '',
+                              })
+                            }
+                            className="p-2 rounded-xl border border-border bg-surface-2 text-muted hover:text-text transition-colors cursor-pointer shrink-0"
+                            title="Edit Translation"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Items List */}
               <div className="space-y-4">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
@@ -733,8 +796,7 @@ export const TranslateMenuModal: React.FC<TranslateMenuModalProps> = ({
                   </>
                 ) : (
                   <>
-                    <Sparkles className="w-4 h-4 shrink-0" />
-                    <span className="sm:hidden">Translate ({selectedLangs.length})</span>
+                                        <span className="sm:hidden">Translate ({selectedLangs.length})</span>
                     <span className="hidden sm:inline">Translate ({selectedLangs.length} Languages)</span>
                   </>
                 )}

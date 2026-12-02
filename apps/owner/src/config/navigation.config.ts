@@ -1,3 +1,4 @@
+import { TV_BOARD_ENABLED } from './features';
 import type { LucideIcon } from 'lucide-react';
 import {
   LayoutDashboard,
@@ -49,11 +50,15 @@ export const SIDEBAR_NAV_GROUPS: NavGroupConfig[] = [
         path: ROUTES.KDS,
         icon: ChefHat,
       },
-      {
-        label: 'TV Order Board',
-        path: ROUTES.TV_DISPLAY,
-        icon: Tv,
-      },
+      ...(TV_BOARD_ENABLED
+        ? [
+            {
+              label: 'TV Order Board',
+              path: ROUTES.TV_DISPLAY,
+              icon: Tv,
+            },
+          ]
+        : []),
       {
         label: 'Sales & Analytics',
         path: ROUTES.ANALYTICS,

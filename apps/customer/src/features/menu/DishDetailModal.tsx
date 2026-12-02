@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { X, Plus, Minus, Utensils, Sparkles, AlertCircle } from 'lucide-react';
+import { X, Plus, Minus, Utensils, AlertCircle } from 'lucide-react';
 import type { StorefrontItem } from '../../types/storefront.ts';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
@@ -139,11 +139,22 @@ export function DishDetailModal({
               </div>
             </div>
 
+            {/* Stock photo credit */}
+            {item.imageUrl && item.imageCredit?.link.startsWith('https://') && (
+              <a
+                href={item.imageCredit.link}
+                target="_blank"
+                rel="noreferrer"
+                className="absolute bottom-2 right-2 z-20 px-1.5 py-0.5 rounded bg-black/55 text-white text-[9px] hover:underline"
+              >
+                Photo: {item.imageCredit.name} / {item.imageCredit.source === 'pexels' ? 'Pexels' : 'Unsplash'}
+              </a>
+            )}
+
             {/* Bestseller Badge */}
             {item.isBestseller && (
               <div className="absolute bottom-3 left-3 z-20 flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-amber-400 text-zinc-950 shadow-md">
-                <Sparkles className="w-2.5 h-2.5" />
-                <span>Bestseller</span>
+                                <span>Bestseller</span>
               </div>
             )}
 

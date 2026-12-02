@@ -29,6 +29,120 @@ export interface StripeAdminConfig {
   hasLiveSecretKey?: boolean;
 }
 
+export interface AiImageProviderUsage {
+  id: string;
+  requests: number;
+  successful: number;
+  failed: number;
+  unknown: number;
+  retries: number;
+  fallbacks: number;
+  averageMs: number | null;
+  costUsd: number;
+  costPerImageUsd: number | null;
+  costIsEstimate: boolean;
+  share: number;
+  remainingThisMonth: number | null;
+  remainingBudgetUsd: number | null;
+}
+
+export interface AiImageProvider {
+  id: string;
+  label: string;
+  enabled: boolean;
+  usable: boolean;
+  validated: boolean;
+  validatedAt: string | null;
+  validationNote: string;
+  mode: 'sync' | 'batch';
+  estimatedCostUsd: number;
+  model: string;
+  models: { id: string; label: string }[];
+  concurrency: number;
+  requestsPerMinute: number;
+  dailyLimit: number;
+  monthlyLimit: number;
+  monthlyCostLimitUsd: number;
+  maxRetries: number;
+  timeoutSeconds: number;
+  options: Record<string, string | number>;
+  optionFields: {
+    key: string;
+    label: string;
+    help: string;
+    group: 'quality' | 'price';
+    type: 'number' | 'select';
+    choices?: string[];
+  }[];
+  credentials: {
+    key: string;
+    label: string;
+    help: string;
+    secret: boolean;
+    source: 'admin' | 'env' | 'unreadable' | null;
+    hint: string;
+  }[];
+  health: {
+    breaker: 'CLOSED' | 'OPEN' | 'HALF_OPEN';
+    errorKind: string | null;
+    reason: string | null;
+    openUntil: string | null;
+  };
+  usage: AiImageProviderUsage;
+}
+
+export interface AiImageSettings {
+  config: {
+    enabled: boolean;
+    maxPerRequest: number;
+    monthlyPerOwner: number;
+    creditsPerImage: number;
+    priority: string[];
+    fallbackEnabled: boolean;
+    retryBaseSeconds: number;
+    retryMaxSeconds: number;
+    maxProcessingHours: number;
+    breakerFailures: number;
+    breakerCooldownSeconds: number;
+    quotaProbeMinutes: number;
+    providers: AiImageProvider[];
+  };
+  available: boolean;
+  totals: {
+    successful: number;
+    failed: number;
+    requests: number;
+    retries: number;
+    fallbacks: number;
+    costUsd: number;
+  };
+  recentJobs: {
+    id: string;
+    restaurantName: string;
+    status: string;
+    total: number;
+    completed: number;
+    failed: number;
+    pending: number;
+    byProvider: { id: string; images: number }[];
+    error: string | null;
+    createdAt: string;
+  }[];
+}
+
+export interface AiImageSamples {
+  provider: string;
+  model: string;
+  results: {
+    dish: string;
+    prompt: string;
+    imageUrl: string | null;
+    durationMs: number;
+    estimatedCostUsd: number;
+    error: string | null;
+  }[];
+}
+
 export interface StripeTestConnectionResponse {
   success: boolean;
   mode: 'test' | 'live';
@@ -63,6 +177,24 @@ export const adminSettingsApi = {
 
   testStripeConnection: () =>
     adminApiClient.post<StripeTestConnectionResponse>('admin/settings/stripe/test-connection'),
+
+  // AI Dish Photo Settings
+  getAiImageSettings: () =>
+    adminApiClient.get<AiImageSettings>('admin/settings/ai-images'),
+
+  updateAiImageSettings: (data: Record<string, unknown>) =>
+    adminApiClient.patch<AiImageSettings>('admin/settings/ai-images', data),
+
+  testAiImageProvider: (id: string) =>
+    adminApiClient.post<{ success: boolean; message: string }>(
+      `admin/settings/ai-images/providers/${id}/test`,
+    ),
+
+  resetAiImageProvider: (id: string) =>
+    adminApiClient.post<{ success: boolean }>(`admin/settings/ai-images/providers/${id}/reset`),
+
+  sampleAiImageProvider: (id: string) =>
+    adminApiClient.post<AiImageSamples>(`admin/settings/ai-images/providers/${id}/samples`),
 
   // Credit & Grace Buffer Settings
   getCreditConfig: () =>

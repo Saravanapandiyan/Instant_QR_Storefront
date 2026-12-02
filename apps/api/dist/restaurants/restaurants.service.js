@@ -64,6 +64,7 @@ let RestaurantsService = class RestaurantsService {
                 description: createDto.description,
                 logoUrl,
                 defaultCurrency: createDto.defaultCurrency || 'INR',
+                paymentConfig: { serviceType: createDto.serviceType || 'DINE_IN' },
                 ownerId,
             },
             include: {
@@ -138,7 +139,14 @@ let RestaurantsService = class RestaurantsService {
     }
     async update(id, updateDto, ownerId, file) {
         const restaurant = await this.findOne(id);
-        const dataToUpdate = { ...updateDto };
+        const { serviceType, ...fields } = updateDto;
+        const dataToUpdate = { ...fields };
+        if (serviceType) {
+            dataToUpdate.paymentConfig = {
+                ...(restaurant.paymentConfig || {}),
+                serviceType,
+            };
+        }
         if (updateDto.slug) {
             const slug = this.slugify(updateDto.slug);
             const existing = await this.prisma.restaurant.findUnique({

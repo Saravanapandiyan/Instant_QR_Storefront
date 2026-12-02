@@ -1,7 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import { LogoUploadField } from '../../components/common/LogoUploadField';
+import { QrBrandingProvider, CenterEmblem } from '../branches/components/QrBranding';
+import { BrandLogoPrompt, CardColourField } from '../branches/components/QrStyleControls';
+import { restaurantsApi } from '../restaurants/api/restaurantsApi';
+import { ROLE_OPTIONS } from '../staff/roleOptions';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useBrandStore } from '../../store/useBrandStore';
 import {
-  Sparkles,
   Upload,
   CheckCircle2,
   ChefHat,
@@ -16,7 +20,6 @@ import {
   ShoppingBag,
   Gift,
   Check,
-  ExternalLink,
   Image as ImageIcon,
   Minus,
   Printer,
@@ -33,47 +36,50 @@ import {
   type QREyePattern,
   type QRShape,
 } from '../branches/components/StylizedQRCode';
+import { BranchLocationPicker } from '../branches/components/BranchLocationPicker';
 import {
   THEME_CONFIGS,
+  resolveTheme,
+  DEFAULT_CUSTOM_THEME_COLOR,
   type StandTemplate,
   type ColorTheme,
   type CenterIconType,
-  getCenterIconEmoji,
   saveStandeeDesign,
 } from '../branches/components/standeeRenderer';
 import { quickSetupApi, type MenuCategory, type MenuItem } from './api/quickSetupApi';
+import { DishPhotoPicker } from '../ai-images/DishPhotoPicker';
+import { DishThumb, PhotoBadge } from '../ai-images/DishThumb';
+import { AiGenerateBar, MissingPriceNotice } from '../ai-images/AiGenerateBar';
+import { aiImageLimit, useAiImageOptions } from '../ai-images/hooks';
+import { countAiImages, prepareImported, toImportPayload } from '../ai-images/importPhotos';
 import { toast } from '../../components/ui';
-import { getCustomerStorefrontUrl, CUSTOMER_APP_URL } from '../../lib/urls';
+import { getCustomerStorefrontUrl } from '../../lib/urls';
 
 interface QuickSetupWizardProps {
   onComplete: () => void;
   onCancel?: () => void;
 }
 
-const DEFAULT_FALLBACK_IMG =
-  'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=600&auto=format&fit=crop&q=80';
-
-const cleanCategories = (cats: MenuCategory[]): MenuCategory[] => {
-  return (cats || []).map((cat) => ({
-    ...cat,
-    items: (cat.items || []).map((item) => {
-      let img = item.imageUrl;
-      if (!img || img.includes('pollinations.ai')) {
-        img = DEFAULT_FALLBACK_IMG;
-      }
-      return {
-        ...item,
-        imageUrl: img,
-      };
-    }),
-  }));
-};
-
 export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, onCancel }) => {
   const [currentStep, setCurrentStep] = useState<number>(1);
+  // Highest step reached, so completed tabs stay marked and clickable after going back
+  const [furthestStep, setFurthestStep] = useState<number>(1);
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  // Each step opens at the top instead of keeping the previous step's scroll position
+  useLayoutEffect(() => {
+    if (contentRef.current) contentRef.current.scrollTop = 0;
+    setFurthestStep((prev) => Math.max(prev, currentStep));
+  }, [currentStep]);
   const [restaurantName, setRestaurantName] = useState('');
   const [currency, setCurrency] = useState('INR');
-  const [serviceType, setServiceType] = useState('BOTH');
+  const [serviceType, setServiceType] = useState('DINE_IN');
+  // Main branch location
+  const [address, setAddress] = useState('');
+  const [latitude, setLatitude] = useState<number | null>(null);
+  const [longitude, setLongitude] = useState<number | null>(null);
+  const [orderRadiusMeters, setOrderRadiusMeters] = useState(100);
+  const [geofenceEnabled, setGeofenceEnabled] = useState(true);
   const [tablesCount, setTablesCount] = useState<number | string>(10);
 
   // QR Design Studio State (standardized matching TableQrModal and standeeRenderer)
@@ -83,6 +89,14 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
   const [eyePattern, setEyePattern] = useState<QREyePattern>('squircle');
   const [shape, setShape] = useState<QRShape>('square');
   const [centerIcon, setCenterIcon] = useState<CenterIconType>('cutlery');
+  const [qrColor, setQrColor] = useState<string | null>(null);
+  const [themeColor, setThemeColor] = useState<string | null>(null);
+  // Brand logo chosen in step 1; it is uploaded once the restaurant exists
+  const [brandLogoFile, setBrandLogoFile] = useState<File | null>(null);
+  const brandLogoPreview = useMemo(() => (brandLogoFile ? URL.createObjectURL(brandLogoFile) : null), [brandLogoFile]);
+  useEffect(() => () => {
+    if (brandLogoPreview) URL.revokeObjectURL(brandLogoPreview);
+  }, [brandLogoPreview]);
   const [showTableNumber, setShowTableNumber] = useState<boolean>(true);
   const [previewTableNum, setPreviewTableNum] = useState<number>(1);
 
@@ -101,7 +115,8 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
     targetCategory: string;
   } | null>(null);
   const [isRegeneratingEditDesc, setIsRegeneratingEditDesc] = useState(false);
-  const [isChangingEditPhoto, setIsChangingEditPhoto] = useState(false);
+  // Open photo picker: a dish in the list, or the one in the edit popup
+  const [photoTarget, setPhotoTarget] = useState<{ cIdx: number; dIdx: number } | 'edit' | null>(null);
 
   // Staff State (Terminal PIN & Email/Password login)
   const [staffName, setStaffName] = useState('Counter Team');
@@ -114,10 +129,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [setupResult, setSetupResult] = useState<any>(null);
 
-  // Auto-clean any broken or pollinations URLs
-  useEffect(() => {
-    setCategories((prev) => cleanCategories(prev));
-  }, []);
+  const aiOptions = useAiImageOptions();
 
   // Upload menu handler (AI OCR + Descriptions + Images)
   const handleMenuUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -156,7 +168,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
 
       if (response?.categories && response.categories.length > 0) {
         setTimeout(() => {
-          setCategories(cleanCategories(response.categories));
+          setCategories(prepareImported(response.categories));
           setIsUploadingMenu(false);
           setUploadProgress(0);
           toast.success(`Successfully imported ${response.categories.length} categories!`);
@@ -231,28 +243,31 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
     }
   };
 
-  // Regeneration or change of dish image
-  const handleRegenerateImage = async (catIndex: number, itemIndex: number, dishName: string) => {
-    try {
-      toast.info('Fetching food photo...');
-      const res = await quickSetupApi.findDishImage(dishName);
-      if (res?.imageUrl) {
-        setCategories((prev) => {
-          const updated = [...prev];
-          updated[catIndex].items[itemIndex].imageUrl = res.imageUrl;
-          return updated;
-        });
-        toast.success('Updated dish photo!');
-      }
-    } catch (e) {
-      toast.error('Failed to change photo');
+  // Returns what is missing in Step 1, or null when it is complete
+  const getProfileError = (): string | null => {
+    if (!restaurantName.trim()) return 'Please enter a restaurant name';
+    if (address.trim().length < 3 || latitude == null || longitude == null) {
+      return 'Please set the main branch address and map pin';
     }
+    return null;
+  };
+
+  const goToStep = (step: number) => {
+    const profileError = step > 1 ? getProfileError() : null;
+    if (profileError) {
+      toast.error(profileError);
+      setCurrentStep(1);
+      return;
+    }
+    setCurrentStep(step);
   };
 
   // Submit quick setup to backend
   const handleFinalSubmit = async () => {
-    if (!restaurantName.trim()) {
-      toast.error('Please enter a restaurant name in Step 1');
+    const profileError = getProfileError();
+    // The second check only narrows the coordinate types for the payload
+    if (profileError || latitude == null || longitude == null) {
+      toast.error(`${profileError} (Step 1)`);
       setCurrentStep(1);
       return;
     }
@@ -268,13 +283,18 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
         restaurantName: restaurantName.trim(),
         currency,
         serviceType,
+        address: address.trim(),
+        latitude,
+        longitude,
+        orderRadiusMeters,
+        geofenceEnabled,
         tablesCount: numericTablesCount,
         staffName: staffName.trim() || undefined,
         staffEmail: staffEmail.trim() || undefined,
         staffPassword: staffPassword.trim() || undefined,
         staffRole,
         staffPin: staffPin.trim() || undefined,
-        categories,
+        categories: toImportPayload(categories, Boolean(aiOptions?.enabled)),
       });
 
       if (res?.branch?.id) {
@@ -285,11 +305,24 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
           eyePattern,
           shape,
           centerIcon,
+          qrColor,
+          themeColor,
         });
+      }
+
+      if (brandLogoFile && res?.restaurant?.id) {
+        try {
+          const form = new FormData();
+          form.append('logo', brandLogoFile);
+          await restaurantsApi.updateRestaurant(res.restaurant.id, form);
+        } catch {
+          toast.error('Your storefront is live, but the logo could not be uploaded. Add it from the Restaurants page.');
+        }
       }
 
       setSetupResult(res);
       toast.success('Your storefront is live!');
+      if (res?.aiImages?.message) toast.success(res.aiImages.message);
       onComplete();
     } catch (err: any) {
       toast.error(err.message || 'Failed to complete quick setup');
@@ -304,9 +337,6 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
         {/* Top Header */}
         <div className="p-4 sm:p-6 border-b border-border bg-surface-2 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-primary text-white flex items-center justify-center shadow-md">
-              <Sparkles className="w-5 h-5 animate-pulse" />
-            </div>
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-lg sm:text-xl font-bold text-text">5-Minute Storefront Setup</h2>
@@ -345,33 +375,40 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
             { step: 3, label: 'Staff PIN' },
             { step: 4, label: 'Tables & QR' },
             { step: 5, label: 'Free Plan' },
-          ].map((item) => (
-            <button
-              key={item.step}
-              type="button"
-              onClick={() => (setupResult ? setCurrentStep(item.step) : item.step < currentStep && setCurrentStep(item.step))}
-              className={`py-2.5 px-1 sm:px-2 text-center transition-colors border-b-2 flex items-center justify-center gap-1.5 ${
-                currentStep === item.step
-                  ? 'border-primary text-primary font-bold bg-primary/5'
-                  : currentStep > item.step
-                  ? 'border-emerald-500 text-emerald-600 font-medium'
-                  : 'border-transparent text-muted opacity-60'
-              }`}
-            >
-              {currentStep > item.step ? (
-                <Check className="w-3.5 h-3.5 text-emerald-600" />
-              ) : (
-                <span className="w-4 h-4 rounded-full text-[10px] flex items-center justify-center border border-current">
-                  {item.step}
-                </span>
-              )}
-              <span className="hidden sm:inline">{item.label}</span>
-            </button>
-          ))}
+          ].map((item) => {
+            const isCompleted = Boolean(setupResult) || item.step < furthestStep;
+            const isReachable = Boolean(setupResult) || item.step <= furthestStep;
+            return (
+              <button
+                key={item.step}
+                type="button"
+                disabled={!isReachable}
+                onClick={() => goToStep(item.step)}
+                className={`py-2.5 px-1 sm:px-2 text-center transition-colors border-b-2 flex items-center justify-center gap-1.5 ${
+                  currentStep === item.step
+                    ? 'border-primary text-primary font-bold bg-primary/5'
+                    : isCompleted
+                    ? 'border-emerald-500 text-emerald-600 font-medium cursor-pointer'
+                    : isReachable
+                    ? 'border-transparent text-muted cursor-pointer'
+                    : 'border-transparent text-muted opacity-60'
+                }`}
+              >
+                {isCompleted ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                ) : (
+                  <span className="w-4 h-4 rounded-full text-[10px] flex items-center justify-center border border-current">
+                    {item.step}
+                  </span>
+                )}
+                <span className="hidden sm:inline">{item.label}</span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Content Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-6">
+        <div ref={contentRef} className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-6">
           {/* STEP 1: Profile */}
           {currentStep === 1 && (
             <div className="space-y-5 max-w-2xl mx-auto">
@@ -389,6 +426,14 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                     autoFocus
                   />
                 </div>
+
+                <LogoUploadField
+                  label="Brand Logo (Optional)"
+                  hint="Shown on your menu and in the centre of your QR codes."
+                  file={brandLogoFile}
+                  onFile={setBrandLogoFile}
+                  compact
+                />
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
@@ -420,11 +465,29 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                       onChange={(e) => setServiceType(e.target.value)}
                       className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-surface text-text focus:outline-none focus:ring-2 focus:ring-primary/40 text-sm font-medium"
                     >
-                      <option value="BOTH">Dine-in & Takeaway (Both)</option>
                       <option value="DINE_IN">Dine-in Only (Tables)</option>
-                      <option value="TAKEAWAY">Takeaway / Counter Only</option>
                     </select>
                   </div>
+                </div>
+
+                <div className="space-y-2 pt-1">
+                  <h3 className="text-xs font-semibold text-text uppercase tracking-wider">
+                    Main Branch Location
+                  </h3>
+                  <BranchLocationPicker
+                    address={address}
+                    onAddressChange={setAddress}
+                    latitude={latitude}
+                    longitude={longitude}
+                    onCoordinatesChange={(lat, lng) => {
+                      setLatitude(lat);
+                      setLongitude(lng);
+                    }}
+                    orderRadiusMeters={orderRadiusMeters}
+                    onRadiusChange={setOrderRadiusMeters}
+                    geofenceEnabled={geofenceEnabled}
+                    onGeofenceEnabledChange={setGeofenceEnabled}
+                  />
                 </div>
               </div>
             </div>
@@ -438,8 +501,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                 <div className="p-6 rounded-2xl border-2 border-primary/40 bg-primary/5 text-center space-y-4 animate-in fade-in duration-300">
                   <div className="flex items-center justify-between text-xs font-bold text-text">
                     <span className="flex items-center gap-2 text-primary">
-                      <Sparkles className="w-4 h-4 animate-spin text-primary" />
-                      {uploadProgressText}
+                  {uploadProgressText}
                     </span>
                     <span className="text-primary font-mono text-sm font-black">{uploadProgress}%</span>
                   </div>
@@ -520,9 +582,6 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
               ) : (
                 /* PWA Mobile Camera Capture + File Upload Zone */
                 <div className="p-6 border-2 border-dashed border-primary/30 hover:border-primary/60 rounded-2xl bg-primary/5 text-center transition-all space-y-4">
-                  <div className="w-12 h-12 rounded-full bg-primary/10 text-primary mx-auto flex items-center justify-center shadow-inner">
-                    <Sparkles className="w-6 h-6 text-primary" />
-                  </div>
 
                   <div>
                     <h4 className="text-sm font-bold text-text">Digitize Your Restaurant Menu with AI</h4>
@@ -592,7 +651,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                               name: 'New Dish',
                               price: 50,
                               description: 'Freshly prepared specialty dish.',
-                              imageUrl: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500&auto=format&fit=crop&q=80',
+                              imageUrl: '',
                             },
                           ],
                         },
@@ -603,6 +662,10 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                     <Plus className="w-3.5 h-3.5" /> Add Category
                   </button>
                 </div>
+
+                <MissingPriceNotice categories={categories} />
+              <AiGenerateBar categories={categories} options={aiOptions} onChange={setCategories} />
+
 
                 {categories.length === 0 ? (
                   <div className="p-8 rounded-xl border border-dashed border-border text-center space-y-3 bg-surface-2/40">
@@ -626,7 +689,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                                 name: 'Special Item',
                                 price: 100,
                                 description: 'Freshly prepared specialty dish.',
-                                imageUrl: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=500&auto=format&fit=crop&q=80',
+                                imageUrl: '',
                               },
                             ],
                           },
@@ -652,6 +715,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                             }}
                             className="font-bold text-sm text-text bg-transparent border-b border-border/50 focus:border-primary focus:outline-none px-1"
                           />
+
                           <button
                             type="button"
                             onClick={() => setCategories(categories.filter((_, i) => i !== cIdx))}
@@ -667,28 +731,11 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                               key={dIdx}
                               className="p-3 rounded-lg border border-border bg-surface flex gap-3 items-start shadow-sm"
                             >
-                              <div className="relative group/img flex-shrink-0">
-                                <img
-                                  src={dish.imageUrl || DEFAULT_FALLBACK_IMG}
-                                  alt={dish.name}
-                                  onError={(e) => {
-                                    const target = e.currentTarget;
-                                    if (!target.src.includes('photo-1504674900247-0877df9cc836')) {
-                                      target.src = DEFAULT_FALLBACK_IMG;
-                                    }
-                                  }}
-                                  className="w-16 h-16 rounded-lg object-cover bg-surface-2 flex-shrink-0 cursor-pointer shadow-sm hover:opacity-90 transition-opacity"
-                                  onClick={() => handleRegenerateImage(cIdx, dIdx, dish.name)}
-                                  title="Click to change photo"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => handleRegenerateImage(cIdx, dIdx, dish.name)}
-                                  className="absolute inset-0 bg-black/50 text-white opacity-0 group-hover/img:opacity-100 flex items-center justify-center rounded-lg text-[9px] font-semibold transition-opacity"
-                                >
-                                  Change
-                                </button>
-                              </div>
+                              <DishThumb
+                              item={dish}
+                              size="w-16 h-16"
+                              onClick={() => setPhotoTarget({ cIdx, dIdx })}
+                            />
                               <div className="flex-1 min-w-0 space-y-1">
                                 <div className="flex items-center justify-between gap-1">
                                   <input
@@ -718,6 +765,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                                 <p className="text-[11px] text-muted line-clamp-2 leading-relaxed">
                                   {dish.description}
                                 </p>
+                                <PhotoBadge item={dish} />
                                 <div className="flex items-center justify-between pt-1">
                                   <div className="flex items-center gap-1.5 flex-wrap">
                                     <button
@@ -743,7 +791,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() => handleRegenerateImage(cIdx, dIdx, dish.name)}
+                                      onClick={() => setPhotoTarget({ cIdx, dIdx })}
                                       className="text-[10px] text-muted hover:text-text flex items-center gap-1 font-medium"
                                     >
                                       <ImageIcon className="w-2.5 h-2.5" /> Photo
@@ -789,13 +837,13 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
               <div className="space-y-4 p-5 rounded-xl border border-border bg-surface-2">
                 <div>
                   <label className="block text-xs font-semibold text-text uppercase tracking-wider mb-1.5">
-                    Staff Name / Shift Label *
+                    Staff Name *
                   </label>
                   <input
                     type="text"
                     value={staffName}
                     onChange={(e) => setStaffName(e.target.value)}
-                    placeholder="e.g. Cashier Counter 1, Kitchen Master"
+                    placeholder="e.g. Ravi Kumar"
                     className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-surface text-text focus:outline-none focus:ring-2 focus:ring-primary/40 text-sm font-medium"
                   />
                 </div>
@@ -839,10 +887,13 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                       onChange={(e) => setStaffRole(e.target.value)}
                       className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-surface text-text focus:outline-none focus:ring-2 focus:ring-primary/40 text-sm font-medium"
                     >
-                      <option value="CASHIER">Cashier (Confirm Orders)</option>
-                      <option value="KITCHEN">Kitchen Chef (KDS View)</option>
-                      <option value="MANAGER">Store Manager (Full)</option>
+                      {ROLE_OPTIONS.filter((r) => r.id !== 'CUSTOM').map((r) => (
+                        <option key={r.id} value={r.id}>{r.label}</option>
+                      ))}
                     </select>
+                    <p className="text-[11px] text-muted mt-1.5">
+                      {ROLE_OPTIONS.find((r) => r.id === staffRole)?.sees}
+                    </p>
                   </div>
 
                   <div>
@@ -884,7 +935,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
               showTableNumber ? activeTableNum : undefined,
             );
 
-            const currentTheme = THEME_CONFIGS[selectedTheme] || THEME_CONFIGS.terracotta;
+            const currentTheme = resolveTheme(selectedTheme, themeColor);
 
             const TEMPLATE_OPTIONS: { id: StandTemplate; name: string; desc: string; icon: string }[] = [
               {
@@ -920,9 +971,11 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
               'slate',
               'navy',
               'mono',
+              'custom',
             ];
 
             const CENTER_ICONS: { id: CenterIconType; label: string; icon: string }[] = [
+              { id: 'logo', label: 'Logo', icon: '' },
               { id: 'cutlery', label: 'Cutlery', icon: '🍴' },
               { id: 'coffee', label: 'Coffee', icon: '☕' },
               { id: 'pizza', label: 'Pizza', icon: '🍕' },
@@ -931,6 +984,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
             ];
 
             return (
+              <QrBrandingProvider qrColor={qrColor} logoUrl={brandLogoPreview} cardVars={selectedTheme === 'custom' ? currentTheme.cardVars : null}>
               <div className="space-y-6 max-w-4xl mx-auto">
                 {/* Header */}
                 <div className="text-center space-y-1">
@@ -1079,14 +1133,18 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                       <label className="text-xs font-bold text-text uppercase tracking-wider flex items-center gap-1.5">
                         Culinary Color Theme
                       </label>
-                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                      <div className="grid grid-cols-3 sm:grid-cols-7 gap-2">
                         {THEME_OPTIONS.map((thm) => {
-                          const conf = THEME_CONFIGS[thm];
+                          const conf = thm === 'custom' ? resolveTheme('custom', themeColor) : THEME_CONFIGS[thm];
                           return (
                             <button
                               key={thm}
                               type="button"
-                              onClick={() => setSelectedTheme(thm)}
+                              onClick={() => {
+                                setSelectedTheme(thm);
+                                // A preset has its own QR colours, so an earlier custom QR colour is dropped
+                                if (thm !== 'custom') setQrColor(null);
+                              }}
                               className={`p-2 rounded-xl border flex flex-col items-center gap-1.5 text-center transition-all ${
                                 selectedTheme === thm
                                   ? 'border-primary bg-primary/5 ring-2 ring-primary/30 shadow-sm'
@@ -1104,11 +1162,24 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                           );
                         })}
                       </div>
+                      {selectedTheme === 'custom' && (
+                        <CardColourField
+                          cardColor={themeColor || DEFAULT_CUSTOM_THEME_COLOR}
+                          onCardColor={setThemeColor}
+                          onUsePreset={() => {
+                            setSelectedTheme('terracotta');
+                            setQrColor(null);
+                          }}
+                          qrColor={qrColor}
+                          qrFallback={currentTheme.qrGradient.color1}
+                          onQrColor={setQrColor}
+                        />
+                      )}
                     </div>
 
                     {/* Section 4: QR Pattern & Center Icon */}
                     <div className="p-4 rounded-xl border border-border bg-surface-2 space-y-3">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="grid grid-cols-1 gap-4">
                         <div>
                           <label className="text-xs font-bold text-text uppercase tracking-wider block mb-1.5">
                             Center Emblem
@@ -1125,19 +1196,28 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                                     : 'bg-surface border-border text-text hover:border-primary/50'
                                 }`}
                               >
-                                <span>{ic.icon}</span>
+                                {ic.icon && <span>{ic.icon}</span>}
                                 <span className="text-[10px]">{ic.label}</span>
                               </button>
                             ))}
                           </div>
+                          {centerIcon === 'logo' && (
+                            <div className="mt-2.5">
+                              <BrandLogoPrompt
+                                logoUrl={brandLogoPreview}
+                                pendingFile={brandLogoFile}
+                                onPendingFile={setBrandLogoFile}
+                              />
+                            </div>
+                          )}
                         </div>
 
                         <div>
                           <label className="text-xs font-bold text-text uppercase tracking-wider block mb-1.5">
                             QR Dot Style
                           </label>
-                          <div className="flex items-center gap-1.5">
-                            {(['dots', 'squares', 'rounded'] as QRDotPattern[]).map((pat) => (
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            {(['dots', 'tiles', 'diamond', 'bars', 'square'] as QRDotPattern[]).map((pat) => (
                               <button
                                 key={pat}
                                 type="button"
@@ -1154,24 +1234,6 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                           </div>
                         </div>
                       </div>
-                    </div>
-
-                    {/* Storefront URL Preview */}
-                    <div className="p-3 rounded-xl border border-border bg-surface flex items-center justify-between text-xs">
-                      <div className="truncate mr-2">
-                        <span className="text-muted block text-[10px]">Storefront URL</span>
-                        <span className="font-mono font-bold text-text truncate">
-                          {CUSTOMER_APP_URL}/r/{cleanSlug}
-                        </span>
-                      </div>
-                      <a
-                        href={`${CUSTOMER_APP_URL}/r/${cleanSlug}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-primary hover:underline flex items-center gap-1 whitespace-nowrap text-xs font-semibold"
-                      >
-                        Preview <ExternalLink className="w-3 h-3" />
-                      </a>
                     </div>
                   </div>
 
@@ -1196,7 +1258,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                           <div className="space-y-1 w-full relative z-10">
                             {showTableNumber && (
                               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/20 text-white font-black text-xs tracking-wider uppercase border border-white/30 shadow-xs mb-0.5">
-                                {centerIcon !== 'none' && <span>{getCenterIconEmoji(centerIcon)}</span>}
+                                {centerIcon !== 'none' && <span><CenterEmblem icon={centerIcon} /></span>}
                                 <span>Table {activeTableNum < 10 ? `0${activeTableNum}` : activeTableNum}</span>
                               </div>
                             )}
@@ -1230,7 +1292,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                                   className="w-10 h-10 rounded-full bg-white border-2 shadow-sm flex items-center justify-center text-base"
                                   style={{ borderColor: currentTheme.primaryColor }}
                                 >
-                                  {getCenterIconEmoji(centerIcon)}
+                                  <CenterEmblem icon={centerIcon} fill />
                                 </div>
                               </div>
                             )}
@@ -1259,7 +1321,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                             </h3>
                             {showTableNumber && (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/20 text-white font-black text-[10px] tracking-wider uppercase">
-                                {centerIcon !== 'none' && <span>{getCenterIconEmoji(centerIcon)}</span>}
+                                {centerIcon !== 'none' && <span><CenterEmblem icon={centerIcon} /></span>}
                                 <span>Table {activeTableNum < 10 ? `0${activeTableNum}` : activeTableNum}</span>
                               </span>
                             )}
@@ -1282,7 +1344,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                                   className="w-10 h-10 rounded-full bg-white border-2 shadow-sm flex items-center justify-center text-base"
                                   style={{ borderColor: currentTheme.primaryColor }}
                                 >
-                                  {getCenterIconEmoji(centerIcon)}
+                                  <CenterEmblem icon={centerIcon} fill />
                                 </div>
                               </div>
                             )}
@@ -1317,7 +1379,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                             </h3>
                             {showTableNumber && (
                               <div className="inline-block px-3 py-0.5 border-y border-amber-400/50 text-amber-200 font-serif font-bold text-xs tracking-widest uppercase my-0.5">
-                                {centerIcon !== 'none' && <span className="mr-1">{getCenterIconEmoji(centerIcon)}</span>}
+                                {centerIcon !== 'none' && <span className="mr-1"><CenterEmblem icon={centerIcon} /></span>}
                                 <span>Table {activeTableNum < 10 ? `0${activeTableNum}` : activeTableNum}</span>
                               </div>
                             )}
@@ -1340,7 +1402,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                             {centerIcon !== 'none' && (
                               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                                 <div className="w-10 h-10 rounded-full bg-white border-2 border-amber-600 shadow-sm flex items-center justify-center text-base">
-                                  {getCenterIconEmoji(centerIcon)}
+                                  <CenterEmblem icon={centerIcon} fill />
                                 </div>
                               </div>
                             )}
@@ -1376,7 +1438,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                                   color: currentTheme.primaryColor,
                                 }}
                               >
-                                {centerIcon !== 'none' && <span>{getCenterIconEmoji(centerIcon)}</span>}
+                                {centerIcon !== 'none' && <span><CenterEmblem icon={centerIcon} /></span>}
                                 <span>Table {activeTableNum < 10 ? `0${activeTableNum}` : activeTableNum}</span>
                               </span>
                             )}
@@ -1399,7 +1461,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                                   className="w-8 h-8 rounded-full bg-white border-2 shadow-sm flex items-center justify-center text-sm"
                                   style={{ borderColor: currentTheme.primaryColor }}
                                 >
-                                  {getCenterIconEmoji(centerIcon)}
+                                  <CenterEmblem icon={centerIcon} fill />
                                 </div>
                               </div>
                             )}
@@ -1448,6 +1510,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                   </div>
                 </div>
               </div>
+              </QrBrandingProvider>
             );
           })()}
 
@@ -1536,16 +1599,17 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
             <div />
           )}
 
+          {currentStep === 2 && countAiImages(categories) > 0 && (
+            <p className="hidden sm:block flex-1 min-w-0 mx-4 text-[11px] leading-snug text-muted">
+              {countAiImages(categories)} dish photo(s) will be made by AI in the background. No need to wait: carry
+              on to the next step and they are added to your menu when ready.
+            </p>
+          )}
+
           {currentStep < 5 ? (
             <button
               type="button"
-              onClick={() => {
-                if (currentStep === 1 && !restaurantName.trim()) {
-                  toast.error('Please enter a restaurant name');
-                  return;
-                }
-                setCurrentStep((s) => s + 1);
-              }}
+              onClick={() => goToStep(currentStep + 1)}
               className="px-5 py-2.5 rounded-xl bg-primary text-white font-bold text-xs shadow-md hover:bg-primary/90 flex items-center gap-1.5 ml-auto cursor-pointer"
             >
               Continue to Step {currentStep + 1} <ArrowRight className="w-3.5 h-3.5" />
@@ -1563,7 +1627,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                 </>
               ) : (
                 <>
-                  <Sparkles className="w-4 h-4" /> Launch Storefront in 5 Mins
+                  Launch Storefront in 5 Mins
                 </>
               )}
             </button>
@@ -1612,6 +1676,21 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                       })
                     }
                     className="w-full px-3 py-2 rounded-xl border border-border bg-surface text-text text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-primary/40"
+                  />
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-muted mt-2 mb-1">
+                    English name
+                  </label>
+                  <input
+                    type="text"
+                    value={editingDish.item.nameEn || ''}
+                    placeholder="Same as above if already English"
+                    onChange={(e) =>
+                      setEditingDish({
+                        ...editingDish,
+                        item: { ...editingDish.item, nameEn: e.target.value },
+                      })
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-border bg-surface text-text text-xs focus:outline-none focus:ring-2 focus:ring-primary/40"
                   />
                 </div>
                 <div>
@@ -1683,10 +1762,8 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                     }}
                     className="text-[10px] text-primary hover:underline flex items-center gap-1 font-semibold"
                   >
-                    {isRegeneratingEditDesc ? (
+                    {isRegeneratingEditDesc && (
                       <Loader2 className="w-3 h-3 animate-spin text-primary" />
-                    ) : (
-                      <Sparkles className="w-3 h-3 text-primary" />
                     )}
                     AI Rewrite Description
                   </button>
@@ -1711,56 +1788,17 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                   Dish Photo
                 </label>
                 <div className="flex items-center gap-3 p-3 rounded-xl border border-border bg-surface-2">
-                  <img
-                    src={editingDish.item.imageUrl || DEFAULT_FALLBACK_IMG}
-                    alt={editingDish.item.name}
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = DEFAULT_FALLBACK_IMG;
-                    }}
-                    className="w-14 h-14 rounded-lg object-cover bg-surface shadow-sm flex-shrink-0"
-                  />
+                  <DishThumb item={editingDish.item} size="w-14 h-14" onClick={() => setPhotoTarget('edit')} />
                   <div className="flex-1 space-y-1.5">
                     <button
                       type="button"
-                      disabled={isChangingEditPhoto}
-                      onClick={async () => {
-                        try {
-                          setIsChangingEditPhoto(true);
-                          const res = await quickSetupApi.findDishImage(editingDish.item.name);
-                          if (res?.imageUrl) {
-                            setEditingDish({
-                              ...editingDish,
-                              item: { ...editingDish.item, imageUrl: res.imageUrl },
-                            });
-                            toast.success('Updated dish photo!');
-                          }
-                        } catch (e) {
-                          toast.error('Failed to change photo');
-                        } finally {
-                          setIsChangingEditPhoto(false);
-                        }
-                      }}
+                      onClick={() => setPhotoTarget('edit')}
                       className="px-3 py-1.5 rounded-lg bg-surface border border-border hover:bg-surface-2 text-text text-xs font-semibold flex items-center gap-1.5 shadow-sm"
                     >
-                      {isChangingEditPhoto ? (
-                        <Loader2 className="w-3 h-3 animate-spin text-primary" />
-                      ) : (
-                        <RefreshCw className="w-3 h-3 text-primary" />
-                      )}
-                      Find New Photo with AI
+                      <RefreshCw className="w-3 h-3 text-primary" />
+                      Choose or generate photo
                     </button>
-                    <input
-                      type="text"
-                      value={editingDish.item.imageUrl || ''}
-                      onChange={(e) =>
-                        setEditingDish({
-                          ...editingDish,
-                          item: { ...editingDish.item, imageUrl: e.target.value },
-                        })
-                      }
-                      placeholder="Or paste direct image URL..."
-                      className="w-full px-2.5 py-1 rounded-md border border-border bg-surface text-[10px] text-text font-mono focus:outline-none focus:ring-1 focus:ring-primary/40"
-                    />
+                    <PhotoBadge item={editingDish.item} />
                   </div>
                 </div>
               </div>
@@ -1786,6 +1824,45 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
           </div>
         </div>
       )}
+      {photoTarget &&
+        (() => {
+          const dish =
+            photoTarget === 'edit'
+              ? editingDish?.item
+              : categories[photoTarget.cIdx]?.items[photoTarget.dIdx];
+          if (!dish) return null;
+          const category =
+            photoTarget === 'edit'
+              ? editingDish!.targetCategory
+              : categories[photoTarget.cIdx].name;
+          return (
+            <DishPhotoPicker
+              dishName={dish.name}
+              category={category}
+              currentUrl={dish.imageUrl}
+              initialCandidates={dish.candidatesFor === dish.name ? dish.imageCandidates : undefined}
+              aiSelected={Boolean(dish.generateImage)}
+              aiOptions={aiOptions}
+              canSelectAi={countAiImages(categories) < aiImageLimit(aiOptions)}
+              onClose={() => setPhotoTarget(null)}
+              onChoose={({ file: _file, ...choice }) => {
+                const photo = { imageCredit: undefined, ...choice };
+                if (photoTarget === 'edit') {
+                  setEditingDish((prev) => prev && { ...prev, item: { ...prev.item, ...photo } });
+                  return;
+                }
+                const { cIdx, dIdx } = photoTarget;
+                setCategories((prev) =>
+                  prev.map((c, ci) =>
+                    ci !== cIdx
+                      ? c
+                      : { ...c, items: c.items.map((i, di) => (di !== dIdx ? i : { ...i, ...photo })) },
+                  ),
+                );
+              }}
+            />
+          );
+        })()}
     </div>
   );
 };

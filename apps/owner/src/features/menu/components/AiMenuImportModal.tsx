@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Sparkles,
   Upload,
   Loader2,
   Trash2,
@@ -15,27 +14,15 @@ import {
   Pencil,
 } from 'lucide-react';
 import { quickSetupApi, type MenuCategory, type MenuItem } from '../../quick-setup/api/quickSetupApi';
+import { DishPhotoPicker } from '../../ai-images/DishPhotoPicker';
+import { DishThumb, PhotoBadge } from '../../ai-images/DishThumb';
+import { AiGenerateBar, MissingPriceNotice } from '../../ai-images/AiGenerateBar';
+import { aiImageLimit, useAiImageOptions } from '../../ai-images/hooks';
+import { countAiImages, prepareImported, toImportPayload } from '../../ai-images/importPhotos';
+import { useQuery } from '@tanstack/react-query';
+import { getProducts } from '../api/menu-api';
 import { toast, Button } from '../../../components/ui';
 import type { Restaurant } from '@instant-qr/shared-types';
-
-const DEFAULT_FALLBACK_IMG =
-  'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=600&auto=format&fit=crop&q=80';
-
-const cleanCategories = (cats: MenuCategory[]): MenuCategory[] => {
-  return cats.map((cat) => ({
-    ...cat,
-    items: cat.items.map((item) => {
-      let img = item.imageUrl;
-      if (!img || img.includes('pollinations.ai')) {
-        img = DEFAULT_FALLBACK_IMG;
-      }
-      return {
-        ...item,
-        imageUrl: img,
-      };
-    }),
-  }));
-};
 
 interface AiMenuImportModalProps {
   isOpen: boolean;
@@ -70,7 +57,30 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
     targetCategory: string;
   } | null>(null);
   const [isRegeneratingEditDesc, setIsRegeneratingEditDesc] = useState(false);
-  const [isChangingEditPhoto, setIsChangingEditPhoto] = useState(false);
+  // Open photo picker: a dish in the list, or the one in the edit popup
+  const [photoTarget, setPhotoTarget] = useState<{ cIdx: number; dIdx: number } | 'edit' | null>(null);
+
+  const aiOptions = useAiImageOptions(selectedRestaurantId, isOpen && Boolean(selectedRestaurantId));
+  const { data: existingDishes } = useQuery({
+    queryKey: ['ai-import-existing', selectedRestaurantId],
+    queryFn: () => getProducts(selectedRestaurantId),
+    enabled: isOpen && Boolean(selectedRestaurantId),
+    staleTime: 0,
+  });
+
+  // A dish already in the same category is skipped unless the owner ticks it
+  const existingNames = new Set(
+    (existingDishes || []).map((p) => `${p.name}|${p.category?.name || ''}`.trim().toLowerCase()),
+  );
+  const isDuplicate = (category: string, name: string) =>
+    existingNames.has(`${name.trim()}|${category}`.toLowerCase());
+  const importable = categories
+    .map((c) => ({
+      ...c,
+      items: c.items.filter((i) => i.allowDuplicate || !isDuplicate(c.name, i.name)),
+    }))
+    .filter((c) => c.items.length > 0);
+  const importCount = importable.reduce((sum, c) => sum + c.items.length, 0);
 
   if (!isOpen) return null;
 
@@ -109,7 +119,7 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
 
       if (response?.categories && response.categories.length > 0) {
         setTimeout(() => {
-          setCategories(cleanCategories(response.categories));
+          setCategories(prepareImported(response.categories));
           setIsUploading(false);
           setUploadProgress(0);
           toast.success(`Extracted ${response.categories.length} categories!`);
@@ -176,37 +186,26 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
     }
   };
 
-  const handleRegenerateImage = async (cIdx: number, dIdx: number, dishName: string) => {
-    try {
-      toast.info('Fetching food photo...');
-      const res = await quickSetupApi.findDishImage(dishName);
-      if (res?.imageUrl) {
-        setCategories((prev) => {
-          const updated = [...prev];
-          updated[cIdx].items[dIdx].imageUrl = res.imageUrl;
-          return updated;
-        });
-        toast.success('Updated dish photo!');
-      }
-    } catch (e) {
-      toast.error('Failed to change photo');
-    }
-  };
-
   const handleSaveToMenu = async () => {
     if (!selectedRestaurantId) {
       toast.error('Please select a restaurant concept');
       return;
     }
-    if (categories.length === 0) {
-      toast.error('No items to import. Upload a menu first.');
+    if (importable.length === 0) {
+      toast.error('No new items to import. Upload a menu or tick the dishes already in the menu.');
       return;
     }
 
     try {
       setIsSaving(true);
-      const res = await quickSetupApi.bulkImportToConcept(selectedRestaurantId, categories);
+      const res = await quickSetupApi.bulkImportToConcept(
+        selectedRestaurantId,
+        toImportPayload(importable, Boolean(aiOptions?.enabled)),
+      );
       toast.success(res.message || 'Menu imported successfully!');
+      if (res.aiImages?.message) toast.success(res.aiImages.message);
+      // The modal stays mounted, so clear the list to prevent a second import
+      setCategories([]);
       onSuccess();
       onClose();
     } catch (err: any) {
@@ -224,9 +223,6 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-border bg-surface-2 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-primary text-white flex items-center justify-center shadow-md">
-              <Sparkles className="w-5 h-5 animate-pulse" />
-            </div>
             <div>
               <h2 className="text-base sm:text-lg font-bold text-text">AI Menu Import</h2>
               <p className="text-xs text-muted">
@@ -268,7 +264,6 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
             <div className="p-5 rounded-2xl border-2 border-primary/40 bg-primary/5 text-center space-y-3.5 animate-in fade-in duration-300">
               <div className="flex items-center justify-between text-xs font-bold text-text">
                 <span className="flex items-center gap-2 text-primary">
-                  <Sparkles className="w-4 h-4 animate-spin text-primary" />
                   {uploadText}
                 </span>
                 <span className="text-primary font-mono text-sm font-black">{uploadProgress}%</span>
@@ -350,9 +345,6 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
           ) : (
             /* PWA Mobile Camera Capture + File Upload Zone */
             <div className="p-5 border-2 border-dashed border-primary/30 hover:border-primary/60 rounded-2xl bg-primary/5 text-center transition-all space-y-3.5">
-              <div className="w-10 h-10 rounded-full bg-primary/10 text-primary mx-auto flex items-center justify-center shadow-inner">
-                <Sparkles className="w-5 h-5 text-primary" />
-              </div>
 
               <div>
                 <span className="text-sm font-bold text-text block">Digitize Restaurant Menu with AI</span>
@@ -409,11 +401,16 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
                 </span>
               </div>
 
+              <MissingPriceNotice categories={categories} />
+              <AiGenerateBar categories={categories} options={aiOptions} onChange={setCategories} />
+
               <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
                 {categories.map((cat, cIdx) => (
                   <div key={cIdx} className="p-3.5 rounded-xl border border-border bg-surface-2 space-y-2.5">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-xs text-text">{cat.name}</span>
+                      <span className="font-bold text-xs text-text">
+                        {cat.name}
+                      </span>
                       <button
                         type="button"
                         onClick={() => setCategories(categories.filter((_, i) => i !== cIdx))}
@@ -429,34 +426,41 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
                           key={dIdx}
                           className="p-2.5 rounded-lg border border-border bg-surface flex gap-2.5 items-start"
                         >
-                          <div className="relative group/img flex-shrink-0">
-                            <img
-                              src={dish.imageUrl || DEFAULT_FALLBACK_IMG}
-                              alt={dish.name}
-                              onError={(e) => {
-                                const target = e.currentTarget;
-                                if (!target.src.includes('photo-1504674900247-0877df9cc836')) {
-                                  target.src = DEFAULT_FALLBACK_IMG;
-                                }
-                              }}
-                              className="w-12 h-12 rounded-lg object-cover bg-surface-2 flex-shrink-0 cursor-pointer shadow-sm hover:opacity-90 transition-opacity"
-                              onClick={() => handleRegenerateImage(cIdx, dIdx, dish.name)}
-                              title="Click to change photo"
+                          <DishThumb
+                              item={dish}
+                              size="w-12 h-12"
+                              onClick={() => setPhotoTarget({ cIdx, dIdx })}
                             />
-                            <button
-                              type="button"
-                              onClick={() => handleRegenerateImage(cIdx, dIdx, dish.name)}
-                              className="absolute inset-0 bg-black/50 text-white opacity-0 group-hover/img:opacity-100 flex items-center justify-center rounded-lg text-[8px] font-semibold transition-opacity"
-                            >
-                              Change
-                            </button>
-                          </div>
                           <div className="flex-1 min-w-0 space-y-1">
                             <div className="flex items-center justify-between gap-1">
                               <span className="font-semibold text-xs text-text truncate">{dish.name}</span>
                               <span className="text-xs font-bold text-primary">₹{dish.price}</span>
                             </div>
                             <p className="text-[10px] text-muted line-clamp-1">{dish.description}</p>
+                            <PhotoBadge item={dish} />
+                            {isDuplicate(cat.name, dish.name) && (
+                              <label className="flex items-center gap-1 text-[9px] font-bold text-amber-600 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(dish.allowDuplicate)}
+                                  onChange={(e) =>
+                                    setCategories((prev) =>
+                                      prev.map((c, ci) =>
+                                        ci !== cIdx
+                                          ? c
+                                          : {
+                                              ...c,
+                                              items: c.items.map((i, di) =>
+                                                di !== dIdx ? i : { ...i, allowDuplicate: e.target.checked },
+                                              ),
+                                            },
+                                      ),
+                                    )
+                                  }
+                                />
+                                Already in menu. Import anyway
+                              </label>
+                            )}
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <button
                                 type="button"
@@ -481,7 +485,7 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleRegenerateImage(cIdx, dIdx, dish.name)}
+                                onClick={() => setPhotoTarget({ cIdx, dIdx })}
                                 className="text-[9px] text-muted hover:text-text flex items-center gap-1"
                               >
                                 <ImageIcon className="w-2 h-2" /> Photo
@@ -504,14 +508,21 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
             Cancel
           </Button>
 
+          {countAiImages(categories) > 0 && (
+            <p className="hidden sm:block flex-1 min-w-0 mx-4 text-[11px] leading-snug text-muted">
+              {countAiImages(categories)} dish photo(s) will be made by AI in the background. You do not have to wait;
+              they appear on your menu when ready.
+            </p>
+          )}
+
           <Button
             variant="primary"
             size="sm"
-            disabled={isSaving || categories.length === 0}
+            disabled={isSaving || importCount === 0}
             onClick={handleSaveToMenu}
             icon={isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
           >
-            {isSaving ? 'Importing Dishes...' : `Import ${totalDishes} Dishes to Concept`}
+            {isSaving ? 'Importing Dishes...' : `Import ${importCount} Dishes to Concept`}
           </Button>
         </div>
       </div>
@@ -552,6 +563,21 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
                       })
                     }
                     className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-surface text-text text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-primary/50"
+                  />
+                  <label className="block text-[10px] font-bold uppercase tracking-wider text-muted mt-2 mb-1">
+                    English name
+                  </label>
+                  <input
+                    type="text"
+                    value={editingDish.item.nameEn || ''}
+                    placeholder="Same as above if already English"
+                    onChange={(e) =>
+                      setEditingDish({
+                        ...editingDish,
+                        item: { ...editingDish.item, nameEn: e.target.value },
+                      })
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-surface text-text text-xs focus:outline-none focus:ring-1 focus:ring-primary/50"
                   />
                 </div>
                 <div>
@@ -621,10 +647,8 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
                     }}
                     className="text-[9px] text-primary hover:underline flex items-center gap-1 font-semibold"
                   >
-                    {isRegeneratingEditDesc ? (
+                    {isRegeneratingEditDesc && (
                       <Loader2 className="w-2.5 h-2.5 animate-spin text-primary" />
-                    ) : (
-                      <Sparkles className="w-2.5 h-2.5 text-primary" />
                     )}
                     AI Rewrite
                   </button>
@@ -647,56 +671,17 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
                   Dish Photo
                 </label>
                 <div className="flex items-center gap-2.5 p-2 rounded-xl border border-border bg-surface-2">
-                  <img
-                    src={editingDish.item.imageUrl || DEFAULT_FALLBACK_IMG}
-                    alt={editingDish.item.name}
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = DEFAULT_FALLBACK_IMG;
-                    }}
-                    className="w-12 h-12 rounded-lg object-cover bg-surface flex-shrink-0"
-                  />
-                  <div className="flex-1 space-y-1">
+                  <DishThumb item={editingDish.item} size="w-14 h-14" onClick={() => setPhotoTarget('edit')} />
+                  <div className="flex-1 space-y-1.5">
                     <button
                       type="button"
-                      disabled={isChangingEditPhoto}
-                      onClick={async () => {
-                        try {
-                          setIsChangingEditPhoto(true);
-                          const res = await quickSetupApi.findDishImage(editingDish.item.name);
-                          if (res?.imageUrl) {
-                            setEditingDish({
-                              ...editingDish,
-                              item: { ...editingDish.item, imageUrl: res.imageUrl },
-                            });
-                            toast.success('Updated dish photo!');
-                          }
-                        } catch (e) {
-                          toast.error('Failed to change photo');
-                        } finally {
-                          setIsChangingEditPhoto(false);
-                        }
-                      }}
-                      className="px-2.5 py-1 rounded-md bg-surface border border-border hover:bg-surface-2 text-text text-[11px] font-semibold flex items-center gap-1"
+                      onClick={() => setPhotoTarget('edit')}
+                      className="px-3 py-1.5 rounded-lg bg-surface border border-border hover:bg-surface-2 text-text text-xs font-semibold flex items-center gap-1.5 shadow-sm"
                     >
-                      {isChangingEditPhoto ? (
-                        <Loader2 className="w-2.5 h-2.5 animate-spin text-primary" />
-                      ) : (
-                        <RefreshCw className="w-2.5 h-2.5 text-primary" />
-                      )}
-                      Find Photo with AI
+                      <RefreshCw className="w-3 h-3 text-primary" />
+                      Choose or generate photo
                     </button>
-                    <input
-                      type="text"
-                      value={editingDish.item.imageUrl || ''}
-                      onChange={(e) =>
-                        setEditingDish({
-                          ...editingDish,
-                          item: { ...editingDish.item, imageUrl: e.target.value },
-                        })
-                      }
-                      placeholder="Paste image URL..."
-                      className="w-full px-2 py-0.5 rounded border border-border bg-surface text-[9px] text-text font-mono focus:outline-none focus:ring-1 focus:ring-primary/40"
-                    />
+                    <PhotoBadge item={editingDish.item} />
                   </div>
                 </div>
               </div>
@@ -721,6 +706,45 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
           </div>
         </div>
       )}
+      {photoTarget &&
+        (() => {
+          const dish =
+            photoTarget === 'edit'
+              ? editingDish?.item
+              : categories[photoTarget.cIdx]?.items[photoTarget.dIdx];
+          if (!dish) return null;
+          const category =
+            photoTarget === 'edit'
+              ? editingDish!.targetCategory
+              : categories[photoTarget.cIdx].name;
+          return (
+            <DishPhotoPicker
+              dishName={dish.name}
+              category={category}
+              currentUrl={dish.imageUrl}
+              initialCandidates={dish.candidatesFor === dish.name ? dish.imageCandidates : undefined}
+              aiSelected={Boolean(dish.generateImage)}
+              aiOptions={aiOptions}
+              canSelectAi={countAiImages(categories) < aiImageLimit(aiOptions)}
+              onClose={() => setPhotoTarget(null)}
+              onChoose={({ file: _file, ...choice }) => {
+                const photo = { imageCredit: undefined, ...choice };
+                if (photoTarget === 'edit') {
+                  setEditingDish((prev) => prev && { ...prev, item: { ...prev.item, ...photo } });
+                  return;
+                }
+                const { cIdx, dIdx } = photoTarget;
+                setCategories((prev) =>
+                  prev.map((c, ci) =>
+                    ci !== cIdx
+                      ? c
+                      : { ...c, items: c.items.map((i, di) => (di !== dIdx ? i : { ...i, ...photo })) },
+                  ),
+                );
+              }}
+            />
+          );
+        })()}
     </div>
   );
 };

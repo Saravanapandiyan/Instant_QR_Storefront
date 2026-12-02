@@ -1,9 +1,48 @@
-import { IsString, IsOptional, IsNumber, IsArray, ValidateNested } from 'class-validator';
+import { STAFF_ROLES } from '../../staff/role-presets';
+import {
+  IsString,
+  IsOptional,
+  IsNumber,
+  IsArray,
+  ValidateNested,
+  IsBoolean,
+  IsInt,
+  Min,
+  Max,
+  IsIn,
+  ArrayMaxSize,
+  ArrayNotEmpty,
+  MaxLength,
+} from 'class-validator';
 import { Type } from 'class-transformer';
+
+export class ImageCreditDto {
+  @IsIn(['unsplash', 'pexels'])
+  source: 'unsplash' | 'pexels';
+
+  @IsString()
+  name: string;
+
+  @IsString()
+  link: string;
+
+  @IsString()
+  @IsOptional()
+  downloadLocation?: string;
+}
 
 export class MenuItemDto {
   @IsString()
   name: string;
+
+  /** English version of a dish imported in another language */
+  @IsString()
+  @IsOptional()
+  nameEn?: string;
+
+  @IsString()
+  @IsOptional()
+  descriptionEn?: string;
 
   @IsNumber()
   price: number;
@@ -15,11 +54,29 @@ export class MenuItemDto {
   @IsString()
   @IsOptional()
   imageUrl?: string;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ImageCreditDto)
+  imageCredit?: ImageCreditDto;
+
+  @IsBoolean()
+  @IsOptional()
+  generateImage?: boolean;
+
+  /** Import even though the category already has a dish with this name */
+  @IsBoolean()
+  @IsOptional()
+  allowDuplicate?: boolean;
 }
 
 export class MenuCategoryDto {
   @IsString()
   name: string;
+
+  @IsString()
+  @IsOptional()
+  nameEn?: string;
 
   @IsArray()
   @ValidateNested({ each: true })
@@ -39,6 +96,33 @@ export class QuickSetupDto {
   @IsOptional()
   serviceType?: string; // DINE_IN, TAKEAWAY, BOTH
 
+  // Main branch location
+  @IsString()
+  @IsOptional()
+  address?: string;
+
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  @IsOptional()
+  latitude?: number;
+
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  @IsOptional()
+  longitude?: number;
+
+  @IsInt()
+  @Min(10)
+  @Max(5000)
+  @IsOptional()
+  orderRadiusMeters?: number;
+
+  @IsBoolean()
+  @IsOptional()
+  geofenceEnabled?: boolean;
+
   @IsNumber()
   @IsOptional()
   tablesCount?: number;
@@ -55,7 +139,7 @@ export class QuickSetupDto {
   @IsOptional()
   staffPassword?: string;
 
-  @IsString()
+  @IsIn(STAFF_ROLES as unknown as string[])
   @IsOptional()
   staffRole?: string; // CASHIER, KITCHEN, MANAGER
 
@@ -82,6 +166,48 @@ export class GenerateDescriptionDto {
 export class SearchDishImageDto {
   @IsString()
   dishName: string;
+
+  @IsString()
+  @IsOptional()
+  categoryName?: string;
+
+  /** Skip the cache and search again */
+  @IsBoolean()
+  @IsOptional()
+  refresh?: boolean;
+}
+
+export class BulkImportMenuDto {
+  @IsString()
+  restaurantId: string;
+
+  @IsArray()
+  @ArrayNotEmpty()
+  @ValidateNested({ each: true })
+  @Type(() => MenuCategoryDto)
+  categories: MenuCategoryDto[];
+}
+
+export class QueueImagesDto {
+  @IsString()
+  restaurantId: string;
+
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayMaxSize(200)
+  @IsString({ each: true })
+  productIds: string[];
+
+  /** Sending the same key again returns the first result instead of queueing twice */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  idempotencyKey?: string;
+}
+
+export class RetryImagesDto {
+  @IsString()
+  restaurantId: string;
 }
 
 export class TranslateMenuDto {

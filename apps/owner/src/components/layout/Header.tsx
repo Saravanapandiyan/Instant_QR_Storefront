@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Menu,
-  Bell,
   ChevronRight,
   User as UserIcon,
   Phone,
@@ -12,13 +11,16 @@ import {
   Sun,
   Moon,
   Shield,
-  Sparkles,
+  Smartphone,
 } from 'lucide-react';
 import { ThemeToggle } from '../ui/ThemeToggle';
+import { NotificationsBell } from '../../features/ai-images/NotificationsBell';
 import { AppLogo } from '../ui/AppLogo';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useThemeStore } from '../../store/useThemeStore';
 import { ProfileModal } from './ProfileModal';
+import { MobileLoginModal } from './MobileLoginModal';
+import { InstallAppButton } from '../common/InstallAppButton';
 import { ROUTES } from '../../constants/routes';
 
 interface HeaderProps {
@@ -34,6 +36,7 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
 
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [isMobileLoginOpen, setIsMobileLoginOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
 
   // Close popover when clicking outside
@@ -126,18 +129,24 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
 
           {/* Right Controls */}
           <div className="flex items-center gap-2.5 sm:gap-3 shrink-0 relative" ref={popoverRef}>
+            {/* Install the app: on every screen size, until it is installed */}
+            <InstallAppButton variant="header" />
+
             {/* Desktop Only: Theme Toggle & Notifications */}
             <div className="hidden lg:flex items-center gap-2">
               <ThemeToggle />
 
               <button
                 type="button"
-                aria-label="View notifications"
-                className="relative inline-flex items-center justify-center w-10 h-10 rounded-[8px] border border-border bg-surface text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer"
+                onClick={() => setIsMobileLoginOpen(true)}
+                aria-label="Sign in on your phone with a QR code"
+                title="Sign in on your phone"
+                className="p-2 rounded-[8px] text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer"
               >
-                <Bell size={17} />
-                <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-primary" />
+                <Smartphone size={18} />
               </button>
+
+              <NotificationsBell />
             </div>
 
             {/* User DP Avatar Trigger (Click opens Popover) */}
@@ -234,20 +243,11 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
                       </button>
                     </div>
                   </div>
-
                   {/* Notifications in Popover */}
-                  <button
-                    type="button"
-                    className="w-full flex items-center justify-between px-2.5 py-2 rounded-[8px] bg-surface-2 text-xs text-text hover:bg-surface-2/80 transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2">
-                      <Bell size={14} className="text-primary" />
-                      <span>Notifications</span>
-                    </div>
-                    <span className="px-1.5 py-0.5 rounded-full bg-primary-soft text-primary text-[10px] font-semibold">
-                      Live
-                    </span>
-                  </button>
+                  <div className="flex items-center justify-between px-2.5 py-1 rounded-[8px] bg-surface-2 text-xs text-text">
+                    <span>Notifications</span>
+                    <NotificationsBell listen={false} />
+                  </div>
                 </div>
 
                 {/* Account Actions */}
@@ -293,6 +293,8 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
           <span className="text-text font-semibold">{getRouteLabel()}</span>
         </div>
       </header>
+
+      <MobileLoginModal isOpen={isMobileLoginOpen} onClose={() => setIsMobileLoginOpen(false)} />
 
       {/* Profile & Security Modal */}
       <ProfileModal

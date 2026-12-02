@@ -28,65 +28,66 @@ export declare class AdminRestaurantsService {
             logoUrl: string | null;
             defaultCurrency: string;
             creditBalance: number;
-            planTier: "PAID" | "FREE";
+            planTier: "FREE" | "PAID";
             isActive: boolean;
             status: string;
             createdAt: Date;
             owner: {
-                name: string;
                 id: string;
-                role: import("@prisma/client").$Enums.Role;
-                phone: string | null;
-                countryCode: string | null;
                 email: string;
+                name: string;
+                countryCode: string | null;
+                phone: string | null;
+                role: import("@prisma/client").$Enums.Role;
             };
             branchesCount: number;
             productsCount: number;
             categoriesCount: number;
             ordersCount: number;
             branches: {
-                name: string;
-                slug: string;
                 id: string;
+                name: string;
+                phone: string | null;
+                slug: string;
                 isActive: boolean;
                 address: string | null;
-                phone: string | null;
             }[];
         }[];
     }>;
     getRestaurantById(id: string): Promise<{
         status: string;
         owner: {
-            name: string;
             id: string;
-            createdAt: Date;
-            phone: string | null;
-            countryCode: string | null;
             email: string;
+            name: string;
+            countryCode: string | null;
+            phone: string | null;
+            createdAt: Date;
         };
         branches: {
-            name: string;
-            slug: string;
             id: string;
-            isActive: boolean;
+            name: string;
+            countryCode: string | null;
+            phone: string | null;
             createdAt: Date;
             updatedAt: Date;
             isDeleted: boolean;
             deletedAt: Date | null;
             deletedBy: string | null;
+            slug: string;
+            logoUrl: string | null;
+            isActive: boolean;
             restaurantId: string;
             address: string | null;
             latitude: number | null;
             longitude: number | null;
             orderRadiusMeters: number;
             geofenceEnabled: boolean;
-            phone: string | null;
-            countryCode: string | null;
             currency: string;
         }[];
         categories: {
-            name: string;
             id: string;
+            name: string;
             isActive: boolean;
             _count: {
                 products: number;
@@ -94,26 +95,26 @@ export declare class AdminRestaurantsService {
             sortOrder: number;
         }[];
         _count: {
-            products: number;
             branches: number;
             categories: number;
+            products: number;
         };
-        description: string | null;
-        name: string;
-        slug: string;
-        logoUrl: string | null;
-        defaultCurrency: string;
-        themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
         id: string;
-        ownerId: string;
-        creditBalance: number;
-        paymentConfig: import("@prisma/client/runtime/library").JsonValue | null;
-        isActive: boolean;
+        name: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         deletedAt: Date | null;
         deletedBy: string | null;
+        ownerId: string;
+        slug: string;
+        description: string | null;
+        logoUrl: string | null;
+        defaultCurrency: string;
+        creditBalance: number;
+        themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
+        paymentConfig: import("@prisma/client/runtime/library").JsonValue | null;
+        isActive: boolean;
     }>;
     updateRestaurantStatus(id: string, isActive: boolean): Promise<{
         id: string;
@@ -131,19 +132,20 @@ export declare class AdminRestaurantsService {
             id: string;
             createdAt: Date;
             restaurantId: string;
-            delta: number;
             reason: string;
+            delta: number;
             refId: string | null;
+            idempotencyKey: string | null;
             balanceAfter: number;
         };
     }>;
     impersonateRestaurant(restaurantId: string): Promise<{
         accessToken: string;
         user: {
-            name: string;
             id: string;
-            role: import("@prisma/client").$Enums.Role;
             email: string;
+            name: string;
+            role: import("@prisma/client").$Enums.Role;
         };
         restaurant: {
             id: string;

@@ -8,6 +8,10 @@ import { useRestaurants } from '../../restaurants/hooks/useRestaurants';
 import { SUPPORTED_CURRENCIES } from '../../../config/currencies.config';
 import { getCustomerDisplayHost, useEncryptedBranchTokens } from '../../../lib/urls';
 import { BranchLocationPicker } from './BranchLocationPicker';
+import { LogoUploadField } from '../../../components/common/LogoUploadField';
+import { branchesApi } from '../api/branchesApi';
+import { useQueryClient } from '@tanstack/react-query';
+import { QUERY_KEYS } from '../../../constants/query-keys';
 import type { Branch, CreateBranchInput } from '@instant-qr/shared-types';
 
 const branchSchema = z.object({
@@ -57,6 +61,9 @@ export const BranchModal: React.FC<BranchModalProps> = ({
   const [orderRadiusMeters, setOrderRadiusMeters] = useState<number>(100);
   const [geofenceEnabled, setGeofenceEnabled] = useState<boolean>(true);
   const [locationError, setLocationError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [logoRemoved, setLogoRemoved] = useState(false);
 
   const isEditing = Boolean(initialData);
 
@@ -127,6 +134,8 @@ export const BranchModal: React.FC<BranchModalProps> = ({
     }
     setServerError(null);
     setLocationError(null);
+    setLogoFile(null);
+    setLogoRemoved(false);
   }, [initialData, defaultRestaurantId, restaurants, reset, isOpen]);
 
   if (!isOpen) return null;
@@ -159,7 +168,19 @@ export const BranchModal: React.FC<BranchModalProps> = ({
         payload.restaurantId = values.restaurantId;
       }
 
-      await onSubmitBranch(payload, initialData?.id);
+      const saved = await onSubmitBranch(payload, initialData?.id);
+      const branchId: string | undefined = initialData?.id || saved?.id;
+      if (branchId && (logoFile || logoRemoved)) {
+        try {
+          if (logoFile) await branchesApi.uploadLogo(branchId, logoFile);
+          else await branchesApi.removeLogo(branchId);
+          await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.branches.all });
+        } catch (err: any) {
+          // The branch itself is saved; only the logo needs another try
+          setServerError(`Branch saved, but the logo could not be updated: ${err.message || 'try again from Edit.'}`);
+          return;
+        }
+      }
       reset();
       onClose();
     } catch (err: any) {
@@ -254,6 +275,17 @@ export const BranchModal: React.FC<BranchModalProps> = ({
             required
             error={errors.name?.message}
             {...register('name')}
+          />
+
+          <LogoUploadField
+            label="Branch Logo (Optional)"
+            hint="Shown on this branch's menu and QR code. Uses the brand logo when empty."
+            currentUrl={initialData?.logoUrl}
+            file={logoFile}
+            onFile={setLogoFile}
+            removed={logoRemoved}
+            onRemoveCurrent={() => setLogoRemoved(true)}
+            compact
           />
 
           {/* Operational Billing Currency */}

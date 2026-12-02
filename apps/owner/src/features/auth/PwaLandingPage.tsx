@@ -13,24 +13,16 @@ import {
 } from 'lucide-react';
 import { Button, AppLogo, ThemeToggle, toast } from '../../components/ui';
 import { useBrandStore } from '../../store/useBrandStore';
-import { usePwaInstall } from '../../lib/pwa';
+import { InstallAppButton } from '../../components/common/InstallAppButton';
 import { ROUTES } from '../../constants/routes';
 
 export const PwaLandingPage: React.FC = () => {
   const { appName } = useBrandStore();
-  const { canInstall, isInstalled, isIos, triggerInstall } = usePwaInstall();
   const [searchParams] = useSearchParams();
   const isInstallScan = searchParams.get('install') === '1';
 
   const installUrl =
     typeof window !== 'undefined' ? `${window.location.origin}/owner/?install=1` : '/owner/?install=1';
-
-  const handleInstallClick = async () => {
-    const accepted = await triggerInstall();
-    if (accepted) {
-      toast.success(`${appName} app installed! Open it from your home screen or apps menu.`);
-    }
-  };
 
   return (
     <div className="min-h-screen w-full flex bg-bg text-text transition-colors">
@@ -115,48 +107,9 @@ export const PwaLandingPage: React.FC = () => {
                 <Download className="w-8 h-8" />
               </div>
 
-              {isInstalled ? (
-                <div className="w-full py-3 px-4 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center justify-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>App is already installed! Open it from your home screen.</span>
-                </div>
-              ) : canInstall ? (
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="lg"
-                  fullWidth
-                  onClick={handleInstallClick}
-                  className="flex items-center justify-center gap-2"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>Install {appName} App Now</span>
-                </Button>
-              ) : isIos ? (
-                <div className="w-full p-4 rounded-2xl bg-surface-2 border border-border text-xs text-text space-y-2 text-left">
-                  <p className="font-bold flex items-center gap-2">
-                    <Share className="w-4 h-4 text-primary shrink-0" />
-                    <span>Install on iPhone / iPad (Safari):</span>
-                  </p>
-                  <ol className="list-decimal list-inside space-y-1 text-muted">
-                    <li>Tap the <strong className="text-text">Share</strong> icon at the bottom of Safari.</li>
-                    <li>Scroll down and tap <strong className="text-text">Add to Home Screen</strong>.</li>
-                    <li>Open <strong className="text-text">{appName}</strong> from your home screen to sign in.</li>
-                  </ol>
-                </div>
-              ) : (
-                <div className="w-full p-4 rounded-2xl bg-surface-2 border border-border text-xs text-text space-y-2 text-left">
-                  <p className="font-bold flex items-center gap-2">
-                    <MoreVertical className="w-4 h-4 text-primary shrink-0" />
-                    <span>Install on Android / Chrome:</span>
-                  </p>
-                  <ol className="list-decimal list-inside space-y-1 text-muted">
-                    <li>Tap the browser menu (<strong className="text-text">⋮</strong>) in the top corner.</li>
-                    <li>Tap <strong className="text-text">Install app</strong> or <strong className="text-text">Add to Home screen</strong>.</li>
-                    <li>Open <strong className="text-text">{appName}</strong> from your home screen to sign in.</li>
-                  </ol>
-                </div>
-              )}
+              <div className="w-full">
+                <InstallAppButton variant="card" label={`Install ${appName} App Now`} />
+              </div>
             </div>
           ) : (
             /* Desktop / Default QR Card */
@@ -200,36 +153,12 @@ export const PwaLandingPage: React.FC = () => {
               </div>
 
               {/* Install Action or Browser Hint */}
-              <div className="w-full pt-2 border-t border-border/60">
-                {isInstalled ? (
-                  <div className="py-2.5 px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center justify-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    <span>App is installed on this device</span>
-                  </div>
-                ) : canInstall ? (
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="lg"
-                    fullWidth
-                    onClick={handleInstallClick}
-                    className="flex items-center justify-center gap-2"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>Install {appName} App</span>
-                  </Button>
-                ) : isIos ? (
-                  <div className="py-2.5 px-3 rounded-xl bg-surface-2 border border-border text-[11px] text-muted flex items-center justify-center gap-2">
-                    <Share className="w-3.5 h-3.5 text-primary shrink-0" />
-                    <span>
-                      Tap <strong className="text-text">Share</strong> → <strong className="text-text">Add to Home Screen</strong>
-                    </span>
-                  </div>
-                ) : (
-                  <p className="text-[11px] text-muted leading-relaxed">
-                    Using a browser? Use the <strong className="text-text">Install</strong> icon in your address bar to add this app.
-                  </p>
-                )}
+              <div className="w-full pt-2 border-t border-border/60 space-y-2">
+                <InstallAppButton variant="card" />
+                <p className="text-[11px] text-muted leading-relaxed">
+                  Works on iPhone, iPad, Android, Windows and Mac. If your browser cannot install with one tap, we show
+                  you the steps.
+                </p>
               </div>
             </div>
           )}

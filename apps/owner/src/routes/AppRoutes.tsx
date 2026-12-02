@@ -1,11 +1,14 @@
+import { TV_BOARD_ENABLED } from '../config/features';
 import React, { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { LoginForm } from '../features/auth/components/LoginForm';
 import { RegisterForm } from '../features/auth/components/RegisterForm';
 import { PwaLandingPage } from '../features/auth/PwaLandingPage';
 import { ImpersonatePage } from '../features/auth/ImpersonatePage';
+import { QrLoginPage } from '../features/auth/QrLoginPage';
 import { ProtectedRoute } from './ProtectedRoute';
 import { PublicRoute } from './PublicRoute';
+import { PageGuard } from './PageGuard';
 import { NotFoundPage } from '../components/common/NotFoundPage';
 import { useAuthStore } from '../store/useAuthStore';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
@@ -64,25 +67,28 @@ export const AppRoutes: React.FC = () => {
           <Route path="/auth/impersonate" element={<ImpersonatePage />} />
         </Route>
 
+        {/* Opened from a QR code on another device; replaces any existing session */}
+        <Route path={ROUTES.AUTH.QR_LOGIN} element={<QrLoginPage />} />
+
         {/* Public Kitchen / TV Display Route */}
-        <Route path="/tv/:branchId" element={<TvDisplayPage />} />
+        <Route path="/tv/:branchId" element={TV_BOARD_ENABLED ? <TvDisplayPage /> : <Navigate to={ROUTES.DASHBOARD} replace />} />
 
         {/* Protected Owner Routes */}
         <Route element={<ProtectedRoute />}>
           <Route path={ROUTES.DASHBOARD} element={<DashboardRoute />} />
           <Route path={ROUTES.QUICK_SETUP} element={<QuickSetupPage />} />
-          <Route path={ROUTES.ORDERS} element={<OrdersPage />} />
-          <Route path={ROUTES.KDS} element={<KdsPage />} />
-          <Route path={ROUTES.TV_DISPLAY} element={<TvDisplayPage />} />
-          <Route path={ROUTES.ANALYTICS} element={<AnalyticsPage />} />
-          <Route path={ROUTES.RESTAURANTS} element={<RestaurantsPage />} />
+          <Route path={ROUTES.ORDERS} element={<PageGuard path={ROUTES.ORDERS}><OrdersPage /></PageGuard>} />
+          <Route path={ROUTES.KDS} element={<PageGuard path={ROUTES.KDS}><KdsPage /></PageGuard>} />
+          <Route path={ROUTES.TV_DISPLAY} element={TV_BOARD_ENABLED ? <PageGuard path={ROUTES.TV_DISPLAY}><TvDisplayPage /></PageGuard> : <Navigate to={ROUTES.DASHBOARD} replace />} />
+          <Route path={ROUTES.ANALYTICS} element={<PageGuard path={ROUTES.ANALYTICS}><AnalyticsPage /></PageGuard>} />
+          <Route path={ROUTES.RESTAURANTS} element={<PageGuard path={ROUTES.RESTAURANTS}><RestaurantsPage /></PageGuard>} />
           <Route path={ROUTES.RESTAURANT_THEME} element={<StorefrontThemePage />} />
-          <Route path={ROUTES.BRANCHES} element={<BranchesPage />} />
-          <Route path={ROUTES.MENU} element={<MenuPage />} />
-          <Route path={ROUTES.STAFF} element={<StaffPage />} />
-          <Route path={ROUTES.PAYMENTS} element={<PaymentSettingsPage />} />
-          <Route path={ROUTES.BILLING} element={<BillingPage />} />
-          <Route path="/billing/:tab" element={<BillingPage />} />
+          <Route path={ROUTES.BRANCHES} element={<PageGuard path={ROUTES.BRANCHES}><BranchesPage /></PageGuard>} />
+          <Route path={ROUTES.MENU} element={<PageGuard path={ROUTES.MENU}><MenuPage /></PageGuard>} />
+          <Route path={ROUTES.STAFF} element={<PageGuard path={ROUTES.STAFF}><StaffPage /></PageGuard>} />
+          <Route path={ROUTES.PAYMENTS} element={<PageGuard path={ROUTES.PAYMENTS}><PaymentSettingsPage /></PageGuard>} />
+          <Route path={ROUTES.BILLING} element={<PageGuard path={ROUTES.BILLING}><BillingPage /></PageGuard>} />
+          <Route path="/billing/:tab" element={<PageGuard path={ROUTES.BILLING}><BillingPage /></PageGuard>} />
           <Route path={ROUTES.HELP} element={<OwnerHelpPage />} />
           {/* Settings removed - redirect to dashboard if visited */}
           <Route path="/settings" element={<Navigate to={ROUTES.DASHBOARD} replace />} />

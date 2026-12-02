@@ -1,4 +1,6 @@
-import { Controller, Post, Get, Patch, Body, UseGuards } from '@nestjs/common';
+import { Controller, Post, Get, Patch, Body, UseGuards, Req } from '@nestjs/common';
+import { RateLimit, RateLimitGuard } from '../common/guards/rate-limit.guard';
+import { RedeemQrLoginDto } from './dto/qr-login.dto';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
@@ -28,6 +30,25 @@ export class AuthController {
   @ApiResponse({ status: 401, description: 'Invalid email or password.' })
   login(@Body() dto: LoginDto) {
     return this.authService.login(dto);
+  }
+
+  @Post('qr-login/create')
+  @UseGuards(JwtAuthGuard, RateLimitGuard)
+  @RateLimit({ limit: 10, windowMs: 60_000 })
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Create a one-time QR sign-in code (valid 2 minutes) to sign in another device' })
+  createQrLogin(@CurrentUser() user: any, @Req() req: any) {
+    return this.authService.createQrLogin(user.id, req.ip);
+  }
+
+  @Post('qr-login/redeem')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ limit: 10, windowMs: 60_000 })
+  @ApiOperation({ summary: 'Exchange a one-time QR sign-in code for a session' })
+  @ApiResponse({ status: 201, description: 'Signed in.' })
+  @ApiResponse({ status: 401, description: 'Code expired or already used.' })
+  redeemQrLogin(@Body() dto: RedeemQrLoginDto, @Req() req: any) {
+    return this.authService.redeemQrLogin(dto.token, req.ip);
   }
 
   @Get('me')

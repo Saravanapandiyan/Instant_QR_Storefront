@@ -12,9 +12,10 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
     return function (target, key) { decorator(target, key, paramIndex); }
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.OrdersGateway = void 0;
+exports.OrdersGateway = exports.SOCKET_PATH = void 0;
 const websockets_1 = require("@nestjs/websockets");
 const socket_io_1 = require("socket.io");
+exports.SOCKET_PATH = '/api/socket.io';
 let OrdersGateway = class OrdersGateway {
     server;
     extractId(payload, key) {
@@ -59,6 +60,9 @@ let OrdersGateway = class OrdersGateway {
         if (branchId) {
             void client.leave(`branch:${branchId}`);
         }
+    }
+    emitAiImagesUpdated(restaurantId, summary) {
+        this.server?.to(`restaurant:${restaurantId}`).emit('ai-images:updated', { restaurantId, ...summary });
     }
     emitOrderCreated(order) {
         if (!this.server || !order)
@@ -139,6 +143,7 @@ __decorate([
 ], OrdersGateway.prototype, "handleLeaveBranch", null);
 exports.OrdersGateway = OrdersGateway = __decorate([
     (0, websockets_1.WebSocketGateway)({
+        path: exports.SOCKET_PATH,
         cors: {
             origin: true,
             credentials: true,

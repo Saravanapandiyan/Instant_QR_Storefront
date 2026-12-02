@@ -1,3 +1,4 @@
+import { TV_BOARD_ENABLED } from '../../config/features';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   ChefHat,
@@ -291,15 +292,17 @@ export const KdsPage: React.FC = () => {
             {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
           </button>
 
+          {TV_BOARD_ENABLED && (
           <button
-            type="button"
-            onClick={() => navigate(ROUTES.TV_DISPLAY)}
-            className="p-2 xl:px-3 xl:py-1.5 rounded-xl transition-colors cursor-pointer border border-border bg-surface text-muted hover:text-primary hidden sm:flex items-center gap-1.5 text-xs font-bold whitespace-nowrap shrink-0 shadow-2xs"
-            title="Open Customer Pickup TV Display"
-          >
-            <Tv className="w-4 h-4 xl:w-3.5 xl:h-3.5 text-primary shrink-0" />
-            <span className="hidden xl:inline">TV Board</span>
-          </button>
+              type="button"
+              onClick={() => navigate(ROUTES.TV_DISPLAY)}
+              className="p-2 xl:px-3 xl:py-1.5 rounded-xl transition-colors cursor-pointer border border-border bg-surface text-muted hover:text-primary hidden sm:flex items-center gap-1.5 text-xs font-bold whitespace-nowrap shrink-0 shadow-2xs"
+              title="Open Customer Pickup TV Display"
+            >
+              <Tv className="w-4 h-4 xl:w-3.5 xl:h-3.5 text-primary shrink-0" />
+              <span className="hidden xl:inline">TV Board</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -579,20 +582,13 @@ const KitchenOrderTicket: React.FC<KitchenOrderTicketProps> = ({
             <span className="font-bold text-xs truncate max-w-[120px] sm:max-w-[180px]">
               {order.customerName || 'Guest'}
             </span>
-            <span className="text-muted/60 font-light">•</span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-surface border border-border text-xs font-bold shrink-0">
-              {isDineIn ? (
-                <>
-                  <Utensils className="w-3 h-3 text-primary" />
-                  <span>Table {order.tableNumber || '-'}</span>
-                </>
-              ) : (
-                <>
-                  <ShoppingBag className="w-3 h-3 text-primary" />
-                  <span>Takeaway</span>
-                </>
-              )}
-            </span>
+            {isDineIn && <span className="text-muted/60 font-light">•</span>}
+            {isDineIn && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-surface border border-border text-xs font-bold shrink-0">
+                <Utensils className="w-3 h-3 text-primary" />
+                <span>Table {order.tableNumber || '-'}</span>
+              </span>
+            )}
             <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border ${order.paymentMethod === 'UPI' ? 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20' : 'bg-surface border-border text-muted'}`}>
               {order.paymentMethod === 'UPI' ? 'UPI' : 'Cash'}
             </span>
@@ -729,19 +725,12 @@ const KitchenOrderTicket: React.FC<KitchenOrderTicketProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-primary/25 bg-primary/10 text-primary font-bold text-xs shadow-2xs">
-            {isDineIn ? (
-              <>
-                <Utensils className="w-3.5 h-3.5" />
-                <span>Table {order.tableNumber || '-'}</span>
-              </>
-            ) : (
-              <>
-                <ShoppingBag className="w-3.5 h-3.5" />
-                <span>Takeaway</span>
-              </>
-            )}
-          </div>
+          {isDineIn && (
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-primary/25 bg-primary/10 text-primary font-bold text-xs shadow-2xs">
+              <Utensils className="w-3.5 h-3.5" />
+              <span>Table {order.tableNumber || '-'}</span>
+            </div>
+          )}
         </div>
 
         {/* Dishes Breakdown for Kitchen Chefs */}
@@ -837,20 +826,13 @@ const ReadyOrderTicket: React.FC<ReadyOrderTicketProps> = ({
             <span className="font-bold text-xs truncate max-w-[120px] sm:max-w-[180px]">
               {order.customerName || 'Guest'}
             </span>
-            <span className="text-white/60 font-light">•</span>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-white/20 text-white text-xs font-bold shrink-0">
-              {isDineIn ? (
-                <>
-                  <Utensils className="w-3 h-3" />
-                  <span>Table {order.tableNumber || '-'}</span>
-                </>
-              ) : (
-                <>
-                  <ShoppingBag className="w-3 h-3" />
-                  <span>Takeaway</span>
-                </>
-              )}
-            </span>
+            {isDineIn && <span className="text-white/60 font-light">•</span>}
+            {isDineIn && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-white/20 text-white text-xs font-bold shrink-0">
+                <Utensils className="w-3 h-3" />
+                <span>Table {order.tableNumber || '-'}</span>
+              </span>
+            )}
             <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border ${order.paymentMethod === 'UPI' ? 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20' : 'bg-surface border-border text-muted'}`}>
               {order.paymentMethod === 'UPI' ? 'UPI' : 'Cash'}
             </span>
@@ -937,19 +919,12 @@ const ReadyOrderTicket: React.FC<ReadyOrderTicketProps> = ({
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold text-xs shadow-2xs">
-            {isDineIn ? (
-              <>
-                <Utensils className="w-3.5 h-3.5" />
-                <span>Table {order.tableNumber || '-'}</span>
-              </>
-            ) : (
-              <>
-                <ShoppingBag className="w-3.5 h-3.5" />
-                <span>Takeaway</span>
-              </>
-            )}
-          </div>
+          {isDineIn && (
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold text-xs shadow-2xs">
+              <Utensils className="w-3.5 h-3.5" />
+              <span>Table {order.tableNumber || '-'}</span>
+            </div>
+          )}
         </div>
 
         {/* Dishes Summary */}

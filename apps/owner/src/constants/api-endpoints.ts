@@ -5,6 +5,8 @@ export const API_ENDPOINTS = {
     ME: '/auth/me',
     UPDATE_PROFILE: '/auth/profile',
     CHANGE_PASSWORD: '/auth/change-password',
+    QR_LOGIN_CREATE: '/auth/qr-login/create',
+    QR_LOGIN_REDEEM: '/auth/qr-login/redeem',
   },
   RESTAURANTS: {
     BASE: '/restaurants',
@@ -17,6 +19,7 @@ export const API_ENDPOINTS = {
     BY_RESTAURANT: (restaurantId: string) => `/branches/restaurant/${restaurantId}`,
     BY_SLUG: (slug: string) => `/branches/slug/${slug}`,
     BY_ID: (id: string) => `/branches/${id}`,
+    LOGO: (id: string) => `/branches/${id}/logo`,
   },
   CATEGORIES: {
     BASE: '/categories',

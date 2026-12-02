@@ -18,7 +18,8 @@ export function getCustomerSocket(): Socket {
   if (!socketInstance) {
     const baseUrl = getSocketBaseUrl();
     const options = {
-      path: '/socket.io',
+      // Under /api so the live proxy forwards it like every other API call (keep in step with the API)
+      path: '/api/socket.io',
       transports: ['websocket', 'polling'],
       withCredentials: true,
       autoConnect: true,

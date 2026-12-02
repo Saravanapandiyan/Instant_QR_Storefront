@@ -12,11 +12,14 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.BranchesService = void 0;
 const common_1 = require("@nestjs/common");
 const prisma_service_1 = require("../prisma/prisma.service");
+const storage_service_1 = require("../common/storage/storage.service");
 const qr_token_util_1 = require("../common/crypto/qr-token.util");
 let BranchesService = class BranchesService {
     prisma;
-    constructor(prisma) {
+    storage;
+    constructor(prisma, storage) {
         this.prisma = prisma;
+        this.storage = storage;
     }
     slugify(text) {
         return text
@@ -261,6 +264,26 @@ let BranchesService = class BranchesService {
             include: { restaurant: true },
         });
     }
+    async setLogo(id, ownerId, file) {
+        const branch = await this.findOne(id);
+        if (branch.restaurant.ownerId !== ownerId) {
+            const staff = await this.prisma.staffMember.findUnique({
+                where: { restaurantId_userId: { restaurantId: branch.restaurantId, userId: ownerId } },
+            });
+            const perms = staff?.permissions;
+            if (!staff || !staff.isActive || !perms?.branches?.edit) {
+                throw new common_1.ForbiddenException('You do not have permission to update this branch');
+            }
+        }
+        const logoUrl = file ? await this.storage.uploadFile(file, 'branches') : null;
+        if (branch.logoUrl)
+            await this.storage.deleteFile(branch.logoUrl);
+        return this.prisma.branch.update({
+            where: { id },
+            data: { logoUrl },
+            include: { restaurant: true },
+        });
+    }
     async remove(id, ownerId) {
         const branch = await this.findOne(id);
         if (branch.restaurant.ownerId !== ownerId) {
@@ -419,6 +442,7 @@ let BranchesService = class BranchesService {
 exports.BranchesService = BranchesService;
 exports.BranchesService = BranchesService = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [prisma_service_1.PrismaService])
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService,
+        storage_service_1.StorageService])
 ], BranchesService);
 //# sourceMappingURL=branches.service.js.map

@@ -4,5 +4,6 @@ export declare class CreateRestaurantDto {
     description?: string;
     logoUrl?: string;
     defaultCurrency?: string;
+    serviceType?: string;
     themeConfig?: any;
 }

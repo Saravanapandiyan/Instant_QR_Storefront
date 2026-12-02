@@ -7,7 +7,15 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 
+/**
+ * Served under /api so it reaches the API through the same proxy rule as every other request.
+ * Live servers already forward /api (with WebSocket upgrades); a separate /socket.io route was
+ * missing there, which is why live updates did not arrive.
+ */
+export const SOCKET_PATH = '/api/socket.io';
+
 @WebSocketGateway({
+  path: SOCKET_PATH,
   cors: {
     origin: true,
     credentials: true,
@@ -88,6 +96,10 @@ export class OrdersGateway {
     if (branchId) {
       void client.leave(`branch:${branchId}`);
     }
+  }
+
+  emitAiImagesUpdated(restaurantId: string, summary: { done: number; failed: number }) {
+    this.server?.to(`restaurant:${restaurantId}`).emit('ai-images:updated', { restaurantId, ...summary });
   }
 
   emitOrderCreated(order: any) {

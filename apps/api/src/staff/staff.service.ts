@@ -1,3 +1,4 @@
+import { permissionsForRole } from './role-presets';
 import {
   Injectable,
   NotFoundException,
@@ -138,7 +139,7 @@ export class StaffService {
         userId: user.id,
         role: dto.role,
         assignedBranches: dto.assignedBranches || ['ALL'],
-        permissions: dto.permissions,
+        permissions: dto.permissions ?? permissionsForRole(dto.role),
         pinCode: dto.pinCode?.trim() || null,
         isActive: true,
       },
@@ -214,7 +215,11 @@ export class StaffService {
       data: {
         ...(dto.role ? { role: dto.role } : {}),
         ...(dto.assignedBranches ? { assignedBranches: dto.assignedBranches } : {}),
-        ...(dto.permissions ? { permissions: dto.permissions } : {}),
+        ...(dto.permissions
+          ? { permissions: dto.permissions }
+          : dto.role
+            ? { permissions: permissionsForRole(dto.role) }
+            : {}),
         ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
         ...(dto.pinCode !== undefined ? { pinCode: dto.pinCode?.trim() || null } : {}),
       },

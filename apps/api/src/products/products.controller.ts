@@ -59,10 +59,11 @@ export class ProductsController {
     })
     @ApiResponse({ status: 201, description: 'Product created successfully' })
     create(
+        @CurrentUser() user: any,
         @Body() createProductDto: CreateProductDto,
         @UploadedFile() file?: Express.Multer.File,
     ) {
-        return this.productsService.create(createProductDto, file);
+        return this.productsService.create(createProductDto, file, user.id);
     }
 
     // 2. GET /api/v1/products/restaurant/:restaurantId (Public - Customers & Admin)
@@ -122,9 +123,10 @@ export class ProductsController {
     update(
         @Param('id') id: string,
         @Body() updateProductDto: UpdateProductDto,
+        @CurrentUser() user: any,
         @UploadedFile() file?: Express.Multer.File,
     ) {
-        return this.productsService.update(id, updateProductDto, file);
+        return this.productsService.update(id, updateProductDto, file, user.id);
     }
 
     // 5. DELETE /api/v1/products/:id (Protected - Soft delete with audit)

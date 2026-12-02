@@ -3,7 +3,6 @@ import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Coins,
-  Sparkles,
   Zap,
   ShieldAlert,
   ShieldCheck,
@@ -36,7 +35,7 @@ import { toast } from '../../components/ui';
 // Refined metadata for clean, professional cards
 const PACK_DESCRIPTIONS: Record<string, string> = {
   STARTER: 'For small food stalls, cafés & pilot setups',
-  GROWTH: 'For active daily counters & takeaway joints',
+  GROWTH: 'For busy restaurants with steady daily orders',
   PRO: 'Best value for dine-in restaurants & busy kitchens',
   BUSINESS: 'For high meal rush & multi-counter operations',
   CHAIN: 'For multi-outlet franchises & restaurant chains',
@@ -326,12 +325,7 @@ export const BillingPage: React.FC = () => {
                   : 'border-transparent text-muted hover:text-text hover:border-border'
               }`}
             >
-              <Sparkles
-                className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${
-                  activeMainTab === 'plans' ? 'text-primary' : 'text-muted group-hover:text-text'
-                }`}
-              />
-              <span className="sm:hidden">Plans</span>
+                            <span className="sm:hidden">Plans</span>
               <span className="hidden sm:inline">Credit Plans</span>
               <span
                 className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${

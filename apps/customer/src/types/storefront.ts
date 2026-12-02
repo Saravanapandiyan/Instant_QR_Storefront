@@ -12,6 +12,7 @@ export interface StorefrontBranch {
   geofenceEnabled?: boolean;
   phone: string | null;
   countryCode: string | null;
+  logoUrl?: string | null;
   currency: string;
   storefrontToken?: string;
 }
@@ -52,6 +53,7 @@ export interface StorefrontItem {
   priceOverride: string | number | null;
   requiresLocalPrice?: boolean;
   imageUrl: string | null;
+  imageCredit?: { source: 'unsplash' | 'pexels'; name: string; link: string } | null;
   categoryId: string;
   categoryName: string;
   translations?: Record<string, { name: string; description?: string }> | null;

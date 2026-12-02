@@ -1,5 +1,6 @@
 import React, { useMemo, useId } from 'react';
 import qrcode from 'qrcode-generator';
+import { useQrBranding } from './QrBranding';
 
 export type QRDotPattern = 'dots' | 'tiles' | 'diamond' | 'bars' | 'square';
 export type QREyePattern = 'squircle' | 'circle' | 'leaf' | 'square';
@@ -62,6 +63,12 @@ export const StylizedQRCode: React.FC<StylizedQRCodeProps> = ({
   id,
 }) => {
   const gradId = useId().replace(/:/g, '');
+  // An own colour chosen by the owner replaces the theme gradient
+  const { qrColor } = useQrBranding();
+  if (qrColor) {
+    color1 = qrColor;
+    color2 = qrColor;
+  }
 
   const { count, modules } = useMemo(() => {
     const qr = qrcode(0, 'H');

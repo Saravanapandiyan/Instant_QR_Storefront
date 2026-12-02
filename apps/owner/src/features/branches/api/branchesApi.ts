@@ -32,6 +32,16 @@ export const branchesApi = {
     return apiClient.patch<Branch>(API_ENDPOINTS.BRANCHES.BY_ID(id), data);
   },
 
+  uploadLogo: async (id: string, file: File): Promise<Branch> => {
+    const form = new FormData();
+    form.append('logo', file);
+    return apiClient.post<Branch>(API_ENDPOINTS.BRANCHES.LOGO(id), form);
+  },
+
+  removeLogo: async (id: string): Promise<Branch> => {
+    return apiClient.delete<Branch>(API_ENDPOINTS.BRANCHES.LOGO(id));
+  },
+
   deleteBranch: async (id: string): Promise<void> => {
     return apiClient.delete<void>(API_ENDPOINTS.BRANCHES.BY_ID(id));
   },

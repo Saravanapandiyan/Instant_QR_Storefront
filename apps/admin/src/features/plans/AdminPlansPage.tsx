@@ -6,7 +6,6 @@ import {
   Trash2,
   CheckCircle2,
   XCircle,
-  Sparkles,
   RefreshCw,
   Search,
   Package,
@@ -515,9 +514,6 @@ export function AdminPlansPage() {
             >
               <div className="flex items-center justify-between pb-3 border-b mb-5" style={{ borderColor: 'var(--adm-border)' }}>
                 <div className="flex items-center gap-2">
-                  <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600">
-                    <Sparkles className="w-5 h-5" />
-                  </div>
                   <div>
                     <h2 className="text-base font-bold text-neutral-900 dark:text-neutral-100">
                       {editingPack ? `Edit Plan: ${editingPack.name}` : 'Create New Subscription Plan'}

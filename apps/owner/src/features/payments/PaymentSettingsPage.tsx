@@ -8,7 +8,6 @@ import {
   Save,
   Lock,
   Receipt,
-  Sparkles,
   CreditCard,
   AlertCircle,
 } from 'lucide-react';
@@ -308,8 +307,7 @@ export const PaymentSettingsPage: React.FC = () => {
                   </div>
                   <div className="pt-2 border-t border-border/60 flex items-center justify-between text-[11px]">
                     <span className="text-indigo-500 font-medium flex items-center gap-1">
-                      <Sparkles className="w-3 h-3" />
-                      <span>Instant settlement</span>
+                                            <span>Instant settlement</span>
                     </span>
                     <span
                       className={`font-semibold ${

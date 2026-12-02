@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChefHat, Clock, Sparkles, X, Banknote, Smartphone, CheckCircle2 } from 'lucide-react';
+import { ChefHat, Clock, X, Banknote, Smartphone, CheckCircle2 } from 'lucide-react';
 import { Button } from '../../../components/ui';
 import type { Order } from '../api/ordersApi';
 import { useCurrencyStore } from '../../../store/useCurrencyStore';
@@ -25,15 +25,6 @@ export const PrepTimeModal: React.FC<PrepTimeModalProps> = ({
   const [selectedMinutes, setSelectedMinutes] = useState<number>(15);
   const [customMinutes, setCustomMinutes] = useState<string>('');
   const [isCustom, setIsCustom] = useState<boolean>(false);
-  const [paymentStatus, setPaymentStatus] = useState<'PAID' | 'PENDING'>('PAID');
-
-  React.useEffect(() => {
-    if (order) {
-      // Default should always be 'PAID' (Cash Received / UPI Verified) as requested
-      setPaymentStatus('PAID');
-    }
-  }, [order?.id]);
-
   if (!isOpen || !order) return null;
 
   const isUpi = order.paymentMethod === 'UPI';
@@ -55,7 +46,7 @@ export const PrepTimeModal: React.FC<PrepTimeModalProps> = ({
     const finalMinutes = isCustom
       ? Math.max(1, parseInt(customMinutes, 10) || 15)
       : selectedMinutes;
-    await onConfirm(order.id, finalMinutes, paymentStatus);
+    await onConfirm(order.id, finalMinutes, 'PAID');
     onClose();
   };
 
@@ -76,9 +67,8 @@ export const PrepTimeModal: React.FC<PrepTimeModalProps> = ({
                 Accept Order #{order.orderNumber}
               </h3>
               <p className="text-xs text-muted">
-                {order.orderType === 'DINE_IN'
-                  ? `Table ${order.tableNumber || '-'}`
-                  : 'Takeaway'} &bull; {order.customerName} &bull; <span className="font-bold text-text">{formatPrice(order.totalAmount)}</span>
+                {order.orderType === 'DINE_IN' && <>Table {order.tableNumber || '-'} &bull; </>}
+                {order.customerName} &bull; <span className="font-bold text-text">{formatPrice(order.totalAmount)}</span>
               </p>
             </div>
           </div>
@@ -106,45 +96,20 @@ export const PrepTimeModal: React.FC<PrepTimeModalProps> = ({
             <span className="font-extrabold text-primary">{formatPrice(order.totalAmount)}</span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <button
-              type="button"
-              onClick={() => setPaymentStatus('PAID')}
-              className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2 ${
-                paymentStatus === 'PAID'
-                  ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 font-bold'
-                  : 'border-border bg-surface text-muted hover:text-text'
-              }`}
-            >
-              <CheckCircle2 className={`w-4 h-4 shrink-0 ${paymentStatus === 'PAID' ? 'text-emerald-500' : 'opacity-40'}`} />
-              <div className="min-w-0">
-                <div className="truncate">{isUpi ? 'UPI Verified' : 'Cash Received'}</div>
-                <div className="text-[10px] font-normal opacity-80">{isUpi ? 'Soundbox / App alert' : 'Collected in register'}</div>
+          <div className="p-2.5 rounded-xl border border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-500" />
+            <div className="min-w-0">
+              <div className="truncate">{isUpi ? 'UPI Verified' : 'Cash Received'}</div>
+              <div className="text-[10px] font-normal opacity-80">
+                {isUpi ? 'Soundbox / App alert' : 'Collected in register'}. The order is marked as paid when you accept it.
               </div>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setPaymentStatus('PENDING')}
-              className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2 ${
-                paymentStatus === 'PENDING'
-                  ? 'border-amber-500 bg-amber-50/70 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 font-bold'
-                  : 'border-border bg-surface text-muted hover:text-text'
-              }`}
-            >
-              <Clock className={`w-4 h-4 shrink-0 ${paymentStatus === 'PENDING' ? 'text-amber-500' : 'opacity-40'}`} />
-              <div className="min-w-0">
-                <div className="truncate">Mark Pending</div>
-                <div className="text-[10px] font-normal opacity-80">Collect at table/serving</div>
-              </div>
-            </button>
+            </div>
           </div>
         </div>
 
         {/* 1 Credit Notice */}
         <div className="p-3 rounded-xl bg-primary/5 border border-primary/20 flex items-center gap-2 text-xs text-text">
-          <Sparkles className="w-4 h-4 text-primary shrink-0" />
-          <span>Accepting this order deducts <strong>1 order credit</strong> from your restaurant balance.</span>
+                    <span>Accepting this order deducts <strong>1 order credit</strong> from your restaurant balance.</span>
         </div>
 
         {/* Preparation Time Selection */}

@@ -14,6 +14,7 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.BranchesController = void 0;
 const common_1 = require("@nestjs/common");
+const platform_express_1 = require("@nestjs/platform-express");
 const rate_limit_guard_1 = require("../common/guards/rate-limit.guard");
 const swagger_1 = require("@nestjs/swagger");
 const branches_service_1 = require("./branches.service");
@@ -49,6 +50,12 @@ let BranchesController = class BranchesController {
     }
     update(id, updateDto, user) {
         return this.branchesService.update(id, updateDto, user.id);
+    }
+    uploadLogo(id, file, user) {
+        return this.branchesService.setLogo(id, user.id, file);
+    }
+    removeLogo(id, user) {
+        return this.branchesService.setLogo(id, user.id);
     }
     remove(id, user) {
         return this.branchesService.remove(id, user.id);
@@ -156,6 +163,33 @@ __decorate([
     __metadata("design:paramtypes", [String, update_branch_dto_1.UpdateBranchDto, Object]),
     __metadata("design:returntype", void 0)
 ], BranchesController.prototype, "update", null);
+__decorate([
+    (0, common_1.Post)(':id/logo'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('logo')),
+    (0, swagger_1.ApiConsumes)('multipart/form-data'),
+    (0, swagger_1.ApiOperation)({ summary: 'Upload or replace the branch logo (field "logo")' }),
+    (0, swagger_1.ApiParam)({ name: 'id' }),
+    __param(0, (0, common_1.Param)('id')),
+    __param(1, (0, common_1.UploadedFile)()),
+    __param(2, (0, current_user_decorator_1.CurrentUser)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object, Object]),
+    __metadata("design:returntype", void 0)
+], BranchesController.prototype, "uploadLogo", null);
+__decorate([
+    (0, common_1.Delete)(':id/logo'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, swagger_1.ApiOperation)({ summary: 'Remove the branch logo' }),
+    (0, swagger_1.ApiParam)({ name: 'id' }),
+    __param(0, (0, common_1.Param)('id')),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object]),
+    __metadata("design:returntype", void 0)
+], BranchesController.prototype, "removeLogo", null);
 __decorate([
     (0, common_1.Delete)(':id'),
     (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),

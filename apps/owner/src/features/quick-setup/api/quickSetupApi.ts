@@ -1,14 +1,31 @@
 import { request } from '../../../lib/api-client';
+import type {
+  ImageCandidate,
+  ImageStatus,
+  PhotoCredit,
+  QueueResult,
+} from '../../ai-images/aiImagesApi';
 
 export interface MenuItem {
   name: string;
+  /** English version when the menu is in another language */
+  nameEn?: string;
+  descriptionEn?: string;
   price: number;
   description: string;
   imageUrl: string;
+  imageCredit?: PhotoCredit;
+  generateImage?: boolean;
+  allowDuplicate?: boolean;
+  // Display only; stripped before saving (see toImportPayload)
+  imageStatus?: ImageStatus;
+  imageCandidates?: ImageCandidate[];
+  candidatesFor?: string;
 }
 
 export interface MenuCategory {
   name: string;
+  nameEn?: string;
   items: MenuItem[];
 }
 
@@ -16,6 +33,11 @@ export interface QuickSetupPayload {
   restaurantName: string;
   currency: string;
   serviceType: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  orderRadiusMeters: number;
+  geofenceEnabled: boolean;
   tablesCount: number;
   staffName?: string;
   staffEmail?: string;
@@ -46,6 +68,7 @@ export interface QuickSetupResponse {
     productsCount: number;
     freeCredits: number;
   };
+  aiImages?: QueueResult | null;
   staff?: {
     name: string;
     email?: string;
@@ -68,13 +91,6 @@ export const quickSetupApi = {
     return request('/ai/generate-description', {
       method: 'POST',
       data: { dishName, categoryName },
-    });
-  },
-
-  findDishImage: async (dishName: string): Promise<{ success: boolean; imageUrl: string; source: string }> => {
-    return request('/ai/dish-image', {
-      method: 'POST',
-      data: { dishName },
     });
   },
 

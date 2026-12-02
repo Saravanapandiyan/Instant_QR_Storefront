@@ -20,10 +20,32 @@ const admin_settings_service_1 = require("./admin-settings.service");
 const jwt_auth_guard_1 = require("../auth/guards/jwt-auth.guard");
 const super_admin_guard_1 = require("../auth/guards/super-admin.guard");
 const current_user_decorator_1 = require("../auth/decorators/current-user.decorator");
+const rate_limit_guard_1 = require("../common/guards/rate-limit.guard");
+const admin_service_1 = require("../ai/images/admin.service");
 let AdminSettingsController = class AdminSettingsController {
     settingsService;
-    constructor(settingsService) {
+    aiImages;
+    constructor(settingsService, aiImages) {
         this.settingsService = settingsService;
+        this.aiImages = aiImages;
+    }
+    getAiImageSettings() {
+        return this.aiImages.overview();
+    }
+    updateAiImageSettings(dto, user) {
+        return this.aiImages.update(dto, user?.id || 'admin');
+    }
+    getAiImageUsage() {
+        return this.aiImages.usage();
+    }
+    testAiImageProvider(id) {
+        return this.aiImages.test(id);
+    }
+    resetAiImageProvider(id) {
+        return this.aiImages.reset(id);
+    }
+    sampleAiImageProvider(id) {
+        return this.aiImages.samples(id);
     }
     getPublicBranding() {
         return this.settingsService.getPublicBranding();
@@ -54,6 +76,67 @@ let AdminSettingsController = class AdminSettingsController {
     }
 };
 exports.AdminSettingsController = AdminSettingsController;
+__decorate([
+    (0, common_1.Get)('admin/settings/ai-images'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, super_admin_guard_1.SuperAdminGuard),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: AI photo settings, provider health, usage and recent jobs. Secrets are masked.' }),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", []),
+    __metadata("design:returntype", void 0)
+], AdminSettingsController.prototype, "getAiImageSettings", null);
+__decorate([
+    (0, common_1.Patch)('admin/settings/ai-images'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, super_admin_guard_1.SuperAdminGuard),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Update general settings, priority, provider limits and credentials' }),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:returntype", void 0)
+], AdminSettingsController.prototype, "updateAiImageSettings", null);
+__decorate([
+    (0, common_1.Get)('admin/settings/ai-images/usage'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, super_admin_guard_1.SuperAdminGuard),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: This month\'s usage and estimated cost per provider' }),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", []),
+    __metadata("design:returntype", void 0)
+], AdminSettingsController.prototype, "getAiImageUsage", null);
+__decorate([
+    (0, common_1.Post)('admin/settings/ai-images/providers/:id/test'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, super_admin_guard_1.SuperAdminGuard, rate_limit_guard_1.RateLimitGuard),
+    (0, rate_limit_guard_1.RateLimit)({ limit: 10, windowMs: 60_000 }),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Validate the saved credentials of a provider' }),
+    __param(0, (0, common_1.Param)('id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String]),
+    __metadata("design:returntype", void 0)
+], AdminSettingsController.prototype, "testAiImageProvider", null);
+__decorate([
+    (0, common_1.Post)('admin/settings/ai-images/providers/:id/reset'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, super_admin_guard_1.SuperAdminGuard),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Close the circuit breaker of a provider' }),
+    __param(0, (0, common_1.Param)('id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String]),
+    __metadata("design:returntype", void 0)
+], AdminSettingsController.prototype, "resetAiImageProvider", null);
+__decorate([
+    (0, common_1.Post)('admin/settings/ai-images/providers/:id/samples'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, super_admin_guard_1.SuperAdminGuard, rate_limit_guard_1.RateLimitGuard),
+    (0, rate_limit_guard_1.RateLimit)({ limit: 3, windowMs: 60_000 }),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Generate five sample dishes with one provider (billed by the provider)' }),
+    __param(0, (0, common_1.Param)('id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String]),
+    __metadata("design:returntype", void 0)
+], AdminSettingsController.prototype, "sampleAiImageProvider", null);
 __decorate([
     (0, common_1.Get)('platform/branding'),
     (0, swagger_1.ApiOperation)({ summary: 'Public: Get global platform branding, title, logos, and footer settings' }),
@@ -145,6 +228,7 @@ __decorate([
 exports.AdminSettingsController = AdminSettingsController = __decorate([
     (0, swagger_1.ApiTags)('admin-settings'),
     (0, common_1.Controller)(),
-    __metadata("design:paramtypes", [admin_settings_service_1.AdminSettingsService])
+    __metadata("design:paramtypes", [admin_settings_service_1.AdminSettingsService,
+        admin_service_1.AiImageAdminService])
 ], AdminSettingsController);
 //# sourceMappingURL=admin-settings.controller.js.map

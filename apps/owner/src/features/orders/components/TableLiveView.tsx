@@ -7,7 +7,6 @@ import {
   ExternalLink,
   QrCode,
   RotateCw,
-  Sparkles,
   ChevronRight,
   UtensilsCrossed,
   CheckCircle2,
@@ -135,8 +134,7 @@ export const TableLiveView: React.FC<TableLiveViewProps> = ({
             }}
             className="flex-1 sm:flex-none px-3 sm:px-3.5 py-2 rounded-xl border border-primary/30 bg-primary/10 hover:bg-primary/20 text-primary text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Sparkles className="w-3.5 h-3.5 shrink-0" />
-            <span>QR Studio</span>
+                        <span>QR Studio</span>
           </button>
 
           <button

@@ -30,7 +30,6 @@ import {
   Printer,
   Volume2,
   VolumeX,
-  Sparkles,
   Flame,
   Layers,
 } from 'lucide-react';
@@ -289,7 +288,9 @@ export const OrdersPage: React.FC = () => {
 
   // Payment status update
   const handleTogglePayment = async (orderId: string, currentStatus: string) => {
-    const nextStatus = currentStatus === 'PAID' ? 'PENDING' : 'PAID';
+    // Money that was collected is not undone from here
+    if (currentStatus === 'PAID') return;
+    const nextStatus = 'PAID';
     setIsSubmittingAction(true);
     try {
       await ordersApi.updatePaymentStatus(orderId, nextStatus as 'PAID' | 'PENDING');
@@ -966,19 +967,12 @@ export const OrdersPage: React.FC = () => {
                           #{order.orderNumber}
                         </span>
 
-                        <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-surface-2 border border-border text-text text-xs font-bold shadow-2xs">
-                          {order.orderType === 'DINE_IN' ? (
-                            <>
-                              <Utensils className="w-3.5 h-3.5 text-primary" />
-                              <span>Table {order.tableNumber || '-'}</span>
-                            </>
-                          ) : (
-                            <>
-                              <ShoppingBag className="w-3.5 h-3.5 text-primary" />
-                              <span>Takeaway</span>
-                            </>
-                          )}
-                        </div>
+                        {order.orderType === 'DINE_IN' && (
+                          <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-surface-2 border border-border text-text text-xs font-bold shadow-2xs">
+                            <Utensils className="w-3.5 h-3.5 text-primary" />
+                            <span>Table {order.tableNumber || '-'}</span>
+                          </div>
+                        )}
                       </div>
 
                       {/* Customer Info */}
@@ -1083,12 +1077,17 @@ export const OrdersPage: React.FC = () => {
                             }
                             handleTogglePayment(order.id, order.paymentStatus);
                           }}
-                          disabled={isSubmittingAction || order.status === 'CANCELLED' || !can('orders', 'collectCash')}
+                          disabled={isPaid || isSubmittingAction || order.status === 'CANCELLED' || !can('orders', 'collectCash')}
+                          title={isPaid ? 'Paid. A paid order cannot be changed back to unpaid.' : undefined}
                           className={`px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 border transition-all ${
-                            !can('orders', 'collectCash') ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'
+                            isPaid
+                              ? 'cursor-default'
+                              : !can('orders', 'collectCash')
+                                ? 'opacity-70 cursor-not-allowed'
+                                : 'cursor-pointer'
                           } ${
                             isPaid
-                              ? 'bg-success/10 text-success border-success/20 hover:bg-success/15'
+                              ? 'bg-success/10 text-success border-success/20'
                               : order.paymentMethod === 'UPI'
                               ? 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20 hover:bg-indigo-500/15'
                               : 'bg-warning/10 text-warning border-warning/20 hover:bg-warning/15'
@@ -1230,9 +1229,13 @@ export const OrdersPage: React.FC = () => {
                           })}
                         </td>
                         <td className="py-2.5 px-3 whitespace-nowrap">
-                          <span className="px-2 py-0.5 rounded font-bold text-[10px] bg-surface-2 text-text border border-border inline-flex items-center gap-1">
-                            {order.orderType === 'DINE_IN' ? `Table ${order.tableNumber || '-'}` : 'Takeaway'}
-                          </span>
+                          {order.orderType === 'DINE_IN' ? (
+                            <span className="px-2 py-0.5 rounded font-bold text-[10px] bg-surface-2 text-text border border-border inline-flex items-center gap-1">
+                              {`Table ${order.tableNumber || '-'}`}
+                            </span>
+                          ) : (
+                            '—'
+                          )}
                         </td>
                         <td className="py-2.5 px-3 font-semibold text-text whitespace-nowrap">
                           <div>{order.customerName}</div>
@@ -1268,14 +1271,14 @@ export const OrdersPage: React.FC = () => {
                             >
                               {order.paymentMethod === 'UPI' ? 'UPI' : 'Cash'} • {isPaid ? 'Paid' : 'Unpaid'}
                             </span>
-                            {order.status !== 'CANCELLED' && can('orders', 'collectCash') && (
+                            {order.status !== 'CANCELLED' && !isPaid && can('orders', 'collectCash') && (
                               <button
                                 type="button"
                                 onClick={() => handleTogglePayment(order.id, order.paymentStatus)}
                                 disabled={isSubmittingAction}
                                 className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-surface-2 hover:bg-border text-text border border-border transition-colors cursor-pointer"
                               >
-                                {isPaid ? 'Unpay' : 'Collect'}
+                                Collect
                               </button>
                             )}
                           </div>

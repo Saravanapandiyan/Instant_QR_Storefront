@@ -6,7 +6,6 @@ import {
   ChevronDown,
   ChevronUp,
   BookOpen,
-  Sparkles,
   MessageSquare,
 } from 'lucide-react';
 

@@ -7,5 +7,5 @@ export declare class CreateStaffDto {
     pinCode?: string;
     role: string;
     assignedBranches: string[];
-    permissions: Record<string, any>;
+    permissions?: Record<string, any>;
 }

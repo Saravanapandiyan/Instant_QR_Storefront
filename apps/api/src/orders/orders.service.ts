@@ -584,7 +584,8 @@ export class OrdersService {
       }
       updateData.estimatedReadyAt = new Date(now.getTime() + prepMinutes * 60 * 1000);
       // If staff specified paymentStatus, apply it; otherwise auto-mark payment as PAID when staff accepts/confirms order
-      if (dto.paymentStatus) {
+      // A payment that was already collected is never turned back into unpaid
+      if (dto.paymentStatus && !(order.paymentStatus === PaymentStatus.PAID && dto.paymentStatus !== PaymentStatus.PAID)) {
         updateData.paymentStatus = dto.paymentStatus;
       } else if (order.status === OrderStatus.PENDING || order.paymentStatus === PaymentStatus.PENDING) {
         updateData.paymentStatus = PaymentStatus.PAID;
@@ -719,6 +720,10 @@ export class OrdersService {
       if (!staff || !staff.isActive || !perms?.orders?.collectCash) {
         throw new ForbiddenException('You do not have permission to mark payment status for this order.');
       }
+    }
+
+    if (order.paymentStatus === PaymentStatus.PAID && dto.paymentStatus !== PaymentStatus.PAID) {
+      throw new BadRequestException('A paid order cannot be changed back to unpaid.');
     }
 
     const updated = await this.prisma.order.update({

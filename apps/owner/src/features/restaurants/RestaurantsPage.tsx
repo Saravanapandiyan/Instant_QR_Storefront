@@ -151,12 +151,6 @@ export const RestaurantsPage: React.FC = () => {
   };
 
   // Handlers for Branch
-  const handleOpenAddBranch = (restaurantId: string) => {
-    setTargetRestaurantIdForNewBranch(restaurantId);
-    setEditingBranch(null);
-    setIsBranchModalOpen(true);
-  };
-
   const handleOpenEditBranch = (branch: Branch) => {
     setActiveMenuId(null);
     setEditingBranch(branch);
@@ -166,10 +160,9 @@ export const RestaurantsPage: React.FC = () => {
 
   const handleSaveBranch = async (data: CreateBranchInput, branchId?: string) => {
     if (branchId) {
-      await updateBranch({ id: branchId, data });
-    } else {
-      await createBranch(data);
+      return updateBranch({ id: branchId, data });
     }
+    return createBranch(data);
   };
 
   const handleConfirmDeleteBranch = async () => {
@@ -331,16 +324,6 @@ export const RestaurantsPage: React.FC = () => {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => handleOpenAddBranch(restaurant.id)}
-                        icon={<Plus size={14} />}
-                        className="whitespace-nowrap w-full sm:w-auto justify-center"
-                      >
-                        Add branch
-                      </Button>
-
-                      <Button
-                        variant="outline"
-                        size="sm"
                         onClick={() => handleOpenCustomizeTheme(restaurant)}
                         icon={<Palette size={14} />}
                         className="whitespace-nowrap w-full sm:w-auto justify-center"
@@ -425,15 +408,15 @@ export const RestaurantsPage: React.FC = () => {
                   <div className="border-t border-border/70 bg-surface-2/30 dark:bg-zinc-950/40 rounded-b-2xl p-4 sm:p-5 space-y-3">
                     {branches.length === 0 ? (
                       <div className="py-6 text-center text-xs text-muted">
-                        No branches configured for this concept yet. Click{' '}
+                        No branches configured for this concept yet. Add one from the{' '}
                         <button
                           type="button"
-                          onClick={() => handleOpenAddBranch(restaurant.id)}
+                          onClick={() => navigate(ROUTES.BRANCHES)}
                           className="font-semibold text-primary hover:underline cursor-pointer"
                         >
-                          "+ Add branch"
-                        </button>{' '}
-                        to create your first physical QR storefront.
+                          Branches page
+                        </button>
+                        .
                       </div>
                     ) : (
                       branches.map((branch) => {

@@ -1,3 +1,5 @@
+import { TV_BOARD_ENABLED } from '../../config/features';
+import { ROLE_OPTIONS } from './roleOptions';
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Users,
@@ -197,7 +199,7 @@ export const StaffPage: React.FC = () => {
     if (pages.kds) badges.push({ key: 'kds', label: 'Kitchen (KDS)', color: 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20' });
     if (pages.orders) badges.push({ key: 'orders', label: 'Live Orders', color: 'bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-500/20' });
     if (pages.overview) badges.push({ key: 'overview', label: 'Overview', color: 'bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/20' });
-    if (pages.tv) badges.push({ key: 'tv', label: 'TV Order Board', color: 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20' });
+    if (TV_BOARD_ENABLED && pages.tv) badges.push({ key: 'tv', label: 'TV Order Board', color: 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20' });
     if (pages.analytics) badges.push({ key: 'analytics', label: 'Sales & Analytics', color: 'bg-teal-500/10 text-teal-700 dark:text-teal-300 border-teal-500/20' });
     if (pages.menu) badges.push({ key: 'menu', label: 'Digital Menu', color: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20' });
     if (pages.branches) badges.push({ key: 'branches', label: 'Branches', color: 'bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/20' });
@@ -1050,43 +1052,23 @@ export const StaffPage: React.FC = () => {
                   <span>Role Preset (Auto-Configures Permissions)</span>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  {[
-                    { id: 'MANAGER' as StaffRole, label: 'Manager', icon: Shield, desc: 'Full branch operations' },
-                    { id: 'CASHIER' as StaffRole, label: 'Cashier & POS', icon: CreditCard, desc: 'Accept orders & cash' },
-                    { id: 'KITCHEN' as StaffRole, label: 'Kitchen / Chef', icon: ChefHat, desc: 'Kitchen queue & 86 stock' },
-                    { id: 'CUSTOM' as StaffRole, label: 'Custom', icon: Layers, desc: 'Individual checkboxes' },
-                  ].map((preset) => {
-                    const Icon = preset.icon;
-                    const isSelected = rolePreset === preset.id;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => handleRolePresetChange(preset.id)}
-                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                          isSelected
-                            ? 'bg-primary-soft border-primary shadow-xs'
-                            : 'bg-surface border-border hover:bg-surface-2'
-                        }`}
-                      >
-                        <Icon
-                          size={16}
-                          className={isSelected ? 'text-primary' : 'text-muted'}
-                        />
-                        <div
-                          className={`font-bold text-xs mt-1.5 ${
-                            isSelected ? 'text-primary-soft-text' : 'text-text'
-                          }`}
-                        >
-                          {preset.label}
-                        </div>
-                        <div className="text-[10px] text-muted mt-0.5 leading-tight">
-                          {preset.desc}
-                        </div>
-                      </button>
-                    );
-                  })}
+                <div>
+                  <label htmlFor="staff-role" className="block text-xs font-semibold text-text mb-1.5">
+                    Role
+                  </label>
+                  <select
+                    id="staff-role"
+                    value={rolePreset}
+                    onChange={(e) => handleRolePresetChange(e.target.value as StaffRole)}
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-surface text-text focus:outline-none focus:ring-2 focus:ring-primary/40 text-sm font-medium"
+                  >
+                    {ROLE_OPTIONS.map((role) => (
+                      <option key={role.id} value={role.id}>{role.label}</option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-muted mt-1.5">
+                    {ROLE_OPTIONS.find((role) => role.id === rolePreset)?.sees}
+                  </p>
                 </div>
               </div>
 
@@ -1206,35 +1188,37 @@ export const StaffPage: React.FC = () => {
                     )}
                   </div>
 
-                  {/* 3. TV Order Board */}
-                  <div
-                    className={`p-3.5 rounded-xl border transition-all ${
-                      permissions.pages?.tv
-                        ? 'bg-indigo-500/5 border-indigo-500/30'
-                        : 'bg-surface border-border opacity-70 hover:opacity-100'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-7 h-7 rounded-lg bg-indigo-500/10 text-indigo-600 flex items-center justify-center shrink-0">
-                          <Tv size={16} />
+                  {/* 3. TV Order Board (switched off for now, see config/features.ts) */}
+                  {TV_BOARD_ENABLED && (
+                    <div
+                      className={`p-3.5 rounded-xl border transition-all ${
+                        permissions.pages?.tv
+                          ? 'bg-indigo-500/5 border-indigo-500/30'
+                          : 'bg-surface border-border opacity-70 hover:opacity-100'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-7 h-7 rounded-lg bg-indigo-500/10 text-indigo-600 flex items-center justify-center shrink-0">
+                            <Tv size={16} />
+                          </div>
+                          <div className="font-bold text-xs text-text flex items-center flex-wrap gap-1.5 min-w-0">
+                            <span>TV Order Board</span>
+                            <span className="text-[10px] font-mono text-muted bg-surface-2 px-1.5 py-0.2 rounded border border-border">/tv</span>
+                          </div>
                         </div>
-                        <div className="font-bold text-xs text-text flex items-center flex-wrap gap-1.5 min-w-0">
-                          <span>TV Order Board</span>
-                          <span className="text-[10px] font-mono text-muted bg-surface-2 px-1.5 py-0.2 rounded border border-border">/tv</span>
-                        </div>
+                        <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                          <input
+                            type="checkbox"
+                            checked={permissions.pages?.tv ?? false}
+                            onChange={(e) => handlePageToggle('tv', e.target.checked)}
+                            className="sr-only peer"
+                          />
+                          <div className="w-9 h-5 bg-surface-2 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-500"></div>
+                        </label>
                       </div>
-                      <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                        <input
-                          type="checkbox"
-                          checked={permissions.pages?.tv ?? false}
-                          onChange={(e) => handlePageToggle('tv', e.target.checked)}
-                          className="sr-only peer"
-                        />
-                        <div className="w-9 h-5 bg-surface-2 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-500"></div>
-                      </label>
                     </div>
-                  </div>
+                  )}
 
                   {/* 4. Overview */}
                   <div

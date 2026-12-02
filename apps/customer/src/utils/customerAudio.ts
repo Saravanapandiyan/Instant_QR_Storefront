@@ -223,7 +223,7 @@ export function notifyCustomerOrderReady(options: {
   const bodyText =
     orderType === 'DINE_IN'
       ? `Hot food is being served to Table ${tableNumber || '-'}!`
-      : 'Please collect your takeaway order at the pickup counter.';
+      : 'Please collect your order at the counter.';
 
   sendBrowserNotification(`🎉 Order #${orderNumber} is Ready!`, bodyText);
 

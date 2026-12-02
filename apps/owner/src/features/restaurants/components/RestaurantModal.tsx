@@ -128,6 +128,7 @@ export const RestaurantModal: React.FC<RestaurantModalProps> = ({
       if (values.defaultCurrency) {
         formData.append('defaultCurrency', values.defaultCurrency);
       }
+      formData.append('serviceType', 'DINE_IN');
       if (selectedFile) {
         formData.append('logo', selectedFile);
       }
@@ -227,6 +228,20 @@ export const RestaurantModal: React.FC<RestaurantModalProps> = ({
                   {curr.symbol} — {curr.name} ({curr.code})
                 </option>
               ))}
+            </select>
+          </div>
+
+          {/* Service Type (saved on the restaurant) */}
+          <div className="flex flex-col gap-1.5 w-full text-left">
+            <label htmlFor="restaurant-service-type" className="text-xs font-medium text-text">
+              Service Type
+            </label>
+            <select
+              id="restaurant-service-type"
+              defaultValue="DINE_IN"
+              className="h-[44px] px-3.5 rounded-[8px] border border-border bg-surface text-text text-xs focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors cursor-pointer"
+            >
+              <option value="DINE_IN">Dine-in Only (Tables)</option>
             </select>
           </div>
 

@@ -6,7 +6,7 @@ export declare class AnalyticsController {
         restaurantId: string;
         restaurantName: string;
         currency: string;
-        period: "all" | "7d" | "today" | "30d" | "custom";
+        period: "7d" | "today" | "30d" | "all" | "custom";
         summary: {
             totalGrossRevenue: number;
             totalTax: number;

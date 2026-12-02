@@ -4,6 +4,7 @@ import {
   Patch,
   Post,
   Body,
+  Param,
   UseGuards,
   UseInterceptors,
   UploadedFile,
@@ -14,11 +15,67 @@ import { AdminSettingsService } from './admin-settings.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { RateLimit, RateLimitGuard } from '../common/guards/rate-limit.guard';
+import { AiImageAdminService } from '../ai/images/admin.service';
 
 @ApiTags('admin-settings')
 @Controller()
 export class AdminSettingsController {
-  constructor(private readonly settingsService: AdminSettingsService) {}
+  constructor(
+    private readonly settingsService: AdminSettingsService,
+    private readonly aiImages: AiImageAdminService,
+  ) {}
+
+  // AI dish photo providers
+  @Get('admin/settings/ai-images')
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Super Admin: AI photo settings, provider health, usage and recent jobs. Secrets are masked.' })
+  getAiImageSettings() {
+    return this.aiImages.overview();
+  }
+
+  @Patch('admin/settings/ai-images')
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Super Admin: Update general settings, priority, provider limits and credentials' })
+  updateAiImageSettings(@Body() dto: any, @CurrentUser() user: any) {
+    return this.aiImages.update(dto, user?.id || 'admin');
+  }
+
+  @Get('admin/settings/ai-images/usage')
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Super Admin: This month\'s usage and estimated cost per provider' })
+  getAiImageUsage() {
+    return this.aiImages.usage();
+  }
+
+  @Post('admin/settings/ai-images/providers/:id/test')
+  @UseGuards(JwtAuthGuard, SuperAdminGuard, RateLimitGuard)
+  @RateLimit({ limit: 10, windowMs: 60_000 })
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Super Admin: Validate the saved credentials of a provider' })
+  testAiImageProvider(@Param('id') id: string) {
+    return this.aiImages.test(id);
+  }
+
+  @Post('admin/settings/ai-images/providers/:id/reset')
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Super Admin: Close the circuit breaker of a provider' })
+  resetAiImageProvider(@Param('id') id: string) {
+    return this.aiImages.reset(id);
+  }
+
+  @Post('admin/settings/ai-images/providers/:id/samples')
+  @UseGuards(JwtAuthGuard, SuperAdminGuard, RateLimitGuard)
+  @RateLimit({ limit: 3, windowMs: 60_000 })
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Super Admin: Generate five sample dishes with one provider (billed by the provider)' })
+  sampleAiImageProvider(@Param('id') id: string) {
+    return this.aiImages.samples(id);
+  }
 
   // 1. PUBLIC ENDPOINT: Global Site Branding & Attribution
   // Consumed by Customer Storefront and Owner Portal

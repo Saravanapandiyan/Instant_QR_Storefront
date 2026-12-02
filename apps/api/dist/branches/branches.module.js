@@ -11,12 +11,13 @@ const common_1 = require("@nestjs/common");
 const branches_service_1 = require("./branches.service");
 const branches_controller_1 = require("./branches.controller");
 const prisma_module_1 = require("../prisma/prisma.module");
+const storage_module_1 = require("../common/storage/storage.module");
 let BranchesModule = class BranchesModule {
 };
 exports.BranchesModule = BranchesModule;
 exports.BranchesModule = BranchesModule = __decorate([
     (0, common_1.Module)({
-        imports: [prisma_module_1.PrismaModule],
+        imports: [prisma_module_1.PrismaModule, storage_module_1.StorageModule],
         controllers: [branches_controller_1.BranchesController],
         providers: [branches_service_1.BranchesService],
         exports: [branches_service_1.BranchesService],

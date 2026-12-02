@@ -1,3 +1,4 @@
+import { TV_BOARD_ENABLED } from '../config/features';
 import { useMemo } from 'react';
 import { useAuthStore } from '../store/useAuthStore';
 import { useActiveStore } from '../store/useActiveStore';
@@ -84,6 +85,7 @@ export const usePermissions = () => {
         if (pages && typeof pages.kds === 'boolean') return pages.kds;
         return Boolean(permissions.orders?.view);
       case ROUTES.TV_DISPLAY:
+        if (!TV_BOARD_ENABLED) return false;
         if (pages && typeof pages.tv === 'boolean') return pages.tv;
         return Boolean(permissions.orders?.view);
       case ROUTES.MENU:
@@ -119,7 +121,7 @@ export const usePermissions = () => {
     if (hasPageAccess(ROUTES.ORDERS)) return ROUTES.ORDERS;
     if (hasPageAccess(ROUTES.MENU)) return ROUTES.MENU;
     if (hasPageAccess(ROUTES.BRANCHES)) return ROUTES.BRANCHES;
-    if (hasPageAccess(ROUTES.TV_DISPLAY)) return ROUTES.TV_DISPLAY;
+    if (TV_BOARD_ENABLED && hasPageAccess(ROUTES.TV_DISPLAY)) return ROUTES.TV_DISPLAY;
     if (hasPageAccess(ROUTES.ANALYTICS)) return ROUTES.ANALYTICS;
     if (hasPageAccess(ROUTES.STAFF)) return ROUTES.STAFF;
     if (hasPageAccess(ROUTES.BILLING)) return ROUTES.BILLING;

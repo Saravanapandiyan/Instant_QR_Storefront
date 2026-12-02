@@ -13,7 +13,6 @@ import {
   XCircle,
   ArrowRight,
   Printer,
-  Sparkles,
   Plus,
   Coins,
   Utensils,
@@ -32,7 +31,6 @@ import { useCurrencyStore } from '../../store/useCurrencyStore';
 import { useActiveStore } from '../../store/useActiveStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { usePermissions } from '../../hooks/usePermissions';
-import { BranchModal } from '../branches/components/BranchModal';
 import { InstagramQRModal } from '../branches/components/InstagramQRModal';
 import { ThermalReceiptModal } from '../orders/components/ThermalReceiptModal';
 import { QuickSetupWizard } from '../quick-setup/QuickSetupWizard';
@@ -55,7 +53,6 @@ function isLocalToday(isoDate: string): boolean {
 export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [isModalOpen, setIsModalOpen] = useState(false);
   const [isQuickSetupOpen, setIsQuickSetupOpen] = useState(false);
   const [qrModalBranch, setQrModalBranch] = useState<Branch | null>(null);
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
@@ -68,7 +65,7 @@ export const DashboardPage: React.FC = () => {
 
   // Fetch restaurants and branches
   const { restaurants, isLoading: isRestaurantsLoading } = useRestaurants();
-  const { branches, isLoading: isBranchesLoading, createBranch } = useBranches();
+  const { branches, isLoading: isBranchesLoading } = useBranches();
 
   // Auto-open Quick Setup Wizard on first-time signup when owner has 0 branches
   useEffect(() => {
@@ -237,8 +234,6 @@ export const DashboardPage: React.FC = () => {
     liveFeedOrders,
     dineInCount,
     todayDineInCount,
-    takeawayCount,
-    todayTakeawayCount,
     cashCount,
     todayCashCount,
     cashCollected,
@@ -266,11 +261,9 @@ export const DashboardPage: React.FC = () => {
       .reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
     const sumToday = todayValid.reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
 
-    // 1. Dine-In vs Takeaway Counts
+    // 1. Dine-In Counts
     const dineInOrders = valid.filter((o) => o.orderType === 'DINE_IN');
     const todayDineInOrders = todayValid.filter((o) => o.orderType === 'DINE_IN');
-    const takeawayOrders = valid.filter((o) => o.orderType === 'TAKEAWAY');
-    const todayTakeawayOrders = todayValid.filter((o) => o.orderType === 'TAKEAWAY');
 
     // 2. Cash vs Online Collections
     const isCashOrder = (o: Order) => o.paymentMethod === 'CASH' || (o.paymentMethod as string) === 'CASH_ON_COUNTER';
@@ -304,8 +297,6 @@ export const DashboardPage: React.FC = () => {
       liveFeedOrders: feed,
       dineInCount: dineInOrders.length,
       todayDineInCount: todayDineInOrders.length,
-      takeawayCount: takeawayOrders.length,
-      todayTakeawayCount: todayTakeawayOrders.length,
       cashCount: cashOrders.length,
       todayCashCount: todayCashOrders.length,
       cashCollected: sumCashCollected,
@@ -324,7 +315,7 @@ export const DashboardPage: React.FC = () => {
   const hasFirstOrder = allOrders.length > 0;
 
   const checklistItems = [
-    { label: 'Create a branch', isDone: hasBranch, onStart: () => setIsModalOpen(true) },
+    { label: 'Create a branch', isDone: hasBranch, onStart: () => navigate(ROUTES.BRANCHES) },
     { label: 'Add menu items & categories', isDone: hasMenuItems, onStart: () => navigate(ROUTES.MENU) },
     { label: 'Connect payments', isDone: hasPaymentsConnected, onStart: () => navigate(ROUTES.PAYMENTS) },
     {
@@ -386,7 +377,6 @@ export const DashboardPage: React.FC = () => {
 
   return (
     <DashboardLayout
-      onNewBranchClick={can('branches', 'create') ? () => setIsModalOpen(true) : undefined}
       branchCount={branches.length}
       restaurantCount={restaurants.length}
     >
@@ -422,21 +412,13 @@ export const DashboardPage: React.FC = () => {
               </span>
             </button>
 
-            {branches.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => setIsModalOpen(true)}
-                className="flex-1 sm:flex-initial justify-center px-4 py-2 rounded-xl bg-primary text-white font-bold text-xs shadow-md hover:bg-primary/90 transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5 shrink-0" /> New Branch
-              </button>
-            ) : (
+            {branches.length === 0 && (
               <button
                 type="button"
                 onClick={() => setIsQuickSetupOpen(true)}
                 className="flex-1 sm:flex-initial justify-center px-4 py-2 rounded-xl bg-primary text-white font-bold text-xs shadow-md hover:bg-primary/90 transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
-                <Sparkles className="w-3.5 h-3.5 animate-pulse shrink-0" /> 5-Min Setup (AI) &rarr;
+                5-Min Setup (AI) &rarr;
               </button>
             )}
           </div>
@@ -509,9 +491,6 @@ export const DashboardPage: React.FC = () => {
         {branches.length === 0 && (
           <div className="p-5 rounded-2xl bg-gradient-to-r from-primary/15 via-primary/5 to-surface border border-primary/25 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
             <div className="flex items-center gap-3.5">
-              <div className="w-11 h-11 rounded-xl bg-primary text-white flex items-center justify-center shadow-md flex-shrink-0">
-                <Sparkles className="w-6 h-6 animate-pulse" />
-              </div>
               <div>
                 <div className="flex items-center gap-2">
                   <h3 className="text-sm sm:text-base font-bold text-text">Launch Storefront in 5 Minutes (AI-Powered)</h3>
@@ -529,7 +508,7 @@ export const DashboardPage: React.FC = () => {
               onClick={() => setIsQuickSetupOpen(true)}
               className="px-5 py-2.5 rounded-xl bg-primary text-white font-bold text-xs shadow-md hover:bg-primary/90 transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
             >
-              <Sparkles className="w-3.5 h-3.5" /> Start 5-Min Setup &rarr;
+              Start 5-Min Setup &rarr;
             </button>
           </div>
         )}
@@ -623,7 +602,7 @@ export const DashboardPage: React.FC = () => {
         </div>
 
         {/* Channels & Payment Breakdown Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {/* Card 5: Dine-in Orders */}
           <div className="p-4 rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(28,25,23,0.04)] dark:shadow-none">
             <div className="flex items-center justify-between text-muted">
@@ -641,26 +620,6 @@ export const DashboardPage: React.FC = () => {
             </div>
             <div className="text-[12px] font-medium text-muted">
               in-store today &bull; {dineInCount} all-time
-            </div>
-          </div>
-
-          {/* Card 6: Takeaway Orders */}
-          <div className="p-4 rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(28,25,23,0.04)] dark:shadow-none">
-            <div className="flex items-center justify-between text-muted">
-              <span className="text-xs font-medium uppercase tracking-wider">Takeaway orders</span>
-              <div className="w-7 h-7 rounded-lg bg-orange-500/10 text-orange-600 flex items-center justify-center">
-                <ShoppingBag size={14} />
-              </div>
-            </div>
-            <div className="text-[26px] font-bold text-text leading-tight my-1">
-              {isOrdersLoading ? (
-                <div className="h-7 w-12 bg-surface-2 rounded-[4px] animate-pulse my-1" />
-              ) : (
-                todayTakeawayCount
-              )}
-            </div>
-            <div className="text-[12px] font-medium text-muted">
-              pickups today &bull; {takeawayCount} all-time
             </div>
           </div>
 
@@ -900,7 +859,7 @@ export const DashboardPage: React.FC = () => {
                 <div className="border border-dashed border-border rounded-[12px] p-8 text-center bg-surface">
                   <p className="text-sm text-muted">
                     {branches.length === 0
-                      ? 'No branches created yet. Click "+ New Branch" above to create your first restaurant location.'
+                      ? 'No branches created yet. Use 5-Min Setup, or open the Branches page to add your first location.'
                       : 'No branches match the selected concept or outlet filter.'}
                   </p>
                 </div>
@@ -1067,15 +1026,6 @@ export const DashboardPage: React.FC = () => {
         }
         isOpen={Boolean(qrModalBranch)}
         onClose={() => setQrModalBranch(null)}
-      />
-
-      {/* Modal Dialog for Branch Creation */}
-      <BranchModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onSubmitBranch={async (data) => {
-          await createBranch(data);
-        }}
       />
 
       {/* Thermal Receipt Print Modal */}

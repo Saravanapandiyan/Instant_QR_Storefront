@@ -18,6 +18,7 @@ class CreateRestaurantDto {
     description;
     logoUrl;
     defaultCurrency;
+    serviceType;
     themeConfig;
 }
 exports.CreateRestaurantDto = CreateRestaurantDto;
@@ -70,6 +71,15 @@ __decorate([
     (0, class_validator_1.IsOptional)(),
     __metadata("design:type", String)
 ], CreateRestaurantDto.prototype, "defaultCurrency", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({
+        example: 'DINE_IN',
+        description: 'Service type, stored in the restaurant paymentConfig',
+    }),
+    (0, class_validator_1.IsIn)(['DINE_IN']),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", String)
+], CreateRestaurantDto.prototype, "serviceType", void 0);
 __decorate([
     (0, swagger_1.ApiPropertyOptional)({
         description: 'Storefront theme configuration for customer mobile app (light & dark palettes)',

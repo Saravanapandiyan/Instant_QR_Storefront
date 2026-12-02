@@ -11,7 +11,6 @@ import {
   MapPin,
   Check,
   Receipt,
-  Sparkles,
   Flame,
   Bell,
   Smartphone,
@@ -219,11 +218,11 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
               <span className="font-extrabold text-base sm:text-xl text-zinc-900 dark:text-zinc-50 whitespace-nowrap">
                 Order #{order.orderNumber}
               </span>
-              <span className="text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-md bg-zinc-200 dark:bg-zinc-700 text-zinc-800 dark:text-zinc-200 whitespace-nowrap shrink-0">
-                {order.orderType === 'DINE_IN'
-                  ? `Table ${order.tableNumber || '-'}`
-                  : 'Takeaway'}
-              </span>
+              {order.orderType === 'DINE_IN' && (
+                <span className="text-[10px] sm:text-[11px] font-bold px-2 py-0.5 rounded-md bg-zinc-200 dark:bg-zinc-700 text-zinc-800 dark:text-zinc-200 whitespace-nowrap shrink-0">
+                  {`Table ${order.tableNumber || '-'}`}
+                </span>
+              )}
             </div>
             <p className="text-[11px] sm:text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 flex items-center gap-1 truncate">
               <MapPin className="w-3 h-3 text-zinc-400 shrink-0" />
@@ -394,7 +393,7 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
           {order.status === 'READY' && (
             <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border-2 border-emerald-500 shadow-md flex items-center gap-3 animate-fade-in">
               <div className="w-10 h-10 rounded-xl bg-emerald-500 text-white flex items-center justify-center shrink-0 animate-bounce">
-                <Sparkles className="w-6 h-6" />
+                <CheckCircle2 className="w-6 h-6" />
               </div>
               <div>
                 <h4 className="text-sm font-black text-emerald-950 dark:text-emerald-100 uppercase tracking-tight">
@@ -403,7 +402,7 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
                 <p className="text-xs text-emerald-700 dark:text-emerald-300 mt-0.5">
                   {order.orderType === 'DINE_IN'
                     ? `Hot food is being served to Table ${order.tableNumber || '-'}!`
-                    : 'Please collect your takeaway order from the pickup counter.'}
+                    : 'Please collect your order at the counter.'}
                 </p>
               </div>
             </div>
@@ -475,7 +474,7 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
             <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl divide-y divide-zinc-200 dark:divide-zinc-800 overflow-hidden">
               {order.items.map((item) => {
                 const currentLang = typeof localStorage !== 'undefined' ? localStorage.getItem('instadine_customer_lang') || 'en' : 'en';
-                const localizedName = (currentLang !== 'en' && (item as any)?.product?.translations?.[currentLang]?.name) || item.productName;
+                const localizedName = ((item as any)?.product?.translations?.[currentLang]?.name) || item.productName;
 
                 return (
                   <div key={item.id} className="p-3 flex items-center justify-between text-xs">

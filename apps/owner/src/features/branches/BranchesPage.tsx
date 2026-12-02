@@ -163,10 +163,9 @@ export const BranchesPage: React.FC = () => {
 
   const handleSaveBranch = async (data: CreateBranchInput, id?: string) => {
     if (id) {
-      await updateBranch({ id, data });
-    } else {
-      await createBranch(data);
+      return updateBranch({ id, data });
     }
+    return createBranch(data);
   };
 
   const handleConfirmDelete = async () => {

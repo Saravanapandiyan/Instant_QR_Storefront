@@ -3,6 +3,7 @@ import { Injectable, BadRequestException } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
+import { downloadPublicImage, isStockPhotoUrl, resizeDishImage } from './dish-image.util';
 
 @Injectable()
 export class StorageService {
@@ -49,6 +50,15 @@ export class StorageService {
             fs.mkdirSync(targetFolder, { recursive: true });
         }
 
+        // Raster dish photos are stored once, at the single menu size
+        if (folder === 'products' && /^image\/(jpeg|png|webp|avif)$/.test(file.mimetype)) {
+            try {
+                return await this.saveDishImage(file.buffer);
+            } catch {
+                throw new BadRequestException('The image file could not be read. Please try another photo.');
+            }
+        }
+
         // Generate unique filename: timestamp-uuid.extension
         const ext = path.extname(file.originalname).toLowerCase();
         const uniqueFileName = `${Date.now()}-${randomUUID()}${ext}`;
@@ -61,67 +71,70 @@ export class StorageService {
         return `${folder}/${uniqueFileName}`;
     }
 
-    // 2. Download an external image URL and persist it to disk
-    async downloadAndStoreUrl(imageUrl: string, folder: string = 'products'): Promise<string> {
-        if (!imageUrl || !imageUrl.startsWith('http')) {
+    // Resize a dish photo to the standard size and save it as WebP
+    async saveDishImage(buffer: Buffer): Promise<string> {
+        const resized = await resizeDishImage(buffer);
+        const targetFolder = path.join(this.uploadDir, 'products');
+        await fs.promises.mkdir(targetFolder, { recursive: true });
+        const fileName = `${Date.now()}-${randomUUID()}.webp`;
+        await fs.promises.writeFile(path.join(targetFolder, fileName), resized);
+        return `products/${fileName}`;
+    }
+
+    // 2. Persist an external dish image URL. Stock photos stay hotlinked; others are saved locally.
+    async persistDishImageUrl(imageUrl: string): Promise<string> {
+        if (!imageUrl || !imageUrl.startsWith('http') || isStockPhotoUrl(imageUrl)) {
             return imageUrl;
         }
 
         try {
-            const controller = new AbortController();
-            const timeout = setTimeout(() => controller.abort(), 10000);
-
-            const res = await fetch(imageUrl, {
-                signal: controller.signal,
-                headers: {
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)',
-                    'Accept': 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
-                },
-            });
-            clearTimeout(timeout);
-
-            if (!res.ok) {
-                console.warn(`Could not download image from ${imageUrl}, status: ${res.status}`);
-                return imageUrl;
-            }
-
-            const arrayBuffer = await res.arrayBuffer();
-            const buffer = Buffer.from(arrayBuffer);
-
-            // Determine extension from content-type or fallback to .jpg
-            const contentType = res.headers.get('content-type') || '';
-            let ext = '.jpg';
-            if (contentType.includes('png')) ext = '.png';
-            else if (contentType.includes('webp')) ext = '.webp';
-
-            const targetFolder = path.join(this.uploadDir, folder);
-            if (!fs.existsSync(targetFolder)) {
-                fs.mkdirSync(targetFolder, { recursive: true });
-            }
-
-            const uniqueFileName = `${Date.now()}-${randomUUID()}${ext}`;
-            const destinationPath = path.join(targetFolder, uniqueFileName);
-
-            await fs.promises.writeFile(destinationPath, buffer);
-            return `/uploads/${folder}/${uniqueFileName}`;
+            return await this.saveDishImage(await downloadPublicImage(imageUrl));
         } catch (err: any) {
             console.warn(`Failed to download and persist image from ${imageUrl}: ${err.message}`);
             return imageUrl;
         }
     }
 
-    // 3. Delete a file from disk
-    async deleteFile(relativePath: string): Promise<boolean> {
-        if (!relativePath) return false;
+    // Writes a file in one step (temporary file, then rename), so readers never see half a file
+    async writeAtomic(relative: string, data: Buffer): Promise<string> {
+        const fullPath = this.resolveStored(relative);
+        await fs.promises.mkdir(path.dirname(fullPath), { recursive: true });
+        const temporary = `${fullPath}.${randomUUID()}.tmp`;
+        await fs.promises.writeFile(temporary, data);
+        await fs.promises.rename(temporary, fullPath);
+        return relative;
+    }
+
+    async fileExists(relative: string): Promise<boolean> {
+        return fs.existsSync(this.resolveStored(relative));
+    }
+
+    async readStored(relative: string): Promise<Buffer> {
+        return fs.promises.readFile(this.resolveStored(relative));
+    }
+
+    private resolveStored(relative: string): string {
+        const fullPath = path.resolve(this.uploadDir, relative);
+        if (!fullPath.startsWith(this.uploadDir + path.sep)) {
+            throw new BadRequestException('Invalid file path');
+        }
+        return fullPath;
+    }
+
+    // 3. Delete a stored file (accepts 'products/x', '/uploads/products/x'; ignores remote URLs)
+    async deleteFile(storedPath: string): Promise<boolean> {
+        if (!storedPath || storedPath.startsWith('http')) return false;
 
         try {
-            const fullPath = path.join(this.uploadDir, relativePath);
+            const relative = storedPath.replace(/^\/+/, '').replace(/^uploads\//, '');
+            const fullPath = path.resolve(this.uploadDir, relative);
+            if (!fullPath.startsWith(this.uploadDir + path.sep)) return false;
             if (fs.existsSync(fullPath)) {
                 await fs.promises.unlink(fullPath);
                 return true;
             }
         } catch (error) {
-            console.warn(`Could not delete file at ${relativePath}:`, error);
+            console.warn(`Could not delete file at ${storedPath}:`, error);
         }
         return false;
     }

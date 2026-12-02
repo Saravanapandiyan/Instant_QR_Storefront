@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsNotEmpty, IsOptional, IsString, Matches } from 'class-validator';
+import { IsIn, IsNotEmpty, IsOptional, IsString, Matches } from 'class-validator';
 
 export class CreateRestaurantDto {
   @ApiProperty({
@@ -45,6 +45,14 @@ export class CreateRestaurantDto {
   @IsString()
   @IsOptional()
   defaultCurrency?: string;
+
+  @ApiPropertyOptional({
+    example: 'DINE_IN',
+    description: 'Service type, stored in the restaurant paymentConfig',
+  })
+  @IsIn(['DINE_IN'])
+  @IsOptional()
+  serviceType?: string;
 
   @ApiPropertyOptional({
     description: 'Storefront theme configuration for customer mobile app (light & dark palettes)',

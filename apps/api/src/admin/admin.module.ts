@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { PrismaModule } from '../prisma/prisma.module';
 import { AuthModule } from '../auth/auth.module';
 import { CreditsModule } from '../credits/credits.module';
+import { AiImageModule } from '../ai/images/ai-image.module';
 import { AdminDashboardController } from './admin-dashboard.controller';
 import { AdminDashboardService } from './admin-dashboard.service';
 import { AdminOrdersController } from './admin-orders.controller';
@@ -18,7 +19,7 @@ import { AdminSettingsController } from './admin-settings.controller';
 import { AdminSettingsService } from './admin-settings.service';
 
 @Module({
-  imports: [PrismaModule, AuthModule, CreditsModule],
+  imports: [PrismaModule, AuthModule, CreditsModule, AiImageModule],
   controllers: [
     AdminDashboardController,
     AdminOrdersController,

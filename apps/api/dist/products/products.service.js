@@ -14,14 +14,63 @@ require("multer");
 const common_1 = require("@nestjs/common");
 const prisma_service_1 = require("../prisma/prisma.service");
 const storage_service_1 = require("../common/storage/storage.service");
+const client_1 = require("@prisma/client");
+const dish_image_util_1 = require("../common/storage/dish-image.util");
+const ai_image_job_service_1 = require("../ai/images/ai-image-job.service");
+const image_search_service_1 = require("../ai/images/image-search.service");
 let ProductsService = class ProductsService {
     prisma;
     storageService;
-    constructor(prisma, storageService) {
+    imageJobs;
+    imageSearch;
+    constructor(prisma, storageService, imageJobs, imageSearch) {
         this.prisma = prisma;
         this.storageService = storageService;
+        this.imageJobs = imageJobs;
+        this.imageSearch = imageSearch;
     }
-    async create(createDto, file) {
+    async resolveImageUrl(imageUrl) {
+        if (/^https?:\/\//.test(imageUrl)) {
+            return this.storageService.persistDishImageUrl(imageUrl);
+        }
+        if (/^(\/uploads\/)?products\/[\w.-]+$/.test(imageUrl))
+            return imageUrl;
+        throw new common_1.BadRequestException('Image URL is not valid');
+    }
+    stockCredit(imageUrl, raw) {
+        if (!raw || !imageUrl || !(0, dish_image_util_1.isStockPhotoUrl)(imageUrl))
+            return null;
+        try {
+            const { source, name, link, downloadLocation } = JSON.parse(raw);
+            if (typeof name !== 'string' || typeof link !== 'string')
+                return null;
+            const credit = {
+                source: source === 'pexels' ? 'pexels' : 'unsplash',
+                name,
+                link,
+                downloadLocation,
+            };
+            void this.imageSearch.trackDownload(credit);
+            return credit;
+        }
+        catch {
+            return null;
+        }
+    }
+    async queueAiImage(userId, restaurantId, productId) {
+        try {
+            return await this.imageJobs.queue(userId, restaurantId, [productId]);
+        }
+        catch (err) {
+            return {
+                jobId: null,
+                queued: 0,
+                skipped: [],
+                message: `Dish saved, but the AI photo was not queued: ${err.message}`,
+            };
+        }
+    }
+    async create(createDto, file, userId) {
         const restaurant = await this.prisma.restaurant.findUnique({
             where: { id: createDto.restaurantId, isDeleted: false },
         });
@@ -34,10 +83,14 @@ let ProductsService = class ProductsService {
         if (!category || category.restaurantId !== createDto.restaurantId) {
             throw new common_1.BadRequestException('Category does not exist or does not belong to this restaurant');
         }
-        let imageUrl = createDto.imageUrl;
+        let imageUrl;
         if (file) {
             imageUrl = await this.storageService.uploadFile(file, 'products');
         }
+        else if (createDto.imageUrl) {
+            imageUrl = await this.resolveImageUrl(createDto.imageUrl);
+        }
+        const credit = file ? null : this.stockCredit(imageUrl, createDto.imageCredit);
         const product = await this.prisma.product.create({
             data: {
                 restaurantId: createDto.restaurantId,
@@ -46,6 +99,7 @@ let ProductsService = class ProductsService {
                 description: createDto.description,
                 basePrice: createDto.basePrice,
                 imageUrl,
+                imageCredit: credit ? { ...credit } : undefined,
             },
             include: {
                 category: { select: { id: true, name: true } },
@@ -65,6 +119,10 @@ let ProductsService = class ProductsService {
                 })),
                 skipDuplicates: true,
             });
+        }
+        if (createDto.generateImage === 'true' && userId) {
+            const aiImage = await this.queueAiImage(userId, product.restaurantId, product.id);
+            return { ...product, aiImage };
         }
         return product;
     }
@@ -132,7 +190,7 @@ let ProductsService = class ProductsService {
         }
         return product;
     }
-    async update(id, updateDto, file) {
+    async update(id, updateDto, file, userId) {
         const product = await this.findOne(id);
         if (updateDto.categoryId && updateDto.categoryId !== product.categoryId) {
             const category = await this.prisma.category.findUnique({
@@ -142,24 +200,41 @@ let ProductsService = class ProductsService {
                 throw new common_1.BadRequestException('New category does not belong to this restaurant');
             }
         }
-        let imageUrl = updateDto.imageUrl;
+        const { imageUrl: requested, imageCredit, generateImage, ...fields } = updateDto;
+        let imageUrl;
         if (file) {
-            if (product.imageUrl) {
-                await this.storageService.deleteFile(product.imageUrl);
-            }
             imageUrl = await this.storageService.uploadFile(file, 'products');
         }
-        return this.prisma.product.update({
+        else if (requested === '') {
+            imageUrl = null;
+        }
+        else if (requested !== undefined && requested !== product.imageUrl) {
+            imageUrl = await this.resolveImageUrl(requested);
+        }
+        const credit = file ? null : this.stockCredit(imageUrl, imageCredit);
+        const updated = await this.prisma.product.update({
             where: { id },
             data: {
-                ...updateDto,
-                ...(imageUrl !== undefined ? { imageUrl } : {}),
+                ...fields,
+                ...(imageUrl !== undefined
+                    ? { imageUrl, imageCredit: credit ? { ...credit } : client_1.Prisma.DbNull }
+                    : {}),
             },
             include: {
                 category: { select: { id: true, name: true } },
                 branchProducts: true,
             },
         });
+        if (imageUrl !== undefined && product.imageUrl && product.imageUrl !== imageUrl) {
+            const stillUsed = await this.prisma.product.count({ where: { imageUrl: product.imageUrl } });
+            if (stillUsed === 0)
+                await this.storageService.deleteFile(product.imageUrl);
+        }
+        if (generateImage === 'true' && userId) {
+            const aiImage = await this.queueAiImage(userId, updated.restaurantId, updated.id);
+            return { ...updated, aiImage };
+        }
+        return updated;
     }
     async remove(id, userId) {
         await this.findOne(id);
@@ -177,6 +252,8 @@ exports.ProductsService = ProductsService;
 exports.ProductsService = ProductsService = __decorate([
     (0, common_1.Injectable)(),
     __metadata("design:paramtypes", [prisma_service_1.PrismaService,
-        storage_service_1.StorageService])
+        storage_service_1.StorageService,
+        ai_image_job_service_1.AiImageJobService,
+        image_search_service_1.ImageSearchService])
 ], ProductsService);
 //# sourceMappingURL=products.service.js.map

@@ -177,12 +177,12 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
                   {/* Order Type & Items info */}
                   <div className="space-y-1.5 mb-3 text-xs">
                     <div className="flex items-center gap-2 text-[11px] opacity-75">
-                      <span className="font-semibold">
-                        {order.orderType === 'DINE_IN'
-                          ? `Table ${order.tableNumber || '-'}`
-                          : 'Takeaway / Pickup'}
-                      </span>
-                      <span>•</span>
+                      {order.orderType === 'DINE_IN' && (
+                        <>
+                          <span className="font-semibold">Table {order.tableNumber || '-'}</span>
+                          <span>•</span>
+                        </>
+                      )}
                       <span>{order.itemCount} {order.itemCount === 1 ? 'item' : 'items'}</span>
                     </div>
 

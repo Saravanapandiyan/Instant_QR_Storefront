@@ -12,6 +12,7 @@ import { AdminPlansPage } from './features/plans/AdminPlansPage.tsx';
 import { AdminHelpPage } from './features/help/AdminHelpPage.tsx';
 import { AdminBrandingPage } from './features/settings/AdminBrandingPage.tsx';
 import { AdminStripeSettingsPage } from './features/settings/AdminStripeSettingsPage.tsx';
+import { AdminAiImagePage } from './features/settings/AdminAiImagePage.tsx';
 import { AdminLoginPage } from './features/auth/AdminLoginPage.tsx';
 import { AdminProtectedRoute } from './components/auth/AdminProtectedRoute.tsx';
 import { AdminPublicRoute } from './components/auth/AdminPublicRoute.tsx';
@@ -94,6 +95,7 @@ export function App() {
             <Route path="/settings" element={<Navigate to="/settings/site" replace />} />
             <Route path="/settings/site" element={<AdminBrandingPage />} />
             <Route path="/settings/pay" element={<AdminStripeSettingsPage />} />
+            <Route path="/settings/ai-images" element={<AdminAiImagePage />} />
           </Route>
 
           {/* Fallback: If logged in -> 404 Oops Page; If not logged in -> redirect to /login */}

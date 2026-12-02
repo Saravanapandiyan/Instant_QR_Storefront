@@ -105,6 +105,8 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:3000',
         changeOrigin: true,
+        // Live order and photo updates use a WebSocket under /api/socket.io
+        ws: true,
       },
       '/uploads': {
         target: 'http://localhost:3000',

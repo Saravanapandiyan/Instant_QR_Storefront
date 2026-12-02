@@ -22,7 +22,7 @@ const CATEGORY_DESCRIPTIONS: Record<string, string> = {
   'Kitchen Display (KDS)': 'KDS setup, tablet mounting, station routing, and live cooking timers',
   'Staff & Roles': 'Role-based access, terminal PINs, cashier permissions, and shift management',
   'Menu & Dishes': 'AI menu translation, pricing, categories, out-of-stock toggles, and modifiers',
-  'Ordering & Checkout': 'Table QR orders, takeaway pickup, cart customization, and status tracking',
+  'Ordering & Checkout': 'Table QR orders, cart customization, and status tracking',
   'Payments & Billing': 'Instant UPI QR, cash at counter, thermal receipts, and order credits',
   'Payments & Refunds': 'Instant UPI QR, cash at counter, verification, and payment troubleshooting',
   'QR & Tables': 'Digital table stands, print QR sheets, dining area layout, and scan troubleshooting',

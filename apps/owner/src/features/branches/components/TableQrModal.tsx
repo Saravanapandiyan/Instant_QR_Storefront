@@ -10,7 +10,6 @@ import {
   Check,
   CheckSquare,
   Square,
-  Sparkles,
   ExternalLink,
   Users,
   Copy,
@@ -40,14 +39,18 @@ import {
   type QREyePattern,
   type QRShape,
 } from './StylizedQRCode';
+import { CenterEmblem, QrBrandingProvider, useLogoImage } from './QrBranding';
+import { BrandLogoPrompt, CardColourField } from './QrStyleControls';
+import { getMediaUrl } from '../../../lib/utils';
 import {
   THEME_CONFIGS,
+  resolveTheme,
+  DEFAULT_CUSTOM_THEME_COLOR,
   type StandTemplate,
   type ColorTheme,
   type CenterIconType,
   renderStandeeToCanvas,
   renderSvgStringToImage,
-  getCenterIconEmoji,
   getSavedStandeeDesign,
   saveStandeeDesign,
 } from './standeeRenderer';
@@ -86,6 +89,12 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
   const [eyePattern, setEyePattern] = useState<QREyePattern>(initialDesign.eyePattern);
   const [shape, setShape] = useState<QRShape>(initialDesign.shape);
   const [centerIcon, setCenterIcon] = useState<CenterIconType>(initialDesign.centerIcon);
+  const [qrColor, setQrColor] = useState<string | null>(initialDesign.qrColor ?? null);
+  const [themeColor, setThemeColor] = useState<string | null>(initialDesign.themeColor ?? null);
+  const [uploadedLogo, setUploadedLogo] = useState<string | null>(null);
+  const savedLogoUrl = uploadedLogo || branch?.logoUrl || branch?.restaurant?.logoUrl;
+  const logoUrl = getMediaUrl(savedLogoUrl);
+  const logoAsset = useLogoImage(logoUrl);
   const [previewTableId, setPreviewTableId] = useState<string>('');
 
   // Always sync with the latest saved design whenever modal opens or branch changes
@@ -98,6 +107,9 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
       setEyePattern(saved.eyePattern);
       setShape(saved.shape);
       setCenterIcon(saved.centerIcon);
+      setQrColor(saved.qrColor ?? null);
+      setThemeColor(saved.themeColor ?? null);
+      setUploadedLogo(null);
     }
   }, [isOpen, branch?.id]);
 
@@ -109,7 +121,13 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
 
   const handleSelectTheme = (thm: ColorTheme) => {
     setSelectedTheme(thm);
-    saveStandeeDesign(branch?.id, { selectedTheme: thm });
+    // A preset has its own QR colours, so a custom QR colour from an earlier choice is dropped
+    if (thm !== 'custom') {
+      setQrColor(null);
+      saveStandeeDesign(branch?.id, { selectedTheme: thm, qrColor: null });
+    } else {
+      saveStandeeDesign(branch?.id, { selectedTheme: thm });
+    }
   };
 
   const handleSelectDotPattern = (pat: QRDotPattern) => {
@@ -125,6 +143,17 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
   const handleSelectShape = (sh: QRShape) => {
     setShape(sh);
     saveStandeeDesign(branch?.id, { shape: sh });
+  };
+
+  const handleSelectThemeColor = (color: string) => {
+    setThemeColor(color);
+    setSelectedTheme('custom');
+    saveStandeeDesign(branch?.id, { themeColor: color, selectedTheme: 'custom' });
+  };
+
+  const handleSelectQrColor = (color: string | null) => {
+    setQrColor(color);
+    saveStandeeDesign(branch?.id, { qrColor: color });
   };
 
   const handleSelectCenterIcon = (ic: CenterIconType) => {
@@ -237,7 +266,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
 
   if (!isOpen) return null;
 
-  const currentTheme = THEME_CONFIGS[selectedTheme];
+  const currentTheme = resolveTheme(selectedTheme, themeColor);
   const restaurantName = branch.restaurant?.name || branch.name || 'Restaurant';
 
   const sections = Array.from(new Set(tables.map((t) => t.section || 'Main Room')));
@@ -441,6 +470,8 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
           customerUrl: getTableUrl(t.tableNumber),
           qrImg,
           centerIcon,
+          themeColor,
+          logoImage: logoAsset?.image,
         });
 
         const link = document.createElement('a');
@@ -460,6 +491,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
   };
 
   return (
+    <QrBrandingProvider qrColor={qrColor} logoUrl={logoUrl} cardVars={selectedTheme === 'custom' ? currentTheme.cardVars : null}>
     <>
       {createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
@@ -1285,13 +1317,26 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                           >
                             <span
                               className="w-4 h-4 rounded-full shadow-xs shrink-0"
-                              style={{ backgroundColor: cfg.primaryColor }}
+                              style={{ backgroundColor: thm === 'custom' ? resolveTheme('custom', themeColor).primaryColor : cfg.primaryColor }}
                             />
                             <span className="text-xs truncate">{cfg.name}</span>
                           </button>
                         );
                       })}
                     </div>
+                    {selectedTheme === 'custom' && (
+                      <CardColourField
+                        cardColor={themeColor || DEFAULT_CUSTOM_THEME_COLOR}
+                        onCardColor={handleSelectThemeColor}
+                        onUsePreset={() => {
+                          handleSelectTheme('terracotta');
+                          handleSelectQrColor(null);
+                        }}
+                        qrColor={qrColor}
+                        qrFallback={currentTheme.qrGradient.color1}
+                        onQrColor={handleSelectQrColor}
+                      />
+                    )}
                   </div>
 
                   {/* 3. QR Module Pattern */}
@@ -1359,8 +1404,9 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                       <UtensilsCrossed size={14} className="text-primary" />
                       <span>5. Center Badge Icon</span>
                     </div>
-                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5 text-xs">
+                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-xs">
                       {[
+                        { id: 'logo', label: 'Logo' },
                         { id: 'cutlery', label: '🍽️ Dining' },
                         { id: 'coffee', label: '☕ Café' },
                         { id: 'pizza', label: '🍕 Pizza' },
@@ -1381,7 +1427,15 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                         </button>
                       ))}
                     </div>
+                    {centerIcon === 'logo' && (
+                      <BrandLogoPrompt
+                        logoUrl={savedLogoUrl}
+                        restaurantId={branch.restaurantId}
+                        onLogoUploaded={setUploadedLogo}
+                      />
+                    )}
                   </div>
+
                 </div>
 
                 {/* Right Interactive Live Standee Preview Column */}
@@ -1419,7 +1473,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                             {restaurantName}
                           </h3>
                           <div className="inline-block px-3 py-0.5 border-y border-amber-400/50 text-amber-200 font-serif font-bold text-xs tracking-widest uppercase my-0.5">
-                            {centerIcon !== 'none' && <span className="mr-1">{getCenterIconEmoji(centerIcon)}</span>}
+                            {centerIcon !== 'none' && <span className="mr-1"><CenterEmblem icon={centerIcon} /></span>}
                             <span>{activePreviewTable.tableNumber}</span>
                           </div>
                           <p className="text-[10px] text-amber-200/70 font-serif truncate">
@@ -1441,7 +1495,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                           {centerIcon !== 'none' && (
                             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                               <div className="w-10 h-10 rounded-full bg-white border-2 border-amber-600 shadow-sm flex items-center justify-center text-base">
-                                {getCenterIconEmoji(centerIcon)}
+                                <CenterEmblem icon={centerIcon} fill />
                               </div>
                             </div>
                           )}
@@ -1466,7 +1520,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                             {restaurantName}
                           </h3>
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/20 text-white font-black text-[10px] tracking-wider uppercase">
-                            {centerIcon !== 'none' && <span>{getCenterIconEmoji(centerIcon)}</span>}
+                            {centerIcon !== 'none' && <span><CenterEmblem icon={centerIcon} /></span>}
                             <span>{activePreviewTable.tableNumber}</span>
                           </span>
                         </div>
@@ -1488,7 +1542,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                                 className="w-10 h-10 rounded-full bg-white border-2 shadow-sm flex items-center justify-center text-base"
                                 style={{ borderColor: currentTheme.primaryColor }}
                               >
-                                {getCenterIconEmoji(centerIcon)}
+                                <CenterEmblem icon={centerIcon} fill />
                               </div>
                             </div>
                           )}
@@ -1530,7 +1584,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                               color: currentTheme.primaryColor,
                             }}
                           >
-                            {centerIcon !== 'none' && <span>{getCenterIconEmoji(centerIcon)}</span>}
+                            {centerIcon !== 'none' && <span><CenterEmblem icon={centerIcon} /></span>}
                             <span>{activePreviewTable.tableNumber}</span>
                           </span>
                         </div>
@@ -1552,7 +1606,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                                 className="w-8 h-8 rounded-full bg-white border-2 shadow-sm flex items-center justify-center text-sm"
                                 style={{ borderColor: currentTheme.primaryColor }}
                               >
-                                {getCenterIconEmoji(centerIcon)}
+                                <CenterEmblem icon={centerIcon} fill />
                               </div>
                             </div>
                           )}
@@ -1574,7 +1628,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
 
                         <div className="space-y-1 w-full relative z-10">
                           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/20 text-white font-black text-xs tracking-wider uppercase border border-white/30 shadow-xs mb-0.5">
-                            {centerIcon !== 'none' && <span>{getCenterIconEmoji(centerIcon)}</span>}
+                            {centerIcon !== 'none' && <span><CenterEmblem icon={centerIcon} /></span>}
                             <span>{activePreviewTable.tableNumber}</span>
                           </div>
 
@@ -1607,7 +1661,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                                 className="w-10 h-10 rounded-full bg-white border-2 shadow-sm flex items-center justify-center text-base"
                                 style={{ borderColor: currentTheme.primaryColor }}
                               >
-                                {getCenterIconEmoji(centerIcon)}
+                                <CenterEmblem icon={centerIcon} fill />
                               </div>
                             </div>
                           )}
@@ -1745,7 +1799,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                         {restaurantName}
                       </h2>
                       <div className="inline-block px-4 py-1 border-y border-amber-500/70 text-amber-200 font-serif font-bold text-xs tracking-widest uppercase my-1">
-                        {centerIcon !== 'none' && <span className="mr-1">{getCenterIconEmoji(centerIcon)}</span>}
+                        {centerIcon !== 'none' && <span className="mr-1"><CenterEmblem icon={centerIcon} /></span>}
                         <span>{t.tableNumber}</span>
                       </div>
                       <p className="text-xs text-amber-200/80 font-serif truncate">
@@ -1767,7 +1821,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                       {centerIcon !== 'none' && (
                         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                           <div className="w-11 h-11 rounded-full bg-white border-2 border-amber-600 shadow-sm flex items-center justify-center text-lg">
-                            {getCenterIconEmoji(centerIcon)}
+                            <CenterEmblem icon={centerIcon} fill />
                           </div>
                         </div>
                       )}
@@ -1809,7 +1863,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                         {restaurantName}
                       </h2>
                       <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 text-white font-black text-xs tracking-wider uppercase mt-1">
-                        {centerIcon !== 'none' && <span>{getCenterIconEmoji(centerIcon)}</span>}
+                        {centerIcon !== 'none' && <span><CenterEmblem icon={centerIcon} /></span>}
                         <span>{t.tableNumber}</span>
                       </div>
                     </div>
@@ -1831,7 +1885,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                             className="w-11 h-11 rounded-full bg-white border-2 shadow-sm flex items-center justify-center text-lg"
                             style={{ borderColor: currentTheme.primaryColor }}
                           >
-                            {getCenterIconEmoji(centerIcon)}
+                            <CenterEmblem icon={centerIcon} fill />
                           </div>
                         </div>
                       )}
@@ -1901,7 +1955,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                           color: currentTheme.primaryColor,
                         }}
                       >
-                        {centerIcon !== 'none' && <span>{getCenterIconEmoji(centerIcon)}</span>}
+                        {centerIcon !== 'none' && <span><CenterEmblem icon={centerIcon} /></span>}
                         <span>{t.tableNumber}</span>
                       </div>
                     </div>
@@ -1923,7 +1977,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                             className="w-9 h-9 rounded-full bg-white border-2 shadow-sm flex items-center justify-center text-sm"
                             style={{ borderColor: currentTheme.primaryColor }}
                           >
-                            {getCenterIconEmoji(centerIcon)}
+                            <CenterEmblem icon={centerIcon} fill />
                           </div>
                         </div>
                       )}
@@ -1955,7 +2009,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                 >
                   <div className="space-y-1 w-full relative z-10">
                     <div className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-white/20 text-white font-black text-sm tracking-wider uppercase border border-white/30 mb-1">
-                      {centerIcon !== 'none' && <span>{getCenterIconEmoji(centerIcon)}</span>}
+                      {centerIcon !== 'none' && <span><CenterEmblem icon={centerIcon} /></span>}
                       <span>{t.tableNumber}</span>
                     </div>
 
@@ -1984,7 +2038,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                           className="w-11 h-11 rounded-full bg-white border-2 shadow-sm flex items-center justify-center text-lg"
                           style={{ borderColor: currentTheme.primaryColor }}
                         >
-                          {getCenterIconEmoji(centerIcon)}
+                          <CenterEmblem icon={centerIcon} fill />
                         </div>
                       </div>
                     )}
@@ -2009,5 +2063,6 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
         document.body
       )}
     </>
+    </QrBrandingProvider>
   );
 };

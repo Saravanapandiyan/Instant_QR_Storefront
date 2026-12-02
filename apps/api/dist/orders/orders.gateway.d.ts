@@ -1,4 +1,5 @@
 import { Server, Socket } from 'socket.io';
+export declare const SOCKET_PATH = "/api/socket.io";
 export declare class OrdersGateway {
     server: Server;
     private extractId;
@@ -19,6 +20,10 @@ export declare class OrdersGateway {
     }): void;
     handleLeaveBranch(client: Socket, payload: string | {
         branchId?: string;
+    }): void;
+    emitAiImagesUpdated(restaurantId: string, summary: {
+        done: number;
+        failed: number;
     }): void;
     emitOrderCreated(order: any): void;
     emitOrderUpdated(order: any): void;

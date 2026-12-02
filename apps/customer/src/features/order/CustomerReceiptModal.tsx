@@ -336,7 +336,7 @@ const ThermalReceiptBody: React.FC<ThermalReceiptBodyProps> = ({
             ORDER #{order.orderNumber}
           </span>
           <span className="font-bold text-[11px] uppercase">
-            {isDineIn ? `TABLE ${order.tableNumber || '-'}` : 'TAKEAWAY / PICKUP'}
+            {isDineIn ? `TABLE ${order.tableNumber || '-'}` : ''}
           </span>
         </div>
 
@@ -393,7 +393,7 @@ const ThermalReceiptBody: React.FC<ThermalReceiptBodyProps> = ({
             <div key={item.id} className="space-y-0.5">
               {(() => {
                 const currentLang = typeof localStorage !== 'undefined' ? localStorage.getItem('instadine_customer_lang') || 'en' : 'en';
-                const localizedName = (currentLang !== 'en' && (item as any)?.product?.translations?.[currentLang]?.name) || item.productName;
+                const localizedName = ((item as any)?.product?.translations?.[currentLang]?.name) || item.productName;
 
                 return is58 ? (
                   <div className="grid grid-cols-12 gap-0.5 items-baseline text-[10px]">
@@ -505,7 +505,7 @@ const ThermalReceiptBody: React.FC<ThermalReceiptBodyProps> = ({
         <div className="text-[9px] text-neutral-600 pt-1">
           {isDineIn
             ? `InstaDine Storefront • Table #${order.tableNumber || '-'}`
-            : 'InstaDine Storefront • Takeaway / Pickup'}
+            : 'InstaDine Storefront'}
         </div>
       </div>
     </div>

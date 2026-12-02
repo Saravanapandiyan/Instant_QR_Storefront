@@ -11,6 +11,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.UpdateStaffDto = void 0;
 const swagger_1 = require("@nestjs/swagger");
+const role_presets_1 = require("../role-presets");
 const class_validator_1 = require("class-validator");
 class UpdateStaffDto {
     name;
@@ -64,7 +65,7 @@ __decorate([
 ], UpdateStaffDto.prototype, "pinCode", void 0);
 __decorate([
     (0, swagger_1.ApiPropertyOptional)({ example: 'MANAGER' }),
-    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.IsIn)(role_presets_1.STAFF_ROLES, { message: 'Role must be MANAGER, CASHIER, KITCHEN or CUSTOM' }),
     (0, class_validator_1.IsOptional)(),
     __metadata("design:type", String)
 ], UpdateStaffDto.prototype, "role", void 0);

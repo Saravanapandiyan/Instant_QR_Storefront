@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, Sparkles } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { STOREFRONT_THEME_PRESETS } from '../../../config/theme-presets.config';
 import { cn } from '../../../lib/utils';
 import type { StorefrontThemeConfig } from '@instant-qr/shared-types';
@@ -20,7 +20,7 @@ export const ThemePresetSelector: React.FC<ThemePresetSelectorProps> = ({
           Curated Color Presets
         </label>
         <span className="text-[11px] text-muted flex items-center gap-1 font-medium whitespace-nowrap">
-          <Sparkles size={12} className="text-primary shrink-0" /> Instant One-Click Styles
+          Instant One-Click Styles
         </span>
       </div>
 

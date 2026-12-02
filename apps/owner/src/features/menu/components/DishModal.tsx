@@ -13,7 +13,6 @@ import {
   DollarSign,
   CheckCircle2,
   XCircle,
-  Sparkles,
   Info,
 } from 'lucide-react';
 import { Button, Input } from '../../../components/ui';
@@ -23,6 +22,9 @@ import { useCurrencyStore } from '../../../store/useCurrencyStore';
 import { SUPPORTED_CURRENCIES } from '../../../config/currencies.config';
 import { branchProductsApi } from '../../branches/api/branchProductsApi';
 import type { Category, Product } from '../api/menu-api';
+import { quickSetupApi } from '../../quick-setup/api/quickSetupApi';
+import { DishPhotoPicker, type PhotoChoice } from '../../ai-images/DishPhotoPicker';
+import { aiImageLimit, useAiImageJobs, useAiImageOptions } from '../../ai-images/hooks';
 import type { Restaurant } from '@instant-qr/shared-types';
 
 const dishSchema = z.object({
@@ -78,6 +80,12 @@ export const DishModal: React.FC<DishModalProps> = ({
   const [serverError, setServerError] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  // null = unchanged; url '' = remove the saved photo
+  const [photo, setPhoto] = useState<{ url: string; credit?: PhotoChoice['imageCredit'] } | null>(null);
+  const [wantsAi, setWantsAi] = useState(false);
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [isWritingDescription, setIsWritingDescription] = useState(false);
+  const [previousDescription, setPreviousDescription] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -108,6 +116,14 @@ export const DishModal: React.FC<DishModalProps> = ({
 
   const selectedRestaurantId = watch('restaurantId');
   const selectedRestaurant = restaurants.find((r) => r.id === selectedRestaurantId);
+  const dishName = watch('name') || '';
+  const categoryName = categories.find((c) => c.id === watch('categoryId'))?.name;
+  const description = watch('description') || '';
+
+  const aiReady = isOpen && Boolean(selectedRestaurantId);
+  const aiOptions = useAiImageOptions(selectedRestaurantId, aiReady);
+  const aiJobs = useAiImageJobs(selectedRestaurantId, aiReady);
+  const aiPending = Boolean(initialData && aiJobs?.pendingProductIds.includes(initialData.id));
 
   // Filter categories to only those belonging to the selected brand
   const filteredCategories = categories.filter((c) => c.restaurantId === selectedRestaurantId);
@@ -131,6 +147,10 @@ export const DishModal: React.FC<DishModalProps> = ({
     if (isOpen) {
       setServerError(null);
       setSelectedFile(null);
+      setPhoto(null);
+      setWantsAi(false);
+      setIsPickerOpen(false);
+      setPreviousDescription(null);
 
       if (initialData) {
         reset({
@@ -200,6 +220,8 @@ export const DishModal: React.FC<DishModalProps> = ({
 
     setServerError(null);
     setSelectedFile(file);
+    setPhoto(null);
+    setWantsAi(false);
     const objectUrl = URL.createObjectURL(file);
     setPreviewUrl(objectUrl);
   };
@@ -207,8 +229,47 @@ export const DishModal: React.FC<DishModalProps> = ({
   const handleRemovePhoto = () => {
     setSelectedFile(null);
     setPreviewUrl(null);
+    setWantsAi(false);
+    setPhoto({ url: '' });
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
+    }
+  };
+
+  const handlePhotoChoice = (choice: PhotoChoice) => {
+    if (choice.file) {
+      handleFileChange(choice.file);
+      return;
+    }
+    // Ticking or cancelling AI keeps the saved photo until the AI one arrives
+    if (choice.generateImage || (wantsAi && choice.imageUrl === (photo?.url ?? initialData?.imageUrl ?? ''))) {
+      setWantsAi(choice.generateImage);
+      setPhoto(null);
+      setSelectedFile(null);
+      setPreviewUrl(getMediaUrl(initialData?.imageUrl));
+      return;
+    }
+    if (!choice.imageUrl) {
+      handleRemovePhoto();
+      return;
+    }
+    setSelectedFile(null);
+    setWantsAi(false);
+    setPhoto({ url: choice.imageUrl, credit: choice.imageCredit });
+    setPreviewUrl(getMediaUrl(choice.imageUrl));
+  };
+
+  const handleGenerateDescription = async () => {
+    try {
+      setIsWritingDescription(true);
+      setServerError(null);
+      const res = await quickSetupApi.generateDescription(dishName.trim(), categoryName);
+      setPreviousDescription(description);
+      setValue('description', res.description, { shouldDirty: true });
+    } catch (err: any) {
+      setServerError(err.message || 'Could not generate a description.');
+    } finally {
+      setIsWritingDescription(false);
     }
   };
 
@@ -288,6 +349,12 @@ export const DishModal: React.FC<DishModalProps> = ({
       }
       if (selectedFile) {
         formData.append('image', selectedFile);
+      } else if (photo && (photo.url || initialData?.imageUrl)) {
+        formData.append('imageUrl', photo.url);
+        if (photo.credit) formData.append('imageCredit', JSON.stringify(photo.credit));
+      }
+      if (wantsAi && aiOptions?.enabled && !aiPending) {
+        formData.append('generateImage', 'true');
       }
 
       await onSubmit(formData);
@@ -472,9 +539,37 @@ export const DishModal: React.FC<DishModalProps> = ({
 
               {/* Description */}
               <div className="space-y-1">
-                <label className="block text-xs font-medium text-text">
-                  Description (Optional)
-                </label>
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-xs font-medium text-text">
+                    Description (Optional)
+                  </label>
+                  <div className="flex items-center gap-2">
+                    {previousDescription !== null && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setValue('description', previousDescription, { shouldDirty: true });
+                          setPreviousDescription(null);
+                        }}
+                        className="text-[11px] text-muted hover:text-text font-semibold cursor-pointer"
+                      >
+                        Undo
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleGenerateDescription}
+                      disabled={isWritingDescription || !dishName.trim()}
+                      className="text-[11px] text-primary hover:underline font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:no-underline"
+                    >
+                                            {isWritingDescription
+                        ? 'Writing...'
+                        : description.trim()
+                          ? 'Regenerate description'
+                          : 'Generate description'}
+                    </button>
+                  </div>
+                </div>
                 <textarea
                   rows={2}
                   placeholder="e.g. Prepared with aromatic basmati rice, tender meat & signature herbs"
@@ -486,9 +581,39 @@ export const DishModal: React.FC<DishModalProps> = ({
 
             {/* Right Column: Dish Photo Card (5 cols) */}
             <div className="md:col-span-5 space-y-1.5">
-              <label className="block text-xs font-medium text-text">
-                Dish Photo (Optional)
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label className="block text-xs font-medium text-text">
+                  Dish Photo (Optional)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setIsPickerOpen(true)}
+                  disabled={!dishName.trim()}
+                  title={dishName.trim() ? undefined : 'Enter the dish name first'}
+                  className="text-[11px] text-primary hover:underline font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:no-underline"
+                >
+                  Generate image
+                </button>
+              </div>
+              {(aiPending || wantsAi) && (
+                <p className="text-[11px] font-semibold text-primary">
+                  {aiPending ? 'AI photo pending.' : 'An AI photo will be created after saving.'}
+                </p>
+              )}
+              {isPickerOpen && (
+                <DishPhotoPicker
+                  dishName={dishName}
+                  category={categoryName}
+                  currentUrl={photo ? photo.url : initialData?.imageUrl}
+                  aiSelected={wantsAi}
+                  aiOptions={aiOptions}
+                  canSelectAi={aiImageLimit(aiOptions) > 0}
+                  aiPending={aiPending}
+                  deferUpload
+                  onChoose={handlePhotoChoice}
+                  onClose={() => setIsPickerOpen(false)}
+                />
+              )}
 
               <input
                 type="file"
@@ -527,7 +652,7 @@ export const DishModal: React.FC<DishModalProps> = ({
 
                   <div className="flex items-center justify-between text-[11px] text-muted">
                     <span className="truncate max-w-[140px] font-medium text-text">
-                      {selectedFile ? selectedFile.name : 'Current Photo'}
+                      {selectedFile ? selectedFile.name : photo ? 'New Photo' : 'Current Photo'}
                     </span>
                     <button
                       type="button"

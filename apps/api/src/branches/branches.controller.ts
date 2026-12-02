@@ -10,7 +10,10 @@ import {
   HttpCode,
   HttpStatus,
   UseGuards,
+  UseInterceptors,
+  UploadedFile,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { RateLimit, RateLimitGuard } from '../common/guards/rate-limit.guard';
 import {
   ApiTags,
@@ -18,6 +21,7 @@ import {
   ApiResponse,
   ApiParam,
   ApiBearerAuth,
+  ApiConsumes,
 } from '@nestjs/swagger';
 import { BranchesService } from './branches.service';
 import { CreateBranchDto } from './dto/create-branch.dto';
@@ -104,6 +108,26 @@ export class BranchesController {
     @CurrentUser() user: any,
   ) {
     return this.branchesService.update(id, updateDto, user.id);
+  }
+
+  @Post(':id/logo')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @UseInterceptors(FileInterceptor('logo'))
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Upload or replace the branch logo (field "logo")' })
+  @ApiParam({ name: 'id' })
+  uploadLogo(@Param('id') id: string, @UploadedFile() file: Express.Multer.File, @CurrentUser() user: any) {
+    return this.branchesService.setLogo(id, user.id, file);
+  }
+
+  @Delete(':id/logo')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Remove the branch logo' })
+  @ApiParam({ name: 'id' })
+  removeLogo(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.branchesService.setLogo(id, user.id);
   }
 
   @Delete(':id')

@@ -20,6 +20,8 @@ class CreateProductDto {
     description;
     basePrice;
     imageUrl;
+    imageCredit;
+    generateImage;
 }
 exports.CreateProductDto = CreateProductDto;
 __decorate([
@@ -77,4 +79,16 @@ __decorate([
     (0, class_validator_1.IsOptional)(),
     __metadata("design:type", String)
 ], CreateProductDto.prototype, "imageUrl", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ description: 'JSON stock photo credit sent with a chosen stock imageUrl' }),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", String)
+], CreateProductDto.prototype, "imageCredit", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ description: 'Queue an AI photo after saving', enum: ['true', 'false'] }),
+    (0, class_validator_1.IsIn)(['true', 'false']),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", String)
+], CreateProductDto.prototype, "generateImage", void 0);
 //# sourceMappingURL=create-product.dto.js.map

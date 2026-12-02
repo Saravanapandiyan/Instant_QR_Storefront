@@ -75,6 +75,7 @@ export class RestaurantsService {
         description: createDto.description,
         logoUrl,
         defaultCurrency: createDto.defaultCurrency || 'INR',
+        paymentConfig: { serviceType: createDto.serviceType || 'DINE_IN' },
         ownerId,
       },
       include: {
@@ -171,7 +172,16 @@ export class RestaurantsService {
   ) {
     const restaurant = await this.findOne(id);
 
-    const dataToUpdate: any = { ...updateDto };
+    const { serviceType, ...fields } = updateDto;
+    const dataToUpdate: any = { ...fields };
+
+    // serviceType lives inside paymentConfig, so merge it without losing payment settings
+    if (serviceType) {
+      dataToUpdate.paymentConfig = {
+        ...((restaurant.paymentConfig as any) || {}),
+        serviceType,
+      };
+    }
 
     if (updateDto.slug) {
       const slug = this.slugify(updateDto.slug);

@@ -54,16 +54,16 @@ export declare class AdminUsersService {
             createdAt: Date;
             updatedAt: Date;
             restaurants: {
-                name: string;
-                slug: string;
                 id: string;
+                slug: string;
+                name: string;
                 isActive: boolean;
             }[];
             staffProfiles: {
                 restaurant: {
-                    name: string;
-                    slug: string;
                     id: string;
+                    slug: string;
+                    name: string;
                 };
                 id: string;
                 isActive: boolean;
@@ -75,20 +75,20 @@ export declare class AdminUsersService {
     getUserById(id: string): Promise<{
         isActive: boolean;
         formattedPhone: string | null;
-        name: string;
         id: string;
+        name: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         restaurants: {
-            name: string;
-            slug: string;
             id: string;
+            slug: string;
+            name: string;
             isActive: boolean;
             branches: {
-                name: string;
-                slug: string;
                 id: string;
+                slug: string;
+                name: string;
                 isActive: boolean;
             }[];
         }[];
@@ -99,9 +99,9 @@ export declare class AdminUsersService {
         isPlatformAdmin: boolean;
         staffProfiles: {
             restaurant: {
-                name: string;
-                slug: string;
                 id: string;
+                slug: string;
+                name: string;
             };
             id: string;
             isActive: boolean;
@@ -114,20 +114,20 @@ export declare class AdminUsersService {
     createUser(dto: CreateAdminUserDto): Promise<{
         isActive: boolean;
         formattedPhone: string | null;
-        name: string;
         id: string;
+        name: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         restaurants: {
-            name: string;
-            slug: string;
             id: string;
+            slug: string;
+            name: string;
             isActive: boolean;
             branches: {
-                name: string;
-                slug: string;
                 id: string;
+                slug: string;
+                name: string;
                 isActive: boolean;
             }[];
         }[];
@@ -138,9 +138,9 @@ export declare class AdminUsersService {
         isPlatformAdmin: boolean;
         staffProfiles: {
             restaurant: {
-                name: string;
-                slug: string;
                 id: string;
+                slug: string;
+                name: string;
             };
             id: string;
             isActive: boolean;
@@ -153,20 +153,20 @@ export declare class AdminUsersService {
     updateUser(id: string, dto: UpdateAdminUserDto, currentAdminId: string): Promise<{
         isActive: boolean;
         formattedPhone: string | null;
-        name: string;
         id: string;
+        name: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         restaurants: {
-            name: string;
-            slug: string;
             id: string;
+            slug: string;
+            name: string;
             isActive: boolean;
             branches: {
-                name: string;
-                slug: string;
                 id: string;
+                slug: string;
+                name: string;
                 isActive: boolean;
             }[];
         }[];
@@ -177,9 +177,9 @@ export declare class AdminUsersService {
         isPlatformAdmin: boolean;
         staffProfiles: {
             restaurant: {
-                name: string;
-                slug: string;
                 id: string;
+                slug: string;
+                name: string;
             };
             id: string;
             isActive: boolean;
@@ -196,8 +196,8 @@ export declare class AdminUsersService {
     updateUserRole(id: string, newRole: Role, currentAdminId: string): Promise<{
         message: string;
         user: {
-            name: string;
             id: string;
+            name: string;
             updatedAt: Date;
             isDeleted: boolean;
             role: import("@prisma/client").$Enums.Role;
@@ -209,8 +209,8 @@ export declare class AdminUsersService {
         message: string;
         user: {
             isActive: boolean;
-            name: string;
             id: string;
+            name: string;
             updatedAt: Date;
             isDeleted: boolean;
             role: import("@prisma/client").$Enums.Role;

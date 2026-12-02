@@ -13,7 +13,6 @@ import {
   MapPin,
   Building2,
   Coins,
-  Sparkles,
   ArrowUpRight,
   Plus,
   Minus,
@@ -297,8 +296,7 @@ export function AdminRestaurantsPage() {
                   border: planTab === 'PAID' ? '1px solid var(--adm-border)' : '1px solid transparent',
                 }}
               >
-                <Sparkles className="w-3 h-3 text-amber-500" />
-                <span>Paid Plan</span>
+                                <span>Paid Plan</span>
                 <span className="font-mono text-[10px] opacity-75">({counts.paid})</span>
               </button>
             </div>
@@ -454,8 +452,7 @@ export function AdminRestaurantsPage() {
                         <td className="py-3 px-4 text-xs whitespace-nowrap">
                           {isPaid ? (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold bg-emerald-500/10 text-emerald-600 border-emerald-500/20">
-                              <Sparkles className="w-3 h-3 text-amber-500" />
-                              PAID PLAN
+                                                            PAID PLAN
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-bold bg-blue-500/10 text-blue-600 border-blue-500/20">

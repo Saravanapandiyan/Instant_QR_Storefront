@@ -27,8 +27,8 @@ let ProductsController = class ProductsController {
     constructor(productsService) {
         this.productsService = productsService;
     }
-    create(createProductDto, file) {
-        return this.productsService.create(createProductDto, file);
+    create(user, createProductDto, file) {
+        return this.productsService.create(createProductDto, file, user.id);
     }
     findAllByRestaurant(restaurantId, categoryId, search, page, limit) {
         return this.productsService.findAllByRestaurant(restaurantId, {
@@ -41,8 +41,8 @@ let ProductsController = class ProductsController {
     findOne(id) {
         return this.productsService.findOne(id);
     }
-    update(id, updateProductDto, file) {
-        return this.productsService.update(id, updateProductDto, file);
+    update(id, updateProductDto, user, file) {
+        return this.productsService.update(id, updateProductDto, file, user.id);
     }
     remove(id, user) {
         return this.productsService.remove(id, user.id);
@@ -72,10 +72,11 @@ __decorate([
         },
     }),
     (0, swagger_1.ApiResponse)({ status: 201, description: 'Product created successfully' }),
-    __param(0, (0, common_1.Body)()),
-    __param(1, (0, common_1.UploadedFile)()),
+    __param(0, (0, current_user_decorator_1.CurrentUser)()),
+    __param(1, (0, common_1.Body)()),
+    __param(2, (0, common_1.UploadedFile)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [create_product_dto_1.CreateProductDto, Object]),
+    __metadata("design:paramtypes", [Object, create_product_dto_1.CreateProductDto, Object]),
     __metadata("design:returntype", void 0)
 ], ProductsController.prototype, "create", null);
 __decorate([
@@ -129,9 +130,10 @@ __decorate([
     (0, swagger_1.ApiResponse)({ status: 200, description: 'Product updated successfully' }),
     __param(0, (0, common_1.Param)('id')),
     __param(1, (0, common_1.Body)()),
-    __param(2, (0, common_1.UploadedFile)()),
+    __param(2, (0, current_user_decorator_1.CurrentUser)()),
+    __param(3, (0, common_1.UploadedFile)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, update_product_dto_1.UpdateProductDto, Object]),
+    __metadata("design:paramtypes", [String, update_product_dto_1.UpdateProductDto, Object, Object]),
     __metadata("design:returntype", void 0)
 ], ProductsController.prototype, "update", null);
 __decorate([

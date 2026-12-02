@@ -48,6 +48,7 @@ const common_1 = require("@nestjs/common");
 const fs = __importStar(require("fs"));
 const path = __importStar(require("path"));
 const crypto_1 = require("crypto");
+const dish_image_util_1 = require("./dish-image.util");
 let StorageService = class StorageService {
     uploadDir = path.resolve(process.cwd(), 'uploads');
     constructor() {
@@ -80,65 +81,76 @@ let StorageService = class StorageService {
         if (!fs.existsSync(targetFolder)) {
             fs.mkdirSync(targetFolder, { recursive: true });
         }
+        if (folder === 'products' && /^image\/(jpeg|png|webp|avif)$/.test(file.mimetype)) {
+            try {
+                return await this.saveDishImage(file.buffer);
+            }
+            catch {
+                throw new common_1.BadRequestException('The image file could not be read. Please try another photo.');
+            }
+        }
         const ext = path.extname(file.originalname).toLowerCase();
         const uniqueFileName = `${Date.now()}-${(0, crypto_1.randomUUID)()}${ext}`;
         const destinationPath = path.join(targetFolder, uniqueFileName);
         await fs.promises.writeFile(destinationPath, file.buffer);
         return `${folder}/${uniqueFileName}`;
     }
-    async downloadAndStoreUrl(imageUrl, folder = 'products') {
-        if (!imageUrl || !imageUrl.startsWith('http')) {
+    async saveDishImage(buffer) {
+        const resized = await (0, dish_image_util_1.resizeDishImage)(buffer);
+        const targetFolder = path.join(this.uploadDir, 'products');
+        await fs.promises.mkdir(targetFolder, { recursive: true });
+        const fileName = `${Date.now()}-${(0, crypto_1.randomUUID)()}.webp`;
+        await fs.promises.writeFile(path.join(targetFolder, fileName), resized);
+        return `products/${fileName}`;
+    }
+    async persistDishImageUrl(imageUrl) {
+        if (!imageUrl || !imageUrl.startsWith('http') || (0, dish_image_util_1.isStockPhotoUrl)(imageUrl)) {
             return imageUrl;
         }
         try {
-            const controller = new AbortController();
-            const timeout = setTimeout(() => controller.abort(), 10000);
-            const res = await fetch(imageUrl, {
-                signal: controller.signal,
-                headers: {
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)',
-                    'Accept': 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8',
-                },
-            });
-            clearTimeout(timeout);
-            if (!res.ok) {
-                console.warn(`Could not download image from ${imageUrl}, status: ${res.status}`);
-                return imageUrl;
-            }
-            const arrayBuffer = await res.arrayBuffer();
-            const buffer = Buffer.from(arrayBuffer);
-            const contentType = res.headers.get('content-type') || '';
-            let ext = '.jpg';
-            if (contentType.includes('png'))
-                ext = '.png';
-            else if (contentType.includes('webp'))
-                ext = '.webp';
-            const targetFolder = path.join(this.uploadDir, folder);
-            if (!fs.existsSync(targetFolder)) {
-                fs.mkdirSync(targetFolder, { recursive: true });
-            }
-            const uniqueFileName = `${Date.now()}-${(0, crypto_1.randomUUID)()}${ext}`;
-            const destinationPath = path.join(targetFolder, uniqueFileName);
-            await fs.promises.writeFile(destinationPath, buffer);
-            return `/uploads/${folder}/${uniqueFileName}`;
+            return await this.saveDishImage(await (0, dish_image_util_1.downloadPublicImage)(imageUrl));
         }
         catch (err) {
             console.warn(`Failed to download and persist image from ${imageUrl}: ${err.message}`);
             return imageUrl;
         }
     }
-    async deleteFile(relativePath) {
-        if (!relativePath)
+    async writeAtomic(relative, data) {
+        const fullPath = this.resolveStored(relative);
+        await fs.promises.mkdir(path.dirname(fullPath), { recursive: true });
+        const temporary = `${fullPath}.${(0, crypto_1.randomUUID)()}.tmp`;
+        await fs.promises.writeFile(temporary, data);
+        await fs.promises.rename(temporary, fullPath);
+        return relative;
+    }
+    async fileExists(relative) {
+        return fs.existsSync(this.resolveStored(relative));
+    }
+    async readStored(relative) {
+        return fs.promises.readFile(this.resolveStored(relative));
+    }
+    resolveStored(relative) {
+        const fullPath = path.resolve(this.uploadDir, relative);
+        if (!fullPath.startsWith(this.uploadDir + path.sep)) {
+            throw new common_1.BadRequestException('Invalid file path');
+        }
+        return fullPath;
+    }
+    async deleteFile(storedPath) {
+        if (!storedPath || storedPath.startsWith('http'))
             return false;
         try {
-            const fullPath = path.join(this.uploadDir, relativePath);
+            const relative = storedPath.replace(/^\/+/, '').replace(/^uploads\//, '');
+            const fullPath = path.resolve(this.uploadDir, relative);
+            if (!fullPath.startsWith(this.uploadDir + path.sep))
+                return false;
             if (fs.existsSync(fullPath)) {
                 await fs.promises.unlink(fullPath);
                 return true;
             }
         }
         catch (error) {
-            console.warn(`Could not delete file at ${relativePath}:`, error);
+            console.warn(`Could not delete file at ${storedPath}:`, error);
         }
         return false;
     }

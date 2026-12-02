@@ -500,7 +500,7 @@ export const TvDisplayPage: React.FC = () => {
                   Kitchen is all caught up
                 </h3>
                 <p className="text-xs text-muted mt-1 max-w-xs">
-                  New dining or takeaway orders will appear here automatically.
+                  New orders will appear here automatically.
                 </p>
               </div>
             ) : (
@@ -529,13 +529,11 @@ export const TvDisplayPage: React.FC = () => {
                           <span className="text-base sm:text-lg font-bold text-text uppercase tracking-wide truncate">
                             {ord.customerName || 'Customer'}
                           </span>
-                          <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-surface-2 text-muted border border-border shrink-0">
-                            {ord.orderType === 'DINE_IN' ? (
-                              ord.tableNumber ? `Table ${ord.tableNumber}` : 'Dine-In'
-                            ) : (
-                              'Takeaway'
-                            )}
-                          </span>
+                          {ord.orderType === 'DINE_IN' && (
+                            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-surface-2 text-muted border border-border shrink-0">
+                              {ord.tableNumber ? `Table ${ord.tableNumber}` : 'Dine-In'}
+                            </span>
+                          )}
                         </div>
                         <p className="text-xs text-muted font-medium flex items-center gap-1.5 mt-0.5">
                           <Flame className="w-3.5 h-3.5 text-amber-500 shrink-0" />
@@ -628,13 +626,11 @@ export const TvDisplayPage: React.FC = () => {
                           <span className="text-base sm:text-lg font-bold text-text uppercase tracking-wide truncate">
                             {ord.customerName || 'Customer'}
                           </span>
-                          <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-surface-2 text-muted border border-border shrink-0">
-                            {ord.orderType === 'DINE_IN' ? (
-                              ord.tableNumber ? `Table ${ord.tableNumber}` : 'Dine-In'
-                            ) : (
-                              'Takeaway'
-                            )}
-                          </span>
+                          {ord.orderType === 'DINE_IN' && (
+                            <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-surface-2 text-muted border border-border shrink-0">
+                              {ord.tableNumber ? `Table ${ord.tableNumber}` : 'Dine-In'}
+                            </span>
+                          )}
                         </div>
                         <p className="text-xs text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1.5 mt-0.5">
                           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />

@@ -6,6 +6,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { StorageService } from '../common/storage/storage.service';
 import { CreateBranchDto } from './dto/create-branch.dto';
 import { UpdateBranchDto } from './dto/update-branch.dto';
 import {
@@ -16,7 +17,10 @@ import {
 
 @Injectable()
 export class BranchesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+  ) {}
 
   // Helper 1: Convert text into a clean URL slug
   private slugify(text: string): string {
@@ -314,6 +318,28 @@ export class BranchesService {
     return this.prisma.branch.update({
       where: { id },
       data: dataToUpdate,
+      include: { restaurant: true },
+    });
+  }
+
+  /** Sets (file given) or removes (no file) the branch logo */
+  async setLogo(id: string, ownerId: string, file?: Express.Multer.File) {
+    const branch = await this.findOne(id);
+    if (branch.restaurant.ownerId !== ownerId) {
+      const staff = await this.prisma.staffMember.findUnique({
+        where: { restaurantId_userId: { restaurantId: branch.restaurantId, userId: ownerId } },
+      });
+      const perms = staff?.permissions as Record<string, any>;
+      if (!staff || !staff.isActive || !perms?.branches?.edit) {
+        throw new ForbiddenException('You do not have permission to update this branch');
+      }
+    }
+    // Store the new file first, so a rejected upload keeps the old logo
+    const logoUrl = file ? await this.storage.uploadFile(file, 'branches') : null;
+    if (branch.logoUrl) await this.storage.deleteFile(branch.logoUrl);
+    return this.prisma.branch.update({
+      where: { id },
+      data: { logoUrl },
       include: { restaurant: true },
     });
   }

@@ -5,6 +5,7 @@ import {
   IsString,
   IsNumber,
   Min,
+  IsIn,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 
@@ -57,4 +58,14 @@ export class CreateProductDto {
   @IsString()
   @IsOptional()
   imageUrl?: string;
+
+  @ApiPropertyOptional({ description: 'JSON stock photo credit sent with a chosen stock imageUrl' })
+  @IsString()
+  @IsOptional()
+  imageCredit?: string;
+
+  @ApiPropertyOptional({ description: 'Queue an AI photo after saving', enum: ['true', 'false'] })
+  @IsIn(['true', 'false'])
+  @IsOptional()
+  generateImage?: string;
 }

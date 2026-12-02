@@ -685,16 +685,18 @@ export function AdminOrdersPage() {
                               <span className="font-mono font-bold text-sm text-neutral-900 dark:text-neutral-100">
                                 #{order.orderNumber}
                               </span>
-                              <span
-                                className="text-[10px] font-semibold px-2 py-0.5 rounded-full border"
-                                style={{
-                                  backgroundColor: 'var(--adm-surface-subtle)',
-                                  borderColor: 'var(--adm-border)',
-                                  color: 'var(--adm-text)',
-                                }}
-                              >
-                                {order.orderType === 'DINE_IN' ? '🍽️ Dine-In' : '🥡 Takeaway'}
-                              </span>
+                              {order.orderType === 'DINE_IN' && (
+                                <span
+                                  className="text-[10px] font-semibold px-2 py-0.5 rounded-full border"
+                                  style={{
+                                    backgroundColor: 'var(--adm-surface-subtle)',
+                                    borderColor: 'var(--adm-border)',
+                                    color: 'var(--adm-text)',
+                                  }}
+                                >
+                                  🍽️ Dine-In
+                                </span>
+                              )}
                             </div>
                           </td>
 
@@ -932,9 +934,9 @@ export function AdminOrdersPage() {
                     <p className="font-semibold text-neutral-900 dark:text-neutral-100">
                       {selectedOrder.tableNumber || 'Counter Service'}
                     </p>
-                    <p className="text-neutral-500 text-[11px]">
-                      {selectedOrder.orderType === 'DINE_IN' ? 'Dine In' : 'Takeaway'}
-                    </p>
+                    {selectedOrder.orderType === 'DINE_IN' && (
+                      <p className="text-neutral-500 text-[11px]">Dine In</p>
+                    )}
                   </div>
                 </div>
 

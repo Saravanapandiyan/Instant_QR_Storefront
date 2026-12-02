@@ -257,7 +257,7 @@ export class AdminBranchesService {
         { branchId: branch.id, tableNumber: 'Table 1', section: 'Main Hall', capacity: 4 },
         { branchId: branch.id, tableNumber: 'Table 2', section: 'Main Hall', capacity: 4 },
         { branchId: branch.id, tableNumber: 'Table 3', section: 'Main Hall', capacity: 6 },
-        { branchId: branch.id, tableNumber: 'Counter 1', section: 'Takeaway', capacity: 2 },
+        { branchId: branch.id, tableNumber: 'Table 4', section: 'Main Hall', capacity: 2 },
       ],
       skipDuplicates: true,
     });

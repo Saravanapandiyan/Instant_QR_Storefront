@@ -350,7 +350,7 @@ const ThermalReceiptBody: React.FC<ThermalReceiptBodyProps> = ({
             ORDER #{order.orderNumber}
           </span>
           <span className="font-bold text-[11px] uppercase">
-            {isDineIn ? `TABLE ${order.tableNumber || '-'}` : 'TAKEAWAY / PICKUP'}
+            {isDineIn ? `TABLE ${order.tableNumber || '-'}` : ''}
           </span>
         </div>
 
@@ -508,7 +508,7 @@ const ThermalReceiptBody: React.FC<ThermalReceiptBodyProps> = ({
         <div className="text-[9px] text-neutral-600 pt-1">
           {isDineIn
             ? `InstaDine Storefront • Table #${order.tableNumber || '-'}`
-            : 'InstaDine Storefront • Takeaway / Pickup'}
+            : 'InstaDine Storefront'}
         </div>
       </div>
     </div>

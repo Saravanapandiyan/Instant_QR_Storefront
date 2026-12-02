@@ -5,7 +5,6 @@ import {
   QrCode,
   Zap,
   CheckCircle2,
-  Sparkles,
   ShieldCheck,
   AlertCircle,
   Loader2,
@@ -140,7 +139,7 @@ export const CreditCheckoutModal: React.FC<CreditCheckoutModalProps> = ({
             /* Success View */
             <div className="text-center py-4 space-y-4 animate-in zoom-in-95 duration-200">
               <div className="w-16 h-16 rounded-3xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 mx-auto flex items-center justify-center border border-emerald-500/20 shadow-inner">
-                <Sparkles className="w-8 h-8 animate-bounce" />
+                <CheckCircle2 className="w-8 h-8 animate-bounce" />
               </div>
 
               <div>

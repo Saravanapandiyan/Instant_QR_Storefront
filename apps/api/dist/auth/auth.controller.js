@@ -14,6 +14,8 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AuthController = void 0;
 const common_1 = require("@nestjs/common");
+const rate_limit_guard_1 = require("../common/guards/rate-limit.guard");
+const qr_login_dto_1 = require("./dto/qr-login.dto");
 const swagger_1 = require("@nestjs/swagger");
 const auth_service_1 = require("./auth.service");
 const register_dto_1 = require("./dto/register.dto");
@@ -33,6 +35,12 @@ let AuthController = class AuthController {
     }
     login(dto) {
         return this.authService.login(dto);
+    }
+    createQrLogin(user, req) {
+        return this.authService.createQrLogin(user.id, req.ip);
+    }
+    redeemQrLogin(dto, req) {
+        return this.authService.redeemQrLogin(dto.token, req.ip);
     }
     getProfile(user) {
         return user;
@@ -74,6 +82,31 @@ __decorate([
     __metadata("design:paramtypes", [login_dto_1.LoginDto]),
     __metadata("design:returntype", void 0)
 ], AuthController.prototype, "login", null);
+__decorate([
+    (0, common_1.Post)('qr-login/create'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, rate_limit_guard_1.RateLimitGuard),
+    (0, rate_limit_guard_1.RateLimit)({ limit: 10, windowMs: 60_000 }),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, swagger_1.ApiOperation)({ summary: 'Create a one-time QR sign-in code (valid 2 minutes) to sign in another device' }),
+    __param(0, (0, current_user_decorator_1.CurrentUser)()),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, Object]),
+    __metadata("design:returntype", void 0)
+], AuthController.prototype, "createQrLogin", null);
+__decorate([
+    (0, common_1.Post)('qr-login/redeem'),
+    (0, common_1.UseGuards)(rate_limit_guard_1.RateLimitGuard),
+    (0, rate_limit_guard_1.RateLimit)({ limit: 10, windowMs: 60_000 }),
+    (0, swagger_1.ApiOperation)({ summary: 'Exchange a one-time QR sign-in code for a session' }),
+    (0, swagger_1.ApiResponse)({ status: 201, description: 'Signed in.' }),
+    (0, swagger_1.ApiResponse)({ status: 401, description: 'Code expired or already used.' }),
+    __param(0, (0, common_1.Body)()),
+    __param(1, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [qr_login_dto_1.RedeemQrLoginDto, Object]),
+    __metadata("design:returntype", void 0)
+], AuthController.prototype, "redeemQrLogin", null);
 __decorate([
     (0, common_1.Get)('me'),
     (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),

@@ -4,32 +4,100 @@ const STORAGE_MUTE_KEY = 'instant_qr_sound_muted';
 let audioCtx: AudioContext | null = null;
 let alarmIntervalId: any = null;
 
-function getAudioContext(): AudioContext | null {
+export type AudioStatus = 'running' | 'blocked' | 'unsupported';
+type StatusListener = (status: AudioStatus) => void;
+const statusListeners = new Set<StatusListener>();
+
+function AudioContextClass(): typeof AudioContext | null {
   if (typeof window === 'undefined') return null;
+  return window.AudioContext || (window as any).webkitAudioContext || null;
+}
+
+/**
+ * Browsers only let a page make sound after the person has touched it (Safari, iOS, Chrome and
+ * Android all do this). This reports whether sound is currently allowed.
+ */
+export function getAudioStatus(): AudioStatus {
+  if (!AudioContextClass()) return 'unsupported';
+  return audioCtx && audioCtx.state === 'running' ? 'running' : 'blocked';
+}
+
+export function onAudioStatusChange(listener: StatusListener): () => void {
+  statusListeners.add(listener);
+  return () => statusListeners.delete(listener);
+}
+
+function notifyStatus() {
+  const status = getAudioStatus();
+  statusListeners.forEach((listener) => listener(status));
+}
+
+function getAudioContext(): AudioContext | null {
+  const Ctor = AudioContextClass();
+  if (!Ctor) return null;
   if (!audioCtx) {
-    const AudioContextClass =
-      window.AudioContext || (window as any).webkitAudioContext;
-    if (AudioContextClass) {
-      audioCtx = new AudioContextClass();
-    }
+    audioCtx = new Ctor();
+    audioCtx.onstatechange = notifyStatus;
   }
-  if (audioCtx && audioCtx.state === 'suspended') {
-    audioCtx.resume().catch(() => {});
+  // "interrupted" is Safari's state after a call, an alarm or switching apps
+  if (audioCtx.state !== 'running') {
+    audioCtx.resume().then(notifyStatus).catch(() => {});
   }
   return audioCtx;
 }
 
-// User-gesture unlocker
+/**
+ * Called from a tap, click or key press. Creates the audio context, resumes it, and plays one
+ * silent sample, which is what iOS and Safari need before they allow later sounds.
+ * Returns true when sound is now allowed.
+ */
+export async function unlockAudio(): Promise<boolean> {
+  try {
+    // iOS: let Web Audio play even when the ringer switch is on silent (Safari 16.4 and later)
+    const session = (navigator as any).audioSession;
+    if (session && session.type !== 'playback') session.type = 'playback';
+  } catch {
+    // Not supported: nothing to do
+  }
+  const ctx = getAudioContext();
+  if (!ctx) return false;
+  try {
+    await ctx.resume();
+    const silent = ctx.createBuffer(1, 1, 22050);
+    const source = ctx.createBufferSource();
+    source.buffer = silent;
+    source.connect(ctx.destination);
+    source.start(0);
+  } catch {
+    // Still blocked: the next tap tries again
+  }
+  notifyStatus();
+  return getAudioStatus() === 'running';
+}
+
+// The first touches unlock sound. The listeners stay until it really works, because the context
+// may not exist yet, and they come back whenever the browser stops the sound again.
 if (typeof window !== 'undefined') {
-  const unlock = () => {
-    if (audioCtx && audioCtx.state === 'suspended') {
-      audioCtx.resume();
-    }
-    window.removeEventListener('click', unlock);
-    window.removeEventListener('keydown', unlock);
+  const gestures = ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown'] as const;
+  const onGesture = () => {
+    void unlockAudio().then((ok) => {
+      if (ok) gestures.forEach((g) => window.removeEventListener(g, onGesture, true));
+    });
   };
-  window.addEventListener('click', unlock);
-  window.addEventListener('keydown', unlock);
+  const arm = () => gestures.forEach((g) => window.addEventListener(g, onGesture, true));
+  arm();
+
+  // Phones stop sound when the app goes to the background; it needs a new touch afterwards
+  const recheck = () => {
+    if (audioCtx && audioCtx.state !== 'running') {
+      audioCtx.resume().then(notifyStatus).catch(() => {});
+      arm();
+    }
+    notifyStatus();
+  };
+  document.addEventListener('visibilitychange', recheck);
+  window.addEventListener('pageshow', recheck);
+  window.addEventListener('focus', recheck);
 }
 
 export function isSoundMuted(): boolean {
@@ -87,6 +155,12 @@ export function playOrderChimeOnce(): void {
 
 export function startContinuousAlarm(): void {
   if (isSoundMuted() || alarmIntervalId) return;
+  // Android phones also buzz. iOS has no web vibration, so it relies on sound only.
+  try {
+    navigator.vibrate?.([250, 120, 250]);
+  } catch {
+    // Not allowed before a touch
+  }
   playOrderChimeOnce();
   alarmIntervalId = setInterval(() => {
     if (isSoundMuted()) {

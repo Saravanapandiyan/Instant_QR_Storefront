@@ -3,7 +3,6 @@ import {
   QrCode,
   UtensilsCrossed,
   Smartphone,
-  Sparkles,
   CheckCircle2,
 } from 'lucide-react';
 import { QRScannerModal } from './QRScannerModal.tsx';
@@ -51,8 +50,7 @@ export function LandingPage() {
         <section className="relative overflow-hidden bg-gradient-to-b from-orange-50/70 via-white to-slate-50 pt-16 pb-20 sm:pt-24 sm:pb-24 px-4 sm:px-6 border-b border-zinc-200/70">
           <div className="max-w-4xl mx-auto text-center">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-orange-200 text-zinc-700 text-xs font-semibold mb-6 shadow-xs">
-              <Sparkles className="w-3.5 h-3.5 text-orange-500" />
-              <span>Instant Digital Menu • Zero App Downloads</span>
+                            <span>Instant Digital Menu • Zero App Downloads</span>
             </div>
 
             <h1 className="text-3xl sm:text-5xl font-black text-zinc-900 tracking-tight leading-[1.12] max-w-3xl mx-auto mb-5">
@@ -136,7 +134,7 @@ export function LandingPage() {
               </div>
               <h3 className="text-base font-bold text-zinc-900">3. Place Your Order</h3>
               <p className="text-xs text-zinc-600 leading-relaxed">
-                Choose dine-in or takeaway and submit your order in one tap to receive your order number.
+                Enter your table number and submit your order in one tap to receive your order number.
               </p>
             </div>
 

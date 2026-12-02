@@ -21,9 +21,10 @@ export declare class CreditsService {
             id: string;
             createdAt: Date;
             restaurantId: string;
-            delta: number;
             reason: string;
+            delta: number;
             refId: string | null;
+            idempotencyKey: string | null;
             balanceAfter: number;
         }[];
         total: number;
@@ -73,9 +74,10 @@ export declare class CreditsService {
             id: string;
             createdAt: Date;
             restaurantId: string;
-            delta: number;
             reason: string;
+            delta: number;
             refId: string | null;
+            idempotencyKey: string | null;
             balanceAfter: number;
         };
     }>;

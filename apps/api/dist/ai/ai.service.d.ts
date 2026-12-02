@@ -1,41 +1,51 @@
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../common/storage/storage.service';
-import { QuickSetupDto } from './dto/ai.dto';
+import { MenuCategoryDto, QuickSetupDto } from './dto/ai.dto';
+import { ImageSearchService } from './images/image-search.service';
+import { AiImageJobService, QueueResult } from './images/ai-image-job.service';
+import 'multer';
+export declare function parsePrice(value: unknown): number;
 export declare class AiService {
     private readonly prisma;
     private readonly storageService;
+    private readonly imageSearch;
+    private readonly imageJobs;
     private readonly logger;
-    constructor(prisma: PrismaService, storageService: StorageService);
-    private getGeminiKey;
+    constructor(prisma: PrismaService, storageService: StorageService, imageSearch: ImageSearchService, imageJobs: AiImageJobService);
     private slugify;
     private generateUniqueRestaurantSlug;
     private generateUniqueBranchSlug;
-    private callGemini;
+    private englishTranslation;
     private normalizeMenuCategories;
     generateDishDescription(dishName: string, categoryName?: string): Promise<string>;
-    findDishImage(dishName: string): Promise<{
-        imageUrl: string;
-        source: 'unsplash' | 'curated' | 'fallback';
-    }>;
-    private matchCuratedFoodPhoto;
+    findDishImage(dishName: string, category?: string, refresh?: boolean): Promise<import("./images/image-search.service").DishImageResult>;
+    uploadDishImage(file?: Express.Multer.File): Promise<string>;
     parseMenuImage(fileBuffer: Buffer, mimeType: string): Promise<{
         success: boolean;
         categories: {
             name: any;
-            items: any[];
+            nameEn: any;
+            items: any;
         }[];
     }>;
-    bulkImportMenu(restaurantId: string, categories: any[]): Promise<{
-        success: boolean;
-        message: string;
+    bulkImportMenu(userId: string, restaurantId: string, categories: MenuCategoryDto[]): Promise<{
+        aiImages: QueueResult | null;
         categoriesCreated: number;
         productsCreated: number;
+        duplicatesSkipped: number;
+        success: boolean;
+        message: string;
     }>;
+    private persistImages;
+    private queueImages;
+    keepDescriptionsInMenuLanguage(categories: any[], language?: string): Promise<void>;
     enrichMenu(categories: any[]): Promise<{
         name: any;
-        items: any[];
+        nameEn: any;
+        items: any;
     }[]>;
     executeQuickSetup(ownerId: string, dto: QuickSetupDto): Promise<{
+        aiImages: QueueResult | null;
         success: boolean;
         message: string;
         restaurant: {
@@ -98,25 +108,31 @@ export declare class AiService {
         totalUpdated: number;
         message: string;
     }>;
+    assertTranslationAccess(userId: string, target: {
+        restaurantId?: string;
+        productId?: string;
+        categoryId?: string;
+    }): Promise<void>;
     updateProductTranslation(productId: string, langCode: string, name: string, description?: string): Promise<{
-        description: string | null;
-        name: string;
         id: string;
+        name: string;
+        description: string | null;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        translations: import("@prisma/client/runtime/library").JsonValue | null;
+        imageUrl: string | null;
         categoryId: string;
         basePrice: import("@prisma/client/runtime/library").Decimal;
-        imageUrl: string | null;
+        imageCredit: import("@prisma/client/runtime/library").JsonValue | null;
+        translations: import("@prisma/client/runtime/library").JsonValue | null;
     }>;
     updateCategoryTranslation(categoryId: string, langCode: string, name: string, description?: string): Promise<{
-        description: string | null;
-        name: string;
         id: string;
+        name: string;
+        description: string | null;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -124,7 +140,7 @@ export declare class AiService {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        sortOrder: number;
         translations: import("@prisma/client/runtime/library").JsonValue | null;
+        sortOrder: number;
     }>;
 }

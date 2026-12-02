@@ -600,7 +600,7 @@ export const AnalyticsPage: React.FC = () => {
         </div>
 
         {/* Channels & Payment Breakdown Cards (matching Overview) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {/* Card 5: Dine-in Orders */}
           <div className="p-5 rounded-2xl bg-surface border border-border shadow-xs flex flex-col justify-between">
             <div className="flex items-center justify-between text-muted mb-2">
@@ -615,24 +615,6 @@ export const AnalyticsPage: React.FC = () => {
               </span>
               <p className="text-[11px] text-muted mt-1">
                 In-store table orders
-              </p>
-            </div>
-          </div>
-
-          {/* Card 6: Takeaway Orders */}
-          <div className="p-5 rounded-2xl bg-surface border border-border shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between text-muted mb-2">
-              <span className="text-xs font-bold uppercase tracking-wider">Takeaway orders</span>
-              <div className="w-8 h-8 rounded-xl bg-orange-500/10 text-orange-600 dark:text-orange-400 flex items-center justify-center">
-                <ShoppingBag className="w-4 h-4" />
-              </div>
-            </div>
-            <div>
-              <span className="text-2xl font-black text-text tracking-tight">
-                {summary?.takeawayOrders || 0}
-              </span>
-              <p className="text-[11px] text-muted mt-1">
-                Counter pickup orders
               </p>
             </div>
           </div>
@@ -834,10 +816,7 @@ export const AnalyticsPage: React.FC = () => {
                             {ord.tableNumber || 'Dine-In'}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1">
-                            <ShoppingBag className="w-3 h-3 text-primary" />
-                            Takeaway
-                          </span>
+                          '—'
                         )}
                       </td>
                       <td className="py-3 px-3 text-muted">

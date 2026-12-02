@@ -11,6 +11,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CreateStaffDto = void 0;
 const swagger_1 = require("@nestjs/swagger");
+const role_presets_1 = require("../role-presets");
 const class_validator_1 = require("class-validator");
 class CreateStaffDto {
     name;
@@ -62,8 +63,7 @@ __decorate([
 ], CreateStaffDto.prototype, "pinCode", void 0);
 __decorate([
     (0, swagger_1.ApiProperty)({ example: 'CASHIER', description: 'Role preset (MANAGER, CASHIER, KITCHEN, CUSTOM)' }),
-    (0, class_validator_1.IsString)(),
-    (0, class_validator_1.IsNotEmpty)(),
+    (0, class_validator_1.IsIn)(role_presets_1.STAFF_ROLES, { message: 'Role must be MANAGER, CASHIER, KITCHEN or CUSTOM' }),
     __metadata("design:type", String)
 ], CreateStaffDto.prototype, "role", void 0);
 __decorate([
@@ -72,8 +72,9 @@ __decorate([
     __metadata("design:type", Array)
 ], CreateStaffDto.prototype, "assignedBranches", void 0);
 __decorate([
-    (0, swagger_1.ApiProperty)({ description: 'Granular permissions object' }),
+    (0, swagger_1.ApiPropertyOptional)({ description: 'Granular permissions. Taken from the role when left out.' }),
     (0, class_validator_1.IsObject)(),
+    (0, class_validator_1.IsOptional)(),
     __metadata("design:type", Object)
 ], CreateStaffDto.prototype, "permissions", void 0);
 //# sourceMappingURL=create-staff.dto.js.map

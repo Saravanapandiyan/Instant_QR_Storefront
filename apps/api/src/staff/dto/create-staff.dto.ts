@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEmail, IsNotEmpty, IsOptional, IsString, IsArray, IsObject, MinLength } from 'class-validator';
+import { STAFF_ROLES } from '../role-presets';
+import { IsEmail, IsIn, IsNotEmpty, IsOptional, IsString, IsArray, IsObject, MinLength } from 'class-validator';
 
 export class CreateStaffDto {
   @ApiProperty({ example: 'Ramesh Kumar', description: 'Staff member full name' })
@@ -33,16 +34,16 @@ export class CreateStaffDto {
   pinCode?: string;
 
   @ApiProperty({ example: 'CASHIER', description: 'Role preset (MANAGER, CASHIER, KITCHEN, CUSTOM)' })
-  @IsString()
-  @IsNotEmpty()
+  @IsIn(STAFF_ROLES as unknown as string[], { message: 'Role must be MANAGER, CASHIER, KITCHEN or CUSTOM' })
   role!: string;
 
   @ApiProperty({ example: ['ALL'], description: 'Assigned branch IDs or ["ALL"]' })
   @IsArray()
   assignedBranches!: string[];
 
-  @ApiProperty({ description: 'Granular permissions object' })
+  @ApiPropertyOptional({ description: 'Granular permissions. Taken from the role when left out.' })
   @IsObject()
-  permissions!: Record<string, any>;
+  @IsOptional()
+  permissions?: Record<string, any>;
 }
 

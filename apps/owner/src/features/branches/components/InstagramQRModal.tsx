@@ -6,7 +6,6 @@ import {
   Check,
   ExternalLink,
   QrCode,
-  Sparkles,
   Store,
   Layers,
   Palette,
@@ -33,6 +32,8 @@ import {
   type QREyePattern,
   type QRShape,
 } from './StylizedQRCode';
+import { QrBrandingProvider, useLogoImage } from './QrBranding';
+import { BrandLogoPrompt, CardColourField } from './QrStyleControls';
 import type { Branch, Restaurant, RestaurantTable } from '@instant-qr/shared-types';
 import { branchesApi } from '../api/branchesApi';
 
@@ -51,6 +52,8 @@ import {
   type CenterIconType,
   type ThemeConfig,
   THEME_CONFIGS,
+  resolveTheme,
+  DEFAULT_CUSTOM_THEME_COLOR,
   renderStandeeToCanvas,
   renderSvgStringToImage,
   getCenterIconEmoji,
@@ -76,6 +79,12 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
   const [eyePattern, setEyePattern] = useState<QREyePattern>(initialDesign.eyePattern);
   const [shape, setShape] = useState<QRShape>(initialDesign.shape);
   const [centerIcon, setCenterIcon] = useState<CenterIconType>(initialDesign.centerIcon);
+  const [qrColor, setQrColor] = useState<string | null>(initialDesign.qrColor ?? null);
+  const [themeColor, setThemeColor] = useState<string | null>(initialDesign.themeColor ?? null);
+  // A logo uploaded from this window, shown before the lists refresh
+  const [uploadedLogo, setUploadedLogo] = useState<string | null>(null);
+  const savedLogoUrl = uploadedLogo || branch?.logoUrl || restaurant?.logoUrl || branch?.restaurant?.logoUrl;
+  const logoAsset = useLogoImage(getMediaUrl(savedLogoUrl));
 
   const [selectedTableNumber, setSelectedTableNumber] = useState<string | null>(
     initialTableNumber || null
@@ -97,6 +106,9 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
       setEyePattern(saved.eyePattern);
       setShape(saved.shape);
       setCenterIcon(saved.centerIcon);
+      setQrColor(saved.qrColor ?? null);
+      setThemeColor(saved.themeColor ?? null);
+      setUploadedLogo(null);
     }
   }, [isOpen, branch?.id]);
 
@@ -108,7 +120,13 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
 
   const handleSelectTheme = (thm: ColorTheme) => {
     setSelectedTheme(thm);
-    saveStandeeDesign(branch?.id, { selectedTheme: thm });
+    // A preset has its own QR colours, so a custom QR colour from an earlier choice is dropped
+    if (thm !== 'custom') {
+      setQrColor(null);
+      saveStandeeDesign(branch?.id, { selectedTheme: thm, qrColor: null });
+    } else {
+      saveStandeeDesign(branch?.id, { selectedTheme: thm });
+    }
   };
 
   const handleSelectDotPattern = (pat: QRDotPattern) => {
@@ -124,6 +142,17 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
   const handleSelectShape = (sh: QRShape) => {
     setShape(sh);
     saveStandeeDesign(branch?.id, { shape: sh });
+  };
+
+  const handleSelectThemeColor = (color: string) => {
+    setThemeColor(color);
+    setSelectedTheme('custom');
+    saveStandeeDesign(branch?.id, { themeColor: color, selectedTheme: 'custom' });
+  };
+
+  const handleSelectQrColor = (color: string | null) => {
+    setQrColor(color);
+    saveStandeeDesign(branch?.id, { qrColor: color });
   };
 
   const handleSelectCenterIcon = (ic: CenterIconType) => {
@@ -171,9 +200,9 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
     return null;
   }
 
-  const currentTheme = THEME_CONFIGS[selectedTheme];
+  const currentTheme = resolveTheme(selectedTheme, themeColor);
   const restaurantName = restaurant?.name || branch.restaurant?.name || 'Restaurant';
-  const logoUrl = getMediaUrl(restaurant?.logoUrl || branch.restaurant?.logoUrl);
+  const logoUrl = getMediaUrl(savedLogoUrl);
   const baseCustomerUrl = encryptedBaseToken
     ? getEncryptedStorefrontUrl(encryptedBaseToken)
     : getCustomerStorefrontUrl(branch.slug);
@@ -335,6 +364,8 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
         customerUrl,
         qrImg,
         centerIcon,
+        themeColor,
+        logoImage: logoAsset?.image,
       });
 
       const tableSuffix = selectedTableNumber
@@ -386,6 +417,7 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
   };
 
   return (
+    <QrBrandingProvider qrColor={qrColor} logoUrl={logoUrl} cardVars={selectedTheme === 'custom' ? currentTheme.cardVars : null}>
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-backdrop backdrop-blur-md overflow-y-auto">
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
 
@@ -395,9 +427,6 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
         <div className="lg:hidden border-b border-border bg-surface shrink-0">
           <div className="flex items-center justify-between px-4 py-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                <Sparkles size={16} />
-              </div>
               <div className="min-w-0">
                 <h2 className="text-sm font-bold text-text truncate">Storefront QR Studio</h2>
                 <p className="text-[11px] text-muted truncate">{branch.name}</p>
@@ -450,9 +479,6 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
             {/* Top Modal Header (Desktop lg+) */}
             <div className="hidden lg:flex items-center justify-between pb-3 border-b border-border">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                  <Sparkles size={18} />
-                </div>
                 <div>
                   <h2 className="text-base font-bold text-text">Storefront QR Studio</h2>
                   <p className="text-xs text-muted">Customize branded QR styles & print-ready dining stands</p>
@@ -673,12 +699,29 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
                           : 'border-border hover:border-text/30 bg-surface text-muted'
                       }`}
                     >
-                      <span className={`w-3.5 h-3.5 rounded-full bg-gradient-to-br ${cfg.bgGradient} shrink-0`} />
+                      {themeKey === 'custom' ? (
+                        <span className="w-3.5 h-3.5 rounded-full shrink-0" style={{ backgroundColor: resolveTheme('custom', themeColor).primaryColor }} />
+                      ) : (
+                        <span className={`w-3.5 h-3.5 rounded-full bg-gradient-to-br ${cfg.bgGradient} shrink-0`} />
+                      )}
                       <span className="truncate text-xs">{cfg.name}</span>
                     </button>
                   );
                 })}
               </div>
+              {selectedTheme === 'custom' && (
+                <CardColourField
+                  cardColor={themeColor || DEFAULT_CUSTOM_THEME_COLOR}
+                  onCardColor={handleSelectThemeColor}
+                  onUsePreset={() => {
+                    handleSelectTheme('terracotta');
+                    handleSelectQrColor(null);
+                  }}
+                  qrColor={qrColor}
+                  qrFallback={currentTheme.qrGradient.color1}
+                  onQrColor={handleSelectQrColor}
+                />
+              )}
             </div>
 
             {/* 5. Center Brand Emblem */}
@@ -718,7 +761,15 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
                   </button>
                 ))}
               </div>
+              {centerIcon === 'logo' && (
+                <BrandLogoPrompt
+                  logoUrl={savedLogoUrl}
+                  restaurantId={branch.restaurantId}
+                  onLogoUploaded={setUploadedLogo}
+                />
+              )}
             </div>
+
 
             {/* 6. Customer URL Preview Box */}
             <div className="space-y-1.5">
@@ -974,8 +1025,7 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
               <div className="space-y-1.5 w-full relative z-10">
                 <div className="flex items-center justify-center gap-1.5 flex-wrap">
                   <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${currentTheme.accentPill}`}>
-                    <Sparkles size={11} />
-                    <span>Digital Menu & Ordering</span>
+                                        <span>Digital Menu & Ordering</span>
                   </span>
                   {selectedTableNumber && (
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-white/25 text-white border border-white/35">
@@ -1035,5 +1085,6 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
         </div>
       </div>
     </div>
+    </QrBrandingProvider>
   );
 };

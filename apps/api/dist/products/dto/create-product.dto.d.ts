@@ -5,4 +5,6 @@ export declare class CreateProductDto {
     description?: string;
     basePrice: number;
     imageUrl?: string;
+    imageCredit?: string;
+    generateImage?: string;
 }

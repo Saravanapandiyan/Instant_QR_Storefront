@@ -52,19 +52,12 @@ export const NewOrderAlertModal: React.FC<NewOrderAlertModalProps> = ({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/15 text-on-primary font-bold text-xs">
-            {order.orderType === 'DINE_IN' ? (
-              <>
-                <Utensils className="w-3 h-3" />
-                <span>Table {order.tableNumber || '-'}</span>
-              </>
-            ) : (
-              <>
-                <ShoppingBag className="w-3 h-3" />
-                <span>Takeaway</span>
-              </>
-            )}
-          </div>
+          {order.orderType === 'DINE_IN' && (
+            <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/15 text-on-primary font-bold text-xs">
+              <Utensils className="w-3 h-3" />
+              <span>Table {order.tableNumber || '-'}</span>
+            </div>
+          )}
 
           <button
             type="button"

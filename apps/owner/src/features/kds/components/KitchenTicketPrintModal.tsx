@@ -54,7 +54,7 @@ export const KitchenTicketPrintModal: React.FC<KitchenTicketPrintModalProps> = (
       branchName,
       divider,
       `ORDER NO: #${order.orderNumber}`,
-      `TYPE    : ${order.orderType === 'DINE_IN' ? `DINE-IN (TABLE ${order.tableNumber || '-'})` : 'TAKEAWAY'}`,
+      ...(order.orderType === 'DINE_IN' ? [`TYPE    : DINE-IN (TABLE ${order.tableNumber || '-'})`] : []),
       `TIME    : ${new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
       `CUSTOMER: ${order.customerName || 'Guest'}`,
       divider,
@@ -204,11 +204,11 @@ export const KitchenTicketPrintModal: React.FC<KitchenTicketPrintModalProps> = (
               <div className="py-2.5 border-b-2 border-dashed border-black space-y-1 text-xs">
                 <div className="flex justify-between items-baseline">
                   <span className="font-black text-xl">#{order.orderNumber}</span>
-                  <span className="font-bold text-[11px] px-1.5 py-0.5 border border-black uppercase">
-                    {order.orderType === 'DINE_IN'
-                      ? `TABLE ${order.tableNumber || '-'}`
-                      : 'TAKEAWAY'}
-                  </span>
+                  {order.orderType === 'DINE_IN' && (
+                    <span className="font-bold text-[11px] px-1.5 py-0.5 border border-black uppercase">
+                      {`TABLE ${order.tableNumber || '-'}`}
+                    </span>
+                  )}
                 </div>
                 <div className="flex justify-between text-[11px]">
                   <span>Time: {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>

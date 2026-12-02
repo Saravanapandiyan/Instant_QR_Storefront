@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
+import { createHash, randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -168,6 +169,67 @@ export class AuthService {
       user: sanitizedUser,
       accessToken,
     };
+  }
+
+  // ---------------------------------------------------------------- QR sign-in for another device
+
+  /** A one-time code stays valid this long */
+  static readonly QR_LOGIN_TTL_MS = 2 * 60 * 1000;
+
+  private hashHandoff(token: string): string {
+    return createHash('sha256').update(token).digest('hex');
+  }
+
+  /**
+   * Creates a short-lived, single-use code for the signed-in user.
+   * Only a hash is stored, so a database leak does not reveal usable codes.
+   */
+  async createQrLogin(userId: string, ip?: string) {
+    const now = new Date();
+    // Housekeeping, and only the newest code of a user stays valid
+    await this.prisma.loginHandoff.deleteMany({
+      where: { OR: [{ expiresAt: { lt: new Date(now.getTime() - 60 * 60 * 1000) } }, { userId, usedAt: null }] },
+    });
+    const token = randomBytes(32).toString('base64url');
+    const expiresAt = new Date(now.getTime() + AuthService.QR_LOGIN_TTL_MS);
+    await this.prisma.loginHandoff.create({
+      data: { userId, tokenHash: this.hashHandoff(token), expiresAt, createdIp: ip || null },
+    });
+    return { token, expiresAt };
+  }
+
+  /** Exchanges a code for a normal session. The code can be used once. */
+  async redeemQrLogin(token: string, ip?: string) {
+    const tokenHash = this.hashHandoff(token);
+    // One atomic update decides who gets to use the code
+    const claimed = await this.prisma.loginHandoff.updateMany({
+      where: { tokenHash, usedAt: null, expiresAt: { gt: new Date() } },
+      data: { usedAt: new Date(), usedIp: ip || null },
+    });
+    if (claimed.count !== 1) {
+      throw new UnauthorizedException('This QR code has expired or was already used. Create a new one and scan again.');
+    }
+    const handoff = await this.prisma.loginHandoff.findUnique({ where: { tokenHash } });
+    const user = handoff
+      ? await this.prisma.user.findUnique({
+          where: { id: handoff.userId },
+          include: {
+            staffProfiles: {
+              include: { restaurant: { select: { id: true, name: true, slug: true } } },
+            },
+          },
+        })
+      : null;
+    if (!user || (user as any).isDeleted) {
+      throw new UnauthorizedException('This account is no longer available.');
+    }
+    if (user.role === 'STAFF' && user.staffProfiles.length > 0 && !user.staffProfiles.some((sp) => sp.isActive)) {
+      throw new ForbiddenException(
+        'Your staff account has been deactivated. Please contact your restaurant administrator.',
+      );
+    }
+    const { passwordHash: _, ...sanitizedUser } = user;
+    return { user: sanitizedUser, accessToken: this.generateToken(user.id, user.email, user.role) };
   }
 
   // Helper: Sign JWT token

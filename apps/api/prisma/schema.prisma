@@ -64,6 +64,7 @@ model User {
   // Relations
   restaurants       Restaurant[]
   staffProfiles     StaffMember[]
+  loginHandoffs     LoginHandoff[]
   deletedUsers      User[]       @relation("UserDeleter")
   deletedByUser     User?        @relation("UserDeleter", fields: [deletedBy], references: [id])
 
@@ -137,6 +138,7 @@ model Branch {
   geofenceEnabled   Boolean         @default(true)
   phone             String?
   countryCode   String?
+  logoUrl       String?
   currency      String          @default("INR")
   isActive      Boolean         @default(true)
   createdAt     DateTime        @default(now())
@@ -185,6 +187,7 @@ model Product {
   description   String?
   basePrice     Decimal         @db.Decimal(10, 2)
   imageUrl      String?
+  imageCredit   Json?           // Stock photo credit: { source, name, link, downloadLocation }
   translations  Json?           @default("{}")
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
@@ -276,6 +279,7 @@ model CreditLedger {
   delta        Int        // e.g. +100 for free signup bonus, -1 for confirmed order, +500 for pack
   reason       String     // "SIGNUP_BONUS", "ORDER_CONFIRMED", "PACK_PURCHASE", "ADMIN_ADJUSTMENT"
   refId        String?    // reference to orderId, paymentId, etc.
+  idempotencyKey String?  @unique // prevents charging or refunding twice
   balanceAfter Int
   createdAt    DateTime   @default(now())
 
@@ -366,3 +370,172 @@ model HelpArticle {
   @@map("help_articles")
 }
 
+// One bulk AI photo request. Progress is derived from its tasks.
+// No relations to restaurant or product on purpose: records must survive deletions so credits stay auditable.
+model AiImageJob {
+  id              String        @id @default(uuid())
+  ownerId         String
+  restaurantId    String
+  idempotencyKey  String?
+  queueResult     Json?
+  status          String        @default("PENDING") // PENDING, SUBMITTED, COMPLETED, PARTIAL, FAILED, CANCELLED
+  total           Int           @default(0)
+  completed       Int           @default(0)
+  failed          Int           @default(0)
+  skipped         Int           @default(0)
+  creditsPerImage Int           @default(0)
+  seenAt          DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  tasks           AiImageTask[]
+
+  @@unique([restaurantId, idempotencyKey])
+  @@index([status])
+  @@index([ownerId, createdAt])
+  @@map("ai_image_jobs")
+}
+
+// One dish photo
+model AiImageTask {
+  id                 String    @id @default(uuid())
+  jobId              String
+  ownerId            String
+  restaurantId       String
+  productId          String
+  name               String
+  previousImageUrl   String?
+  prompt             String
+  leaderId           String?   // set when this dish shares the image generated for another task
+  // PENDING (follower), QUEUED, RETRYING, PROCESSING, SUBMITTED, WAITING, GENERATED,
+  // COMPLETED, FAILED, CANCELLED, SKIPPED
+  status             String    @default("QUEUED")
+  selectedProvider   String?
+  provider           String?
+  model              String?
+  attempts           Int       @default(0)
+  providerAttempts   Int       @default(0)
+  exhaustedProviders String[]  @default([])
+  activeKey          String?   @unique // productId while unfinished: blocks duplicate generation
+  leaseToken         String?
+  leaseUntil         DateTime?
+  runAfter           DateTime  @default(now())
+  deadlineAt         DateTime
+  batchId            String?
+  providerRequestId  String?
+  stagedPath         String?
+  imageUrl           String?
+  startedAt          DateTime?
+  completedAt        DateTime?
+  durationMs         Int?
+  costUsd            Float     @default(0)
+  costConfirmed      Boolean   @default(false)
+  creditsReserved    Int       @default(0)
+  creditState        String    @default("NONE") // NONE, RESERVED, SETTLED, REFUNDED
+  errorKind          String?
+  error              String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  job                AiImageJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([status, runAfter])
+  @@index([jobId])
+  @@index([restaurantId, status])
+  @@index([ownerId, createdAt])
+  @@index([batchId])
+  @@index([leaderId])
+  @@map("ai_image_tasks")
+}
+
+// Every provider call: the source of limits, usage and cost figures
+model AiImageAttempt {
+  id                String    @id @default(uuid())
+  taskId            String?
+  provider          String
+  model             String
+  mode              String    // sync, batch, test, sample
+  outcome           String    @default("STARTED") // STARTED, SUCCESS, FAILED, UNKNOWN
+  errorKind         String?
+  error             String?
+  costUsd           Float     @default(0)
+  costConfirmed     Boolean   @default(false)
+  credentialVersion Int       @default(1)
+  isRetry           Boolean   @default(false)
+  isFallback        Boolean   @default(false)
+  durationMs        Int?
+  startedAt         DateTime  @default(now())
+  finishedAt        DateTime?
+
+  @@index([provider, startedAt])
+  @@index([taskId])
+  @@map("ai_image_attempts")
+}
+
+// A provider-managed asynchronous batch
+model AiImageBatch {
+  id                String    @id @default(uuid()) // also the display name sent to the provider
+  provider          String
+  model             String
+  status            String    @default("SUBMITTING") // SUBMITTING, SUBMITTED, DONE, FAILED
+  handle            String?
+  credentials       String    // encrypted key snapshot used to collect results
+  credentialVersion Int       @default(1)
+  leaseToken        String?
+  leaseUntil        DateTime?
+  nextPollAt        DateTime  @default(now())
+  error             String?
+  submittedAt       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([status, nextPollAt])
+  @@map("ai_image_batches")
+}
+
+// Circuit breaker and credential validation per provider
+model AiImageProviderState {
+  provider          String    @id
+  breaker           String    @default("CLOSED") // CLOSED, OPEN, HALF_OPEN
+  failures          Int       @default(0)
+  openCount         Int       @default(0)
+  openUntil         DateTime?
+  errorKind         String?
+  reason            String?
+  probeTaskId       String?
+  probeUntil        DateTime?
+  credentialVersion Int       @default(1)
+  validatedVersion  Int?
+  validatedAt       DateTime?
+  updatedAt         DateTime  @updatedAt
+
+  @@map("ai_image_provider_states")
+}
+
+// Verified stock photo results per dish name, so repeated dishes cost no searches
+model ImageSearchCache {
+  key        String   @id
+  candidates Json
+  bestIndex  Int?
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+
+  @@map("image_search_cache")
+}
+
+// One-time sign-in link shown as a QR code, so a signed-in browser can sign in a phone
+model LoginHandoff {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique // sha256 of the random token; the token itself is never stored
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdIp String?
+  usedIp    String?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("login_handoffs")
+}

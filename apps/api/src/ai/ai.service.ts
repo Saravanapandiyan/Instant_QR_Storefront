@@ -1,14 +1,33 @@
+import { permissionsForRole } from '../staff/role-presets';
 import {
   Injectable,
   BadRequestException,
   NotFoundException,
   InternalServerErrorException,
+  ServiceUnavailableException,
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../common/storage/storage.service';
-import { QuickSetupDto } from './dto/ai.dto';
+import { MenuCategoryDto, MenuItemDto, QuickSetupDto } from './dto/ai.dto';
+import { callGemini, getGeminiKey } from './gemini.client';
+import { ImageSearchService } from './images/image-search.service';
+import { AiImageJobService, QueueResult } from './images/ai-image-job.service';
+import 'multer';
 import * as bcrypt from 'bcrypt';
+import { isStockPhotoUrl } from '../common/storage/dish-image.util';
+
+/** A price written in any form ("₹ 40", "40/-", "௪௦", "30 / 50") becomes a number; the first one wins */
+export function parsePrice(value: unknown): number {
+  if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? value : 0;
+  const text = String(value ?? '')
+    .replace(/[\u0BE6-\u0BEF]/g, (d) => String(d.charCodeAt(0) - 0x0be6))
+    .replace(/[\u0966-\u096F]/g, (d) => String(d.charCodeAt(0) - 0x0966))
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/(\d),(?=\d{3}\b)/g, '$1');
+  const match = text.match(/\d+(?:\.\d+)?/);
+  return match ? Number(match[0]) : 0;
+}
 
 @Injectable()
 export class AiService {
@@ -17,15 +36,9 @@ export class AiService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storageService: StorageService,
+    private readonly imageSearch: ImageSearchService,
+    private readonly imageJobs: AiImageJobService,
   ) {}
-
-  private getGeminiKey(): string {
-    const key = process.env.GEMINI_API_KEY;
-    if (!key) {
-      throw new BadRequestException('GEMINI_API_KEY is not configured in backend environment');
-    }
-    return key;
-  }
 
   private slugify(text: string): string {
     return text
@@ -59,50 +72,13 @@ export class AiService {
   }
 
   /**
-   * Helper: Call Gemini generateContent with automatic model fallback & retry
+   * English text saved beside an imported name that is in another language.
+   * Nothing is saved when the English matches the main text.
    */
-  private async callGemini(
-    payload: any,
-    models: string[] = [
-      'gemini-3.1-flash-lite',
-      'gemini-3.5-flash-lite',
-      'gemini-3.8-flash',
-      'gemini-flash-latest',
-    ],
-  ): Promise<any> {
-    const apiKey = this.getGeminiKey();
-    let lastError: any = null;
-
-    for (const model of models) {
-      try {
-        const response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-            signal: AbortSignal.timeout(25000),
-          },
-        );
-
-        const data = await response.json();
-
-        if (response.ok && data?.candidates?.[0]?.content?.parts?.length) {
-          return data;
-        }
-
-        // If high demand (503), rate limit (429), or model error, log and try next model
-        this.logger.warn(
-          `Gemini model ${model} returned ${response.status}: ${JSON.stringify(data?.error || data)}`,
-        );
-        lastError = data?.error?.message || `Model ${model} returned ${response.status}`;
-      } catch (err: any) {
-        this.logger.warn(`Gemini model ${model} network error: ${err.message}`);
-        lastError = err.message;
-      }
-    }
-
-    throw new Error(lastError || 'All Gemini models unavailable');
+  private englishTranslation(name: string, nameEn?: string, description?: string, descriptionEn?: string) {
+    const en = (nameEn || '').trim();
+    if (!en || en.toLowerCase() === (name || '').trim().toLowerCase()) return undefined;
+    return { en: { name: en, description: (descriptionEn || '').trim() || (description || '').trim() } };
   }
 
   /**
@@ -137,14 +113,18 @@ export class AiService {
           ? rawItems
               .map((item: any) => ({
                 name: String(item.name || item.dish || item.title || '').trim(),
-                price: Number(item.price || item.cost || item.rate) || 0,
+                price: parsePrice(item.price ?? item.cost ?? item.rate ?? item.amount),
                 description: String(item.description || item.desc || '').trim(),
                 imageUrl: String(item.imageUrl || item.image || '').trim(),
+                searchName: String(item.searchName || '').trim(),
+                nameEn: String(item.nameEn || '').trim(),
+                descriptionEn: String(item.descriptionEn || '').trim(),
               }))
               .filter((item: any) => item.name.length > 0)
           : [];
         return {
           name: String(catName).trim(),
+          nameEn: String(cat.nameEn || '').trim(),
           items,
         };
       })
@@ -155,197 +135,39 @@ export class AiService {
    * 1. Call Gemini to generate a mouth-watering 1-sentence food description
    */
   async generateDishDescription(dishName: string, categoryName = 'Food'): Promise<string> {
-    const prompt = `You are a culinary copywriter. Write an appetizing, mouth-watering 1-sentence food description (strictly under 15 words) for "${dishName}" in the category "${categoryName}". Return ONLY the 1-sentence description text, without quotes, introductory text, or markdown.`;
+    const prompt = `You are a culinary copywriter. Write an appetizing, mouth-watering 1-sentence food description (strictly under 15 words) for "${dishName}" in the category "${categoryName}". Write it in the same language and script as the dish name (Tamil name: Tamil text, English name: English text). Return ONLY the 1-sentence description text, without quotes, introductory text, or markdown.`;
 
     try {
-      const data = await this.callGemini({
+      const data = await callGemini({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
           temperature: 0.7,
-          maxOutputTokens: 60,
+          maxOutputTokens: 300,
         },
       });
 
       const parts = data?.candidates?.[0]?.content?.parts || [];
       const generated = parts.map((p: any) => p.text || '').join('\n').trim();
-      return generated || `Fresh and flavorful ${dishName} prepared to order.`;
+      if (!generated) throw new Error('Empty response');
+      return generated;
     } catch (err: any) {
       this.logger.error(`Error in generateDishDescription: ${err.message}`);
-      return `Fresh and flavorful ${dishName} prepared to order.`;
+      throw new ServiceUnavailableException('Could not generate a description right now. Please try again.');
     }
   }
 
   /**
-   * 2. Search for food photo on Unsplash (Approach 2), with smart categorized fallback
+   * 2. Verified stock photo candidates for one dish
    */
-  async findDishImage(dishName: string): Promise<{ imageUrl: string; source: 'unsplash' | 'curated' | 'fallback' }> {
-    const unsplashKey = process.env.UNSPLASH_ACCESS_KEY?.replace(/["']/g, '')?.trim();
-    // Clean dish name for search (remove parentheses, brackets, special punctuation)
-    const cleanName = dishName.replace(/[()[\]{}_-]/g, ' ').replace(/\s+/g, ' ').trim();
-
-    if (unsplashKey) {
-      try {
-        const query = `${cleanName} food`;
-        const res = await fetch(
-          `https://api.unsplash.com/search/photos?query=${encodeURIComponent(query)}&per_page=1&orientation=landscape`,
-          {
-            headers: { Authorization: `Client-ID ${unsplashKey}` },
-            signal: AbortSignal.timeout(1500), // Fast 1.5s timeout so OCR never hangs
-          },
-        );
-
-        if (res.ok) {
-          const text = await res.text();
-          if (!text.includes('Rate Limit Exceeded')) {
-            const data = JSON.parse(text);
-            if (data?.results?.[0]?.urls?.regular) {
-              return {
-                imageUrl: data.results[0].urls.regular,
-                source: 'unsplash',
-              };
-            }
-          } else {
-            this.logger.warn('Unsplash hourly rate limit reached; using smart curated food photo engine.');
-          }
-        }
-      } catch (err: any) {
-        // Fast fallback to curated photo
-      }
-    }
-
-    // Smart Categorized Food Photo Matcher (100% Free CDN, Zero Rate Limit, Instant)
-    const matchedUrl = this.matchCuratedFoodPhoto(cleanName);
-    return {
-      imageUrl: matchedUrl,
-      source: 'curated',
-    };
+  async findDishImage(dishName: string, category?: string, refresh = false) {
+    return this.imageSearch.findForDish({ name: dishName, category }, refresh);
   }
 
-  /**
-   * Categorized food image matcher using direct high-res Unsplash CDN URLs (no API key required)
-   */
-  private matchCuratedFoodPhoto(name: string): string {
-    const lower = name.toLowerCase();
-
-    // 1. Noodles & Chowmein
-    if (lower.includes('noodle') || lower.includes('chowmein') || lower.includes('maggi') || lower.includes('ramen')) {
-      if (lower.includes('chicken')) {
-        return 'https://images.unsplash.com/photo-1612927601601-6638404737ce?w=600&auto=format&fit=crop&q=80';
-      }
-      if (lower.includes('egg')) {
-        return 'https://images.unsplash.com/photo-1585032226651-759b368d7246?w=600&auto=format&fit=crop&q=80';
-      }
-      if (lower.includes('schezwan') || lower.includes('spicy') || lower.includes('chilli')) {
-        return 'https://images.unsplash.com/photo-1552611052-33e04de081de?w=600&auto=format&fit=crop&q=80';
-      }
-      return 'https://images.unsplash.com/photo-1569718212165-3a8278d5f624?w=600&auto=format&fit=crop&q=80';
+  async uploadDishImage(file?: Express.Multer.File) {
+    if (!file || !/^image\/(jpeg|png|webp|avif)$/.test(file.mimetype)) {
+      throw new BadRequestException('Please choose a JPG, PNG, WebP or AVIF image.');
     }
-
-    // 2. Rice, Fried Rice & Biryani
-    if (lower.includes('rice') || lower.includes('biryani') || lower.includes('pulao')) {
-      if (lower.includes('biryani')) {
-        return 'https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?w=600&auto=format&fit=crop&q=80';
-      }
-      if (lower.includes('chicken')) {
-        return 'https://images.unsplash.com/photo-1512058564366-18510be2db19?w=600&auto=format&fit=crop&q=80';
-      }
-      if (lower.includes('egg')) {
-        return 'https://images.unsplash.com/photo-1603133872878-684f208fb84b?w=600&auto=format&fit=crop&q=80';
-      }
-      return 'https://images.unsplash.com/photo-1596797038530-2c107229654b?w=600&auto=format&fit=crop&q=80';
-    }
-
-    // 3. Burgers
-    if (lower.includes('burger')) {
-      if (lower.includes('chicken')) {
-        return 'https://images.unsplash.com/photo-1625813506062-0aeb1d7a094b?w=600&auto=format&fit=crop&q=80';
-      }
-      return 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=600&auto=format&fit=crop&q=80';
-    }
-
-    // 4. Pizza
-    if (lower.includes('pizza')) {
-      if (lower.includes('chicken') || lower.includes('pepperoni')) {
-        return 'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=600&auto=format&fit=crop&q=80';
-      }
-      return 'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?w=600&auto=format&fit=crop&q=80';
-    }
-
-    // 5. Rolls, Wraps & Sandwiches
-    if (lower.includes('roll') || lower.includes('wrap') || lower.includes('frankie')) {
-      return 'https://images.unsplash.com/photo-1626777552726-4a6b54c97e46?w=600&auto=format&fit=crop&q=80';
-    }
-    if (lower.includes('sandwich') || lower.includes('toast') || lower.includes('panini')) {
-      return 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?w=600&auto=format&fit=crop&q=80';
-    }
-
-    // 6. Momos, Dumplings & Dim Sum
-    if (lower.includes('momo') || lower.includes('dumpling') || lower.includes('dim sum')) {
-      return 'https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?w=600&auto=format&fit=crop&q=80';
-    }
-
-    // 7. Chicken / Meat dishes
-    if (lower.includes('chicken') || lower.includes('wing') || lower.includes('kebab') || lower.includes('tikka')) {
-      return 'https://images.unsplash.com/photo-1562967914-608f82629710?w=600&auto=format&fit=crop&q=80';
-    }
-
-    // 8. Paneer & Soya Chaap
-    if (lower.includes('paneer') || lower.includes('chaap') || lower.includes('cottage cheese')) {
-      return 'https://images.unsplash.com/photo-1567188040759-fb8a883dc6d8?w=600&auto=format&fit=crop&q=80';
-    }
-
-    // 9. Curry, Dal & Gravy
-    if (lower.includes('curry') || lower.includes('dal') || lower.includes('gravy') || lower.includes('masala')) {
-      return 'https://images.unsplash.com/photo-1546833999-b9f581a1996d?w=600&auto=format&fit=crop&q=80';
-    }
-
-    // 10. South Indian (Dosa, Idli, Vada)
-    if (lower.includes('dosa') || lower.includes('idli') || lower.includes('vada') || lower.includes('sambar')) {
-      return 'https://images.unsplash.com/photo-1668236543090-82eba5ee5976?w=600&auto=format&fit=crop&q=80';
-    }
-
-    // 11. Snacks, Samosa, Pakora & Chaat
-    if (lower.includes('samosa') || lower.includes('pakora') || lower.includes('chaat') || lower.includes('snack') || lower.includes('fries')) {
-      return 'https://images.unsplash.com/photo-1601050690597-df0568f70950?w=600&auto=format&fit=crop&q=80';
-    }
-
-    // 12. Soups
-    if (lower.includes('soup') || lower.includes('manchow') || lower.includes('broth')) {
-      return 'https://images.unsplash.com/photo-1547592166-23ac45744acd?w=600&auto=format&fit=crop&q=80';
-    }
-
-    // 13. Tea / Chai
-    if (lower.includes('tea') || lower.includes('chai')) {
-      return 'https://images.unsplash.com/photo-1576092768241-dec231879fc3?w=600&auto=format&fit=crop&q=80';
-    }
-
-    // 14. Coffee
-    if (lower.includes('coffee') || lower.includes('latte') || lower.includes('cappuccino') || lower.includes('espresso') || lower.includes('frappe')) {
-      return 'https://images.unsplash.com/photo-1517701550927-30cf4ba1dba5?w=600&auto=format&fit=crop&q=80';
-    }
-
-    // 15. Shakes, Juices & Drinks
-    if (lower.includes('shake') || lower.includes('smoothie') || lower.includes('juice') || lower.includes('mojito') || lower.includes('soda')) {
-      return 'https://images.unsplash.com/photo-1553530666-ba11a7da3888?w=600&auto=format&fit=crop&q=80';
-    }
-
-    // 16. Desserts, Cakes & Ice Cream
-    if (lower.includes('dessert') || lower.includes('cake') || lower.includes('ice cream') || lower.includes('brownie') || lower.includes('sweet') || lower.includes('halwa')) {
-      return 'https://images.unsplash.com/photo-1551024709-8f23befc6f87?w=600&auto=format&fit=crop&q=80';
-    }
-
-    // 17. Pasta
-    if (lower.includes('pasta') || lower.includes('macaroni') || lower.includes('spaghetti')) {
-      return 'https://images.unsplash.com/photo-1621996346565-e3d5d6281781?w=600&auto=format&fit=crop&q=80';
-    }
-
-    // 18. Salad
-    if (lower.includes('salad')) {
-      return 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=600&auto=format&fit=crop&q=80';
-    }
-
-    // Default Gourmet Food Dish
-    return 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=600&auto=format&fit=crop&q=80';
+    return this.storageService.uploadFile(file, 'products');
   }
 
   /**
@@ -388,7 +210,7 @@ export class AiService {
       // Continue to OCR / Gemini parsing
     }
 
-    const apiKey = this.getGeminiKey();
+    const apiKey = getGeminiKey();
     const isTextOrCsv =
       mimeType?.includes('csv') ||
       mimeType?.includes('text') ||
@@ -399,19 +221,27 @@ Analyze this menu image or document. Extract all categories and individual dish 
 Rules:
 1. Extract Category names (e.g. Starters, Main Course, Beverages, Desserts).
 2. For each item extract:
-   - "name": Dish title in Title Case
-   - "price": Numeric price (e.g. 150 or 8.50). If prices are missing, estimate 0.
-   - "description": If printed on the menu, extract it. If NOT printed, craft an appetizing, mouth-watering 1-sentence food description (strictly under 15 words) suitable for diners.
-3. Return ONLY valid JSON in this exact structure:
+   - "name": The dish title EXACTLY as printed, in the menu's own language and script. Never translate it. Only tidy capitalisation for Latin scripts.
+   - "nameEn": The dish title in English (a translation or transliteration). Same as "name" when the menu is already English.
+   - "price": The price printed for this dish, as a plain number (e.g. 150 or 8.50). Look beside the dish, at the end of its line and in price columns. Ignore symbols such as ₹, Rs, /- and convert Tamil, Hindi or other local digits to normal digits (௪௦ = 40). When there are several prices (half/full, small/large), use the lowest. If one price is printed for a whole section, use it for each dish in it. Use 0 only when no price is printed at all.
+   - "description": If printed on the menu, extract it in its original language. If NOT printed, write an appetizing 1-sentence food description (strictly under 15 words) in the SAME language and script as "name". It must never be English unless the menu itself is in English.
+   - "descriptionEn": The same description in English. Same as "description" when the menu is already English.
+   - "searchName": A short English phrase for finding a photo of the COOKED dish: the English dish name plus its cuisine or dish type, for example "South Indian onion uttapam pancake", "Indian gobi fried rice", "idli with sambar". Translate or transliterate local scripts, drop quantities, and never leave only an ingredient (an onion dish must not search for just "onion").
+3. Return ONLY valid JSON in this exact structure ("sourceLanguage" is the English name of the menu's language, for example "Tamil"):
 {
+  "sourceLanguage": "Tamil",
   "categories": [
     {
-      "name": "Category Name",
+      "name": "Category name in the menu's own language",
+      "nameEn": "Category name in English",
       "items": [
         {
-          "name": "Dish Name",
+          "name": "Dish name in the menu's own language",
+          "nameEn": "Dish name in English",
           "price": 12.50,
-          "description": ""
+          "description": "",
+          "descriptionEn": "",
+          "searchName": "Dish name in English"
         }
       ]
     }
@@ -439,7 +269,7 @@ Do NOT include markdown backticks (\`\`\`json), comments, or introductory text. 
         });
       }
 
-      const data = await this.callGemini({
+      const data = await callGemini({
         contents: [
           {
             parts,
@@ -503,6 +333,9 @@ Do NOT include markdown backticks (\`\`\`json), comments, or introductory text. 
         );
       }
 
+      // Descriptions stay in the menu's own language
+      await this.keepDescriptionsInMenuLanguage(normalizedCats, parsed?.sourceLanguage);
+
       // Enrich items with descriptions and images
       const enrichedCategories = await this.enrichMenu(normalizedCats);
       return {
@@ -518,7 +351,8 @@ Do NOT include markdown backticks (\`\`\`json), comments, or introductory text. 
   /**
    * Bulk Import parsed menu items into an existing restaurant concept
    */
-  async bulkImportMenu(restaurantId: string, categories: any[]) {
+  async bulkImportMenu(userId: string, restaurantId: string, categories: MenuCategoryDto[]) {
+    await this.imageJobs.assertMenuAccess(userId, restaurantId);
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { id: restaurantId },
       include: { branches: true },
@@ -528,116 +362,225 @@ Do NOT include markdown backticks (\`\`\`json), comments, or introductory text. 
       throw new BadRequestException('Restaurant concept not found');
     }
 
-    // Persist external dish images to local disk before transaction
-    if (categories && categories.length > 0) {
-      for (const catDto of categories) {
-        await Promise.all(
-          (catDto.items || []).map(async (item: any) => {
-            if (item.imageUrl && item.imageUrl.startsWith('http')) {
-              item.imageUrl = await this.storageService.downloadAndStoreUrl(item.imageUrl, 'products');
+    await this.persistImages(categories);
+
+    const generate: string[] = [];
+    const summary = await this.prisma.$transaction(
+      async (tx) => {
+        let categoriesCreated = 0;
+        let productsCreated = 0;
+        let duplicatesSkipped = 0;
+
+        for (let i = 0; i < categories.length; i++) {
+          const catDto = categories[i];
+          let category = await tx.category.findFirst({
+            where: { restaurantId, name: catDto.name, isDeleted: false },
+          });
+
+          if (!category) {
+            category = await tx.category.create({
+              data: {
+                restaurantId,
+                name: catDto.name,
+                sortOrder: i,
+                translations: this.englishTranslation(catDto.name, catDto.nameEn) as any,
+              },
+            });
+            categoriesCreated++;
+          }
+
+          const existing = await tx.product.findMany({
+            where: { categoryId: category.id, isDeleted: false },
+            select: { name: true },
+          });
+          const names = new Set(existing.map((p) => p.name.trim().toLowerCase()));
+
+          for (const item of catDto.items || []) {
+            if (!item.allowDuplicate && names.has(item.name.trim().toLowerCase())) {
+              duplicatesSkipped++;
+              continue;
             }
-          }),
-        );
-      }
-    }
+            const product = await tx.product.create({
+              data: {
+                restaurantId,
+                categoryId: category.id,
+                name: item.name,
+                description: item.description || '',
+                basePrice: item.price || 0,
+                imageUrl: item.imageUrl || null,
+                imageCredit: item.imageCredit ? { ...item.imageCredit } : undefined,
+                translations: this.englishTranslation(item.name, item.nameEn, item.description, item.descriptionEn) as any,
+              },
+            });
+            productsCreated++;
+            names.add(item.name.trim().toLowerCase());
+            if (item.generateImage) generate.push(product.id);
 
-    return this.prisma.$transaction(async (tx) => {
-      let categoriesCreated = 0;
-      let productsCreated = 0;
-
-      for (let i = 0; i < categories.length; i++) {
-        const catDto = categories[i];
-        let category = await tx.category.findFirst({
-          where: { restaurantId, name: catDto.name, isDeleted: false },
-        });
-
-        if (!category) {
-          category = await tx.category.create({
-            data: {
-              restaurantId,
-              name: catDto.name,
-              sortOrder: i,
-            },
-          });
-          categoriesCreated++;
-        }
-
-        for (const item of catDto.items || []) {
-          const product = await tx.product.create({
-            data: {
-              restaurantId,
-              categoryId: category.id,
-              name: item.name,
-              description: item.description || '',
-              basePrice: item.price || 0,
-              imageUrl: item.imageUrl || null,
-            },
-          });
-          productsCreated++;
-
-          // Link to all branches of this restaurant
-          for (const branch of restaurant.branches) {
-            await tx.branchProduct.upsert({
-              where: {
-                branchId_productId: {
+            // Link to all branches of this restaurant
+            for (const branch of restaurant.branches) {
+              await tx.branchProduct.upsert({
+                where: {
+                  branchId_productId: {
+                    branchId: branch.id,
+                    productId: product.id,
+                  },
+                },
+                create: {
                   branchId: branch.id,
                   productId: product.id,
+                  isAvailable: true,
                 },
-              },
-              create: {
-                branchId: branch.id,
-                productId: product.id,
-                isAvailable: true,
-              },
-              update: { isAvailable: true },
-            });
+                update: { isAvailable: true },
+              });
+            }
           }
         }
-      }
 
+        return { categoriesCreated, productsCreated, duplicatesSkipped };
+      },
+      { maxWait: 10000, timeout: 60000 }, // large menus
+    );
+
+    const aiImages = await this.queueImages(userId, restaurantId, generate);
+    const skippedNote = summary.duplicatesSkipped
+      ? ` ${summary.duplicatesSkipped} already in the menu were skipped.`
+      : '';
+
+    return {
+      success: true,
+      message: `Imported ${summary.productsCreated} dishes across ${summary.categoriesCreated} new categories.${skippedNote}`,
+      ...summary,
+      aiImages,
+    };
+  }
+
+  /** Saves pasted image URLs locally and reports stock photo use (best-effort, outside transactions) */
+  private async persistImages(categories: MenuCategoryDto[]) {
+    for (const catDto of categories) {
+      await Promise.all(
+        (catDto.items || []).map(async (item: MenuItemDto) => {
+          // The credit belongs to the stock photo only
+          if (item.imageCredit && !isStockPhotoUrl(item.imageUrl || '')) item.imageCredit = undefined;
+          if (item.imageCredit) void this.imageSearch.trackDownload(item.imageCredit);
+          if (item.imageUrl?.startsWith('http')) {
+            item.imageUrl = await this.storageService.persistDishImageUrl(item.imageUrl);
+          }
+        }),
+      );
+    }
+  }
+
+  /** Queueing never fails the surrounding import or setup */
+  private async queueImages(
+    userId: string,
+    restaurantId: string,
+    productIds: string[],
+  ): Promise<QueueResult | null> {
+    if (productIds.length === 0) return null;
+    try {
+      return await this.imageJobs.queue(userId, restaurantId, productIds);
+    } catch (err: any) {
+      this.logger.error(`Could not queue AI photos: ${err.message}`);
       return {
-        success: true,
-        message: `Imported ${productsCreated} dishes across ${categoriesCreated} categories.`,
-        categoriesCreated,
-        productsCreated,
+        jobId: null,
+        queued: 0,
+        skipped: [],
+        message: 'Dishes were saved, but AI photos could not be queued. Use "Generate AI photos" on the Menu page.',
       };
-    });
+    }
   }
 
   /**
-   * Helper: Enrich extracted menu with auto-descriptions and food images (Parallel & Instant)
+   * Helper: Enrich extracted menu with auto-descriptions and verified food photos
    */
+  /**
+   * Descriptions must be in the menu's own language. When the AI wrote an English one for a dish named
+   * in another script, the English text is translated back in one extra request. If that fails the
+   * English text is kept rather than losing the description.
+   */
+  async keepDescriptionsInMenuLanguage(categories: any[], language?: string): Promise<void> {
+    const letters = (text: string) => [...text].filter((c) => /\p{L}/u.test(c));
+    const latinShare = (text: string) => {
+      const all = letters(text);
+      return all.length ? all.filter((c) => /\p{Script=Latin}/u.test(c)).length / all.length : 0;
+    };
+    const wrong = categories
+      .flatMap((c) => c.items)
+      .filter(
+        (item: any) =>
+          letters(item.name).length > 0 &&
+          latinShare(item.name) < 0.5 &&
+          (item.description || item.descriptionEn) &&
+          latinShare(item.description || '') > 0.6,
+      );
+    if (wrong.length === 0) return;
+
+    const target = language && language.trim() ? language.trim() : 'the same language as the dish names';
+    for (let i = 0; i < wrong.length; i += 40) {
+      const batch = wrong.slice(i, i + 40);
+      try {
+        const data = await callGemini({
+          contents: [
+            {
+              parts: [
+                {
+                  text: `Translate each food description into ${target}, using its native script. Keep it short, appetizing and natural. Return ONLY a JSON array of strings in the same order, with exactly ${batch.length} entries.\n${JSON.stringify(batch.map((item: any) => item.description || item.descriptionEn))}`,
+                },
+              ],
+            },
+          ],
+          generationConfig: { temperature: 0.2, responseMimeType: 'application/json', maxOutputTokens: 4096 },
+        });
+        const text = (data?.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || '').join('');
+        const translated = JSON.parse(text);
+        if (Array.isArray(translated) && translated.length === batch.length) {
+          batch.forEach((item: any, index: number) => {
+            const value = String(translated[index] || '').trim();
+            if (value) {
+              item.descriptionEn = item.descriptionEn || item.description;
+              item.description = value;
+            }
+          });
+        }
+      } catch (err: any) {
+        this.logger.warn(`Could not translate descriptions back to the menu language: ${err.message}`);
+      }
+    }
+  }
+
   async enrichMenu(categories: any[]) {
-    return Promise.all(
-      categories.map(async (cat) => {
-        const enrichedItems = await Promise.all(
-          (cat.items || []).map(async (item: any) => {
-            let desc = item.description?.trim();
-            if (!desc) {
-              desc = `Delicious freshly prepared ${item.name} made with authentic ingredients.`;
-            }
-
-            let imgUrl = item.imageUrl;
-            if (!imgUrl) {
-              const imgResult = await this.findDishImage(item.name);
-              imgUrl = imgResult.imageUrl;
-            }
-
-            return {
-              name: item.name,
-              price: Number(item.price) || 0,
-              description: desc,
-              imageUrl: imgUrl,
-            };
-          }),
-        );
-
-        return {
-          name: cat.name,
-          items: enrichedItems,
-        };
-      }),
+    const flat = categories.flatMap((cat) =>
+      (cat.items || []).map((item: any) => ({ item, category: cat.name })),
     );
+    const missing = flat.filter(({ item }) => !item.imageUrl);
+    const found = await this.imageSearch.findForDishes(
+      missing.map(({ item, category }) => ({
+        name: String(item.name),
+        searchName: item.searchName,
+        category,
+      })),
+    );
+    const images = new Map(missing.map((m, i) => [m.item, found[i]]));
+
+    return categories.map((cat) => ({
+      name: cat.name,
+      nameEn: cat.nameEn || '',
+      items: (cat.items || []).map((item: any) => ({
+        name: item.name,
+        nameEn: item.nameEn || '',
+        descriptionEn: item.descriptionEn || '',
+        price: Number(item.price) || 0,
+        description:
+          item.description?.trim() ||
+          item.descriptionEn?.trim() ||
+          `Delicious freshly prepared ${item.name} made with authentic ingredients.`,
+        ...(images.get(item) || {
+          imageUrl: item.imageUrl,
+          imageStatus: 'provided',
+          imageCandidates: [],
+        }),
+      })),
+    }));
   }
 
   /**
@@ -658,22 +601,7 @@ Do NOT include markdown backticks (\`\`\`json), comments, or introductory text. 
     const branchSlug = await this.generateUniqueBranchSlug(`${dto.restaurantName} main`);
     const currency = dto.currency || 'INR';
 
-    // Persist external dish images to local disk before transaction (best-effort)
-    if (dto.categories && dto.categories.length > 0) {
-      for (const catDto of dto.categories) {
-        await Promise.all(
-          (catDto.items || []).map(async (item) => {
-            if (item.imageUrl && item.imageUrl.startsWith('http')) {
-              try {
-                item.imageUrl = await this.storageService.downloadAndStoreUrl(item.imageUrl, 'products');
-              } catch {
-                // Keep original URL if local image caching fails
-              }
-            }
-          }),
-        );
-      }
-    }
+    if (dto.categories) await this.persistImages(dto.categories);
 
     // Pre-hash staff password outside transaction to avoid wasting transaction time
     let staffEmail: string | null = null;
@@ -684,8 +612,10 @@ Do NOT include markdown backticks (\`\`\`json), comments, or introductory text. 
       staffPasswordHash = await bcrypt.hash(staffPasswordToHash, 10);
     }
 
-    return this.prisma.$transaction(
+    const generate: string[] = [];
+    const result = await this.prisma.$transaction(
       async (tx) => {
+      generate.length = 0;
       // 1. Create Restaurant with initial 100 free credits
       const restaurant = await tx.restaurant.create({
         data: {
@@ -696,7 +626,7 @@ Do NOT include markdown backticks (\`\`\`json), comments, or introductory text. 
           creditBalance: 100,
           paymentConfig: {
             enableCash: true,
-            serviceType: dto.serviceType || 'BOTH',
+            serviceType: dto.serviceType || 'DINE_IN',
           },
         },
       });
@@ -718,6 +648,11 @@ Do NOT include markdown backticks (\`\`\`json), comments, or introductory text. 
           name: `${dto.restaurantName} - Main Store`,
           slug: branchSlug,
           currency,
+          address: dto.address?.trim() || null,
+          latitude: dto.latitude,
+          longitude: dto.longitude,
+          orderRadiusMeters: dto.orderRadiusMeters,
+          geofenceEnabled: dto.geofenceEnabled,
           isActive: true,
         },
       });
@@ -734,6 +669,7 @@ Do NOT include markdown backticks (\`\`\`json), comments, or introductory text. 
               restaurantId: restaurant.id,
               name: catDto.name,
               sortOrder: i,
+              translations: this.englishTranslation(catDto.name, catDto.nameEn) as any,
             },
           });
           categoriesCreated++;
@@ -747,9 +683,12 @@ Do NOT include markdown backticks (\`\`\`json), comments, or introductory text. 
                 description: itemDto.description || '',
                 basePrice: Number(itemDto.price) || 0,
                 imageUrl: itemDto.imageUrl || null,
+                imageCredit: itemDto.imageCredit ? { ...itemDto.imageCredit } : undefined,
+                translations: this.englishTranslation(itemDto.name, itemDto.nameEn, itemDto.description, itemDto.descriptionEn) as any,
               },
             });
             productsCreated++;
+            if (itemDto.generateImage) generate.push(product.id);
 
             // Link to Branch
             await tx.branchProduct.create({
@@ -796,10 +735,7 @@ Do NOT include markdown backticks (\`\`\`json), comments, or introductory text. 
             role: dto.staffRole || 'CASHIER',
             pinCode: dto.staffPin || '1234',
             assignedBranches: ['ALL'],
-            permissions: {
-              canConfirmOrders: true,
-              canViewKds: true,
-            },
+            permissions: permissionsForRole(dto.staffRole || 'CASHIER'),
           },
         });
       }
@@ -837,6 +773,9 @@ Do NOT include markdown backticks (\`\`\`json), comments, or introductory text. 
     },
     { maxWait: 10000, timeout: 60000 },
     );
+
+    const aiImages = await this.queueImages(ownerId, result.restaurant.id, generate);
+    return { ...result, aiImages };
     } catch (err: any) {
       this.logger.error(`Quick Setup failed for owner=${ownerId}: ${err?.message}`, err?.stack);
       if (err instanceof BadRequestException) {
@@ -926,7 +865,7 @@ Do NOT include markdown backticks (\`\`\`json), comments, or introductory text. 
   }
 
   async translateMenu(restaurantId: string, targetLanguages: string[]) {
-    const apiKey = this.getGeminiKey();
+    const apiKey = getGeminiKey();
 
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { id: restaurantId },
@@ -1004,7 +943,7 @@ Return strictly a JSON object with:
   ]
 }`;
 
-          const data = await this.callGemini({
+          const data = await callGemini({
             contents: [{ parts: [{ text: prompt }] }],
             generationConfig: {
               temperature: 0.3,
@@ -1085,6 +1024,25 @@ Return strictly a JSON object with:
   }
 
   // Manual update for product translation override
+  /** Translations may only be changed by someone who can edit that restaurant's menu */
+  async assertTranslationAccess(
+    userId: string,
+    target: { restaurantId?: string; productId?: string; categoryId?: string },
+  ) {
+    let restaurantId = target.restaurantId;
+    if (target.productId) {
+      restaurantId = (
+        await this.prisma.product.findUnique({ where: { id: target.productId }, select: { restaurantId: true } })
+      )?.restaurantId;
+    } else if (target.categoryId) {
+      restaurantId = (
+        await this.prisma.category.findUnique({ where: { id: target.categoryId }, select: { restaurantId: true } })
+      )?.restaurantId;
+    }
+    if (!restaurantId) throw new NotFoundException('Menu item not found');
+    await this.imageJobs.assertMenuAccess(userId, restaurantId);
+  }
+
   async updateProductTranslation(
     productId: string,
     langCode: string,

@@ -8,16 +8,68 @@ import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../common/storage/storage.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import { Prisma } from '@prisma/client';
+import { isStockPhotoUrl } from '../common/storage/dish-image.util';
+import { AiImageJobService, QueueResult } from '../ai/images/ai-image-job.service';
+import { ImageSearchService, PhotoCredit } from '../ai/images/image-search.service';
 
 @Injectable()
 export class ProductsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storageService: StorageService,
+    private readonly imageJobs: AiImageJobService,
+    private readonly imageSearch: ImageSearchService,
   ) {}
 
+  // Accepts a stored product path or a web URL; web images other than stock photos are saved locally
+  private async resolveImageUrl(imageUrl: string): Promise<string> {
+    if (/^https?:\/\//.test(imageUrl)) {
+      return this.storageService.persistDishImageUrl(imageUrl);
+    }
+    if (/^(\/uploads\/)?products\/[\w.-]+$/.test(imageUrl)) return imageUrl;
+    throw new BadRequestException('Image URL is not valid');
+  }
+
+  // Credit is kept only for hotlinked stock photos; using one is reported to the provider
+  private stockCredit(imageUrl: string | null | undefined, raw?: string): PhotoCredit | null {
+    if (!raw || !imageUrl || !isStockPhotoUrl(imageUrl)) return null;
+    try {
+      const { source, name, link, downloadLocation } = JSON.parse(raw);
+      if (typeof name !== 'string' || typeof link !== 'string') return null;
+      const credit: PhotoCredit = {
+        source: source === 'pexels' ? 'pexels' : 'unsplash',
+        name,
+        link,
+        downloadLocation,
+      };
+      void this.imageSearch.trackDownload(credit);
+      return credit;
+    } catch {
+      return null;
+    }
+  }
+
+  // The dish is already saved, so a queueing problem is only reported
+  private async queueAiImage(
+    userId: string,
+    restaurantId: string,
+    productId: string,
+  ): Promise<QueueResult> {
+    try {
+      return await this.imageJobs.queue(userId, restaurantId, [productId]);
+    } catch (err: any) {
+      return {
+        jobId: null,
+        queued: 0,
+        skipped: [],
+        message: `Dish saved, but the AI photo was not queued: ${err.message}`,
+      };
+    }
+  }
+
   // 1. Create product under a restaurant concept and seed BranchProduct for all existing branches
-  async create(createDto: CreateProductDto, file?: Express.Multer.File) {
+  async create(createDto: CreateProductDto, file?: Express.Multer.File, userId?: string) {
     // Verify restaurant exists
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { id: createDto.restaurantId, isDeleted: false },
@@ -37,10 +89,13 @@ export class ProductsService {
     }
 
     // Handle image file
-    let imageUrl = createDto.imageUrl;
+    let imageUrl: string | undefined;
     if (file) {
       imageUrl = await this.storageService.uploadFile(file, 'products');
+    } else if (createDto.imageUrl) {
+      imageUrl = await this.resolveImageUrl(createDto.imageUrl);
     }
+    const credit = file ? null : this.stockCredit(imageUrl, createDto.imageCredit);
 
     // Create the master product
     const product = await this.prisma.product.create({
@@ -51,6 +106,7 @@ export class ProductsService {
         description: createDto.description,
         basePrice: createDto.basePrice,
         imageUrl,
+        imageCredit: credit ? { ...credit } : undefined,
       },
       include: {
         category: { select: { id: true, name: true } },
@@ -75,6 +131,10 @@ export class ProductsService {
       });
     }
 
+    if (createDto.generateImage === 'true' && userId) {
+      const aiImage = await this.queueAiImage(userId, product.restaurantId, product.id);
+      return { ...product, aiImage };
+    }
     return product;
   }
 
@@ -164,7 +224,12 @@ export class ProductsService {
   }
 
   // 4. Update product details (and optionally replace image)
-  async update(id: string, updateDto: UpdateProductDto, file?: Express.Multer.File) {
+  async update(
+    id: string,
+    updateDto: UpdateProductDto,
+    file?: Express.Multer.File,
+    userId?: string,
+  ) {
     const product = await this.findOne(id);
 
     if (updateDto.categoryId && updateDto.categoryId !== product.categoryId) {
@@ -178,25 +243,44 @@ export class ProductsService {
       }
     }
 
-    let imageUrl = updateDto.imageUrl;
-    if (file) {
-      if (product.imageUrl) {
-        await this.storageService.deleteFile(product.imageUrl);
-      }
-      imageUrl = await this.storageService.uploadFile(file, 'products');
-    }
+    const { imageUrl: requested, imageCredit, generateImage, ...fields } = updateDto;
 
-    return this.prisma.product.update({
+    // undefined = keep the photo, null = remove it
+    let imageUrl: string | null | undefined;
+    if (file) {
+      imageUrl = await this.storageService.uploadFile(file, 'products');
+    } else if (requested === '') {
+      imageUrl = null;
+    } else if (requested !== undefined && requested !== product.imageUrl) {
+      imageUrl = await this.resolveImageUrl(requested);
+    }
+    const credit = file ? null : this.stockCredit(imageUrl, imageCredit);
+
+    const updated = await this.prisma.product.update({
       where: { id },
       data: {
-        ...updateDto,
-        ...(imageUrl !== undefined ? { imageUrl } : {}),
+        ...fields,
+        ...(imageUrl !== undefined
+          ? { imageUrl, imageCredit: credit ? { ...credit } : Prisma.DbNull }
+          : {}),
       },
       include: {
         category: { select: { id: true, name: true } },
         branchProducts: true,
       },
     });
+
+    // Remove the replaced file unless another dish still shows it
+    if (imageUrl !== undefined && product.imageUrl && product.imageUrl !== imageUrl) {
+      const stillUsed = await this.prisma.product.count({ where: { imageUrl: product.imageUrl } });
+      if (stillUsed === 0) await this.storageService.deleteFile(product.imageUrl);
+    }
+
+    if (generateImage === 'true' && userId) {
+      const aiImage = await this.queueAiImage(userId, updated.restaurantId, updated.id);
+      return { ...updated, aiImage };
+    }
+    return updated;
   }
 
   // 5. Soft-delete a product

@@ -11,7 +11,8 @@ export type ColorTheme =
   | 'emerald'
   | 'slate'
   | 'navy'
-  | 'mono';
+  | 'mono'
+  | 'custom';
 
 // Center Emblem Options
 export type CenterIconType = 'logo' | 'cutlery' | 'coffee' | 'pizza' | 'bar' | 'none';
@@ -23,6 +24,10 @@ export interface StandeeDesignSettings {
   eyePattern: QREyePattern;
   shape: QRShape;
   centerIcon: CenterIconType;
+  /** Own QR colour (hex). Empty means the colours of the selected theme. */
+  qrColor?: string | null;
+  /** Card colour used when selectedTheme is 'custom' */
+  themeColor?: string | null;
 }
 
 export const DEFAULT_STANDEE_DESIGN: StandeeDesignSettings = {
@@ -32,6 +37,8 @@ export const DEFAULT_STANDEE_DESIGN: StandeeDesignSettings = {
   eyePattern: 'squircle',
   shape: 'square',
   centerIcon: 'cutlery',
+  qrColor: null,
+  themeColor: null,
 };
 
 export function getSavedStandeeDesign(branchId?: string | null): StandeeDesignSettings {
@@ -47,6 +54,8 @@ export function getSavedStandeeDesign(branchId?: string | null): StandeeDesignSe
         eyePattern: parsed.eyePattern || DEFAULT_STANDEE_DESIGN.eyePattern,
         shape: parsed.shape || DEFAULT_STANDEE_DESIGN.shape,
         centerIcon: parsed.centerIcon || DEFAULT_STANDEE_DESIGN.centerIcon,
+        qrColor: /^#[0-9a-f]{6}$/i.test(parsed.qrColor || '') ? parsed.qrColor : null,
+        themeColor: /^#[0-9a-f]{6}$/i.test(parsed.themeColor || '') ? parsed.themeColor : null,
       };
     }
   } catch (e) {
@@ -76,6 +85,8 @@ export function saveStandeeDesign(
 
 export interface ThemeConfig {
   name: string;
+  /** Colours for the card background of a custom theme; the preset themes use ready-made classes */
+  cardVars?: { a: string; b: string; c: string };
   bgGradient: string;
   cardBg: string;
   primaryColor: string;
@@ -88,7 +99,7 @@ export interface ThemeConfig {
   borderGlow: string;
 }
 
-export const THEME_CONFIGS: Record<ColorTheme, ThemeConfig> = {
+export const THEME_CONFIGS = {
   terracotta: {
     name: 'Warm Flame',
     bgGradient: 'from-amber-600 via-orange-600 to-rose-700',
@@ -149,7 +160,62 @@ export const THEME_CONFIGS: Record<ColorTheme, ThemeConfig> = {
     accentPill: 'bg-white/15 text-white backdrop-blur-md border border-white/20',
     borderGlow: 'shadow-[0_20px_50px_rgba(24,24,27,0.3)]',
   },
-};
+} as Record<ColorTheme, ThemeConfig>;
+
+export const DEFAULT_CUSTOM_THEME_COLOR = '#7c3aed';
+
+function hexToHsl(hex: string): [number, number, number] {
+  const n = parseInt(hex.replace('#', ''), 16);
+  const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2;
+  const d = max - min;
+  if (d === 0) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [(h * 60 + 360) % 360, s, l];
+}
+
+function hslToHex(h: number, s: number, l: number): string {
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  const to = (v: number) => Math.round((v + m) * 255).toString(16).padStart(2, '0');
+  return `#${to(r)}${to(g)}${to(b)}`;
+}
+
+/**
+ * Builds a full theme from one chosen colour. The text on the cards is white, so very light
+ * colours are darkened until it stays readable.
+ */
+export function deriveTheme(hex: string): ThemeConfig {
+  const base = /^#[0-9a-f]{6}$/i.test(hex) ? hex : DEFAULT_CUSTOM_THEME_COLOR;
+  const [h, s, l] = hexToHsl(base);
+  const light = Math.min(l, 0.45);
+  const primary = hslToHex(h, s, light);
+  const deep = hslToHex(h, s, Math.max(0.12, light - 0.14));
+  const bright = hslToHex(h, s, Math.min(0.6, light + 0.08));
+  return {
+    name: 'Custom colour',
+    cardVars: { a: bright, b: primary, c: deep },
+    bgGradient: '',
+    cardBg: 'sd-custom-card',
+    primaryColor: primary,
+    secondaryColor: deep,
+    qrGradient: { color1: primary, color2: deep },
+    accentPill: 'bg-white/20 text-white backdrop-blur-md border border-white/30',
+    borderGlow: 'shadow-2xl',
+  };
+}
+
+// Listed last, so the "Custom colour" tile comes after the presets
+THEME_CONFIGS.custom = deriveTheme(DEFAULT_CUSTOM_THEME_COLOR);
+
+/** The theme to draw with: a preset, or one built from the owner's own colour */
+export function resolveTheme(theme: ColorTheme, customColor?: string | null): ThemeConfig {
+  if (theme === 'custom') return deriveTheme(customColor || DEFAULT_CUSTOM_THEME_COLOR);
+  return THEME_CONFIGS[theme] || THEME_CONFIGS.terracotta;
+}
 
 export interface RenderStandeeOptions {
   width?: number;
@@ -162,6 +228,10 @@ export interface RenderStandeeOptions {
   customerUrl: string;
   qrImg: HTMLImageElement;
   centerIcon?: CenterIconType;
+  /** The owner's own card colour, used with the 'custom' theme */
+  themeColor?: string | null;
+  /** Brand logo drawn in the centre when the icon is 'logo' */
+  logoImage?: HTMLImageElement | null;
 }
 
 export function getCenterIconEmoji(centerIcon: CenterIconType): string {
@@ -188,6 +258,7 @@ export function drawCenterEmblem(
   size: number,
   centerIcon: CenterIconType = 'cutlery',
   primaryColor: string = '#ea580c',
+  logoImage?: HTMLImageElement | null,
 ) {
   if (centerIcon === 'none') return;
 
@@ -199,6 +270,21 @@ export function drawCenterEmblem(
   ctx.strokeStyle = primaryColor;
   ctx.lineWidth = 4;
   ctx.stroke();
+
+  if (centerIcon === 'logo' && logoImage && logoImage.naturalWidth) {
+    // Fit the logo inside the round badge without stretching it
+    const room = size * 0.78;
+    const scale = Math.min(room / logoImage.naturalWidth, room / logoImage.naturalHeight);
+    const w = logoImage.naturalWidth * scale;
+    const h = logoImage.naturalHeight * scale;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, size / 2 - 4, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(logoImage, cx - w / 2, cy - h / 2, w, h);
+    ctx.restore();
+    return;
+  }
 
   const emoji = getCenterIconEmoji(centerIcon);
   if (emoji) {
@@ -246,7 +332,7 @@ export function renderStandeeToCanvas(
   const poweredByText = brand.poweredByText || `Powered by ${brand.appName || 'InstaDine'}`;
   const showPoweredBy = brand.showPoweredByBadge !== false;
   const brandTitle = brand.appName || 'InstaDine';
-  const currentTheme = THEME_CONFIGS[colorTheme] || THEME_CONFIGS.terracotta;
+  const currentTheme = resolveTheme(colorTheme, options.themeColor);
 
   const drawRoundRect = (
     x: number,
@@ -309,7 +395,7 @@ export function renderStandeeToCanvas(
     ctx.stroke();
 
     ctx.drawImage(qrImg, width / 2 - 300, 500, 600, 600);
-    drawCenterEmblem(ctx, width / 2, 800, 130, centerIcon, '#d97706');
+    drawCenterEmblem(ctx, width / 2, 800, 130, centerIcon, '#d97706', options.logoImage);
 
     ctx.fillStyle = '#fef3c7';
     ctx.font = 'bold 42px "Times New Roman", Georgia, serif';
@@ -363,7 +449,7 @@ export function renderStandeeToCanvas(
     ctx.stroke();
 
     ctx.drawImage(qrImg, width / 2 - 300, qrBoxY + 40, 600, 600);
-    drawCenterEmblem(ctx, width / 2, qrBoxY + 340, 130, centerIcon, currentTheme.primaryColor);
+    drawCenterEmblem(ctx, width / 2, qrBoxY + 340, 130, centerIcon, currentTheme.primaryColor, options.logoImage);
 
     const stepsY = qrBoxY + 740;
     ctx.fillStyle = '#ffffff';
@@ -418,7 +504,7 @@ export function renderStandeeToCanvas(
     }
 
     ctx.drawImage(qrImg, width / 2 - 260, height / 2 - 210, 520, 520);
-    drawCenterEmblem(ctx, width / 2, height / 2 + 50, 115, centerIcon, currentTheme.primaryColor);
+    drawCenterEmblem(ctx, width / 2, height / 2 + 50, 115, centerIcon, currentTheme.primaryColor, options.logoImage);
 
     ctx.fillStyle = '#0f172a';
     ctx.font = 'bold 34px -apple-system, BlinkMacSystemFont, sans-serif';
@@ -474,7 +560,7 @@ export function renderStandeeToCanvas(
     ctx.stroke();
 
     ctx.drawImage(qrImg, width / 2 - 300, 460, 600, 600);
-    drawCenterEmblem(ctx, width / 2, 760, 130, centerIcon, currentTheme.primaryColor);
+    drawCenterEmblem(ctx, width / 2, 760, 130, centerIcon, currentTheme.primaryColor, options.logoImage);
 
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 44px -apple-system, BlinkMacSystemFont, sans-serif';

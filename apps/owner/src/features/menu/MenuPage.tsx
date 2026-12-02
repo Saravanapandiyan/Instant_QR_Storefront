@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   UtensilsCrossed,
@@ -8,8 +9,8 @@ import {
   Trash2,
   MoreHorizontal,
   Store,
-  Sparkles,
   Globe,
+  Loader2,
 } from 'lucide-react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { Button, ConfirmModal, toast } from '../../components/ui';
@@ -24,6 +25,9 @@ import { CategoryModal } from './components/CategoryModal';
 import { DishModal } from './components/DishModal';
 import { BranchMatrixTable } from './components/BranchMatrixTable';
 import { AiMenuImportModal } from './components/AiMenuImportModal';
+import { AiPhotoToolbar } from '../ai-images/AiPhotoToolbar';
+import { useAiImageJobs } from '../ai-images/hooks';
+import { PhotoViewer } from '../ai-images/DishThumb';
 import { TranslateMenuModal } from './components/TranslateMenuModal';
 import { getMediaUrl, cn } from '../../lib/utils';
 import { ROUTES } from '../../constants/routes';
@@ -31,6 +35,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import type { Category, Product } from './api/menu-api';
 
 export const MenuPage: React.FC = () => {
+  const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { activeRestaurantId, setActiveRestaurantId } = useActiveStore();
@@ -53,6 +58,10 @@ export const MenuPage: React.FC = () => {
   const activeRestaurant =
     restaurants.find((r) => r.id === targetRestaurantId) || restaurants[0];
   const effectiveRestaurantId = activeRestaurant?.id || '';
+  // Dishes whose AI photo is still being made show a spinner on their picture
+  const aiJobs = useAiImageJobs(effectiveRestaurantId, Boolean(effectiveRestaurantId));
+  const aiPending = new Set(aiJobs?.pendingProductIds || []);
+  const [viewingPhoto, setViewingPhoto] = useState<{ name: string; src: string; dish: Product } | null>(null);
 
   // Local State
   const [searchQuery, setSearchQuery] = useState('');
@@ -172,15 +181,23 @@ export const MenuPage: React.FC = () => {
     setIsDishModalOpen(true);
   };
 
+  const reportAiImage = (result?: { queued: number; message: string }) => {
+    if (!result) return;
+    (result.queued ? toast.success : toast.error)(result.message);
+    void queryClient.invalidateQueries({ queryKey: ['ai-image-jobs'] });
+  };
+
   const handleSaveDish = async (formData: FormData) => {
     if (editingDish) {
-      await updateProduct({ id: editingDish.id, data: formData });
+      const saved: any = await updateProduct({ id: editingDish.id, data: formData });
       await refetchProducts();
       toast.success(`Dish "${editingDish.name}" updated!`, 'Saved');
+      reportAiImage(saved?.aiImage);
     } else {
-      await createProduct(formData);
+      const saved: any = await createProduct(formData);
       await refetchProducts();
       toast.success('New dish added to catalog!', 'Created');
+      reportAiImage(saved?.aiImage);
     }
     setIsDishModalOpen(false);
   };
@@ -347,7 +364,7 @@ export const MenuPage: React.FC = () => {
                       onClick={() => setIsAiImportModalOpen(true)}
                       className="flex-1 sm:flex-initial justify-center h-9 px-3 rounded-[8px] bg-primary/10 hover:bg-primary/20 text-primary border border-primary/30 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
                     >
-                      <Sparkles size={13} className="text-primary shrink-0" /> AI Menu Import
+                      AI Menu Import
                     </button>
                     <button
                       type="button"
@@ -369,6 +386,10 @@ export const MenuPage: React.FC = () => {
                   </div>
                 )}
               </div>
+
+              {can('menu', 'edit') && (
+                <AiPhotoToolbar restaurantId={effectiveRestaurantId} products={products} />
+              )}
 
               {/* Row 2: Stock Counter Pills */}
               <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-border/60">
@@ -532,10 +553,34 @@ export const MenuPage: React.FC = () => {
                             const isAvailableMaster =
                               inStockCount > 0 || restaurantBranches.length === 0;
 
+                            // Used by both the switch and a click on the row
+                            const toggleAvailability = async () => {
+                              if (!can('menu', 'toggleStock')) return;
+                              const branchIds = restaurantBranches.map((b) => b.id);
+                              if (branchIds.length === 0) return;
+                              await toggleMasterProductAvailability({
+                                productId: dish.id,
+                                isAvailable: !isAvailableMaster,
+                                branchIds,
+                              });
+                            };
+
                             return (
                               <div
                                 key={dish.id}
-                                onClick={() => setSelectedPreviewDishId(dish.id)}
+                                onClick={() => {
+                                  setSelectedPreviewDishId(dish.id);
+                                  // Clicking the row switches the dish between available and sold out.
+                                  // The photo, the switch and the menu button stop the click themselves.
+                                  void toggleAvailability();
+                                }}
+                                title={
+                                  can('menu', 'toggleStock')
+                                    ? isAvailableMaster
+                                      ? 'Click to mark sold out'
+                                      : 'Click to mark available'
+                                    : undefined
+                                }
                                 className={cn(
                                   'p-3 rounded-[12px] bg-surface border transition-all cursor-pointer flex items-center justify-between gap-3 shadow-2xs group',
                                   isSelected
@@ -545,7 +590,22 @@ export const MenuPage: React.FC = () => {
                               >
                                 {/* Left: Food thumbnail + Name + Description */}
                                 <div className="flex items-center gap-3 min-w-0 flex-1">
-                                  <div className="w-12 h-12 rounded-[10px] bg-amber-600 overflow-hidden shrink-0 flex items-center justify-center text-white font-bold text-sm shadow-2xs">
+                                  <button
+                                    type="button"
+                                    title={
+                                      aiPending.has(dish.id)
+                                        ? 'AI photo is being made'
+                                        : imageSrc
+                                          ? 'View photo'
+                                          : 'Add a photo'
+                                    }
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (imageSrc) setViewingPhoto({ name: dish.name, src: imageSrc, dish });
+                                      else handleOpenEditDish(dish);
+                                    }}
+                                    className="relative w-12 h-12 rounded-[10px] bg-amber-600 overflow-hidden shrink-0 flex items-center justify-center text-white font-bold text-sm shadow-2xs cursor-pointer"
+                                  >
                                     {imageSrc ? (
                                       <img
                                         src={imageSrc}
@@ -555,7 +615,17 @@ export const MenuPage: React.FC = () => {
                                     ) : (
                                       <span>{dish.name.slice(0, 1)}</span>
                                     )}
-                                  </div>
+                                    {aiPending.has(dish.id) && (
+                                      <span
+                                        role="status"
+                                        aria-label="AI photo is being made"
+                                        className="absolute inset-0 bg-black/55 flex flex-col items-center justify-center gap-0.5"
+                                      >
+                                        <Loader2 className="w-4 h-4 animate-spin text-white" />
+                                        <span className="text-[8px] font-bold text-white leading-none">AI</span>
+                                      </span>
+                                    )}
+                                  </button>
 
                                   <div className="min-w-0 flex-1">
                                     <div className="flex items-center gap-1.5">
@@ -621,16 +691,7 @@ export const MenuPage: React.FC = () => {
                                     disabled={!can('menu', 'toggleStock')}
                                     onClick={async (e) => {
                                       e.stopPropagation();
-                                      if (!can('menu', 'toggleStock')) return;
-                                      const nextState = !isAvailableMaster;
-                                      const branchIds = restaurantBranches.map((b) => b.id);
-                                      if (branchIds.length > 0) {
-                                        await toggleMasterProductAvailability({
-                                          productId: dish.id,
-                                          isAvailable: nextState,
-                                          branchIds,
-                                        });
-                                      }
+                                      await toggleAvailability();
                                     }}
                                     className={cn(
                                       'relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
@@ -784,6 +845,15 @@ export const MenuPage: React.FC = () => {
         confirmText="Delete Category"
         variant="danger"
       />
+      {viewingPhoto && (
+        <PhotoViewer
+          item={{ name: viewingPhoto.name }}
+          src={viewingPhoto.src}
+          onClose={() => setViewingPhoto(null)}
+          onChange={() => handleOpenEditDish(viewingPhoto.dish)}
+        />
+      )}
+
       {/* AI Menu Import Modal */}
       <AiMenuImportModal
         isOpen={isAiImportModalOpen}

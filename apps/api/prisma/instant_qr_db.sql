@@ -1426,3 +1426,197 @@ GRANT ALL ON SCHEMA public TO PUBLIC;
 
 \unrestrict oGphHUq8oLDWDAsccpUjYMTJtsiFKH4hpWr9GdVmPtUi02w7ZnbcKq9yZCMzC3q
 
+
+--
+-- AI dish photo generation (safe to re-run)
+--
+
+ALTER TABLE public.products ADD COLUMN IF NOT EXISTS "imageCredit" jsonb;
+ALTER TABLE public.credit_ledger ADD COLUMN IF NOT EXISTS "idempotencyKey" text;
+CREATE UNIQUE INDEX IF NOT EXISTS "credit_ledger_idempotencyKey_key" ON public.credit_ledger("idempotencyKey");
+
+
+CREATE TABLE IF NOT EXISTS public."ai_image_jobs" (
+    "id" TEXT NOT NULL,
+    "ownerId" TEXT NOT NULL,
+    "restaurantId" TEXT NOT NULL,
+    "idempotencyKey" TEXT,
+    "queueResult" JSONB,
+    "status" TEXT NOT NULL DEFAULT 'PENDING',
+    "total" INTEGER NOT NULL DEFAULT 0,
+    "completed" INTEGER NOT NULL DEFAULT 0,
+    "failed" INTEGER NOT NULL DEFAULT 0,
+    "skipped" INTEGER NOT NULL DEFAULT 0,
+    "creditsPerImage" INTEGER NOT NULL DEFAULT 0,
+    "seenAt" TIMESTAMP(3),
+    "completedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ai_image_jobs_pkey" PRIMARY KEY ("id")
+);
+
+CREATE TABLE IF NOT EXISTS public."ai_image_tasks" (
+    "id" TEXT NOT NULL,
+    "jobId" TEXT NOT NULL,
+    "ownerId" TEXT NOT NULL,
+    "restaurantId" TEXT NOT NULL,
+    "productId" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "previousImageUrl" TEXT,
+    "prompt" TEXT NOT NULL,
+    "leaderId" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'QUEUED',
+    "selectedProvider" TEXT,
+    "provider" TEXT,
+    "model" TEXT,
+    "attempts" INTEGER NOT NULL DEFAULT 0,
+    "providerAttempts" INTEGER NOT NULL DEFAULT 0,
+    "exhaustedProviders" TEXT[] DEFAULT ARRAY[]::TEXT[],
+    "activeKey" TEXT,
+    "leaseToken" TEXT,
+    "leaseUntil" TIMESTAMP(3),
+    "runAfter" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "deadlineAt" TIMESTAMP(3) NOT NULL,
+    "batchId" TEXT,
+    "providerRequestId" TEXT,
+    "stagedPath" TEXT,
+    "imageUrl" TEXT,
+    "startedAt" TIMESTAMP(3),
+    "completedAt" TIMESTAMP(3),
+    "durationMs" INTEGER,
+    "costUsd" DOUBLE PRECISION NOT NULL DEFAULT 0,
+    "costConfirmed" BOOLEAN NOT NULL DEFAULT false,
+    "creditsReserved" INTEGER NOT NULL DEFAULT 0,
+    "creditState" TEXT NOT NULL DEFAULT 'NONE',
+    "errorKind" TEXT,
+    "error" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ai_image_tasks_pkey" PRIMARY KEY ("id")
+);
+
+CREATE TABLE IF NOT EXISTS public."ai_image_attempts" (
+    "id" TEXT NOT NULL,
+    "taskId" TEXT,
+    "provider" TEXT NOT NULL,
+    "model" TEXT NOT NULL,
+    "mode" TEXT NOT NULL,
+    "outcome" TEXT NOT NULL DEFAULT 'STARTED',
+    "errorKind" TEXT,
+    "error" TEXT,
+    "costUsd" DOUBLE PRECISION NOT NULL DEFAULT 0,
+    "costConfirmed" BOOLEAN NOT NULL DEFAULT false,
+    "credentialVersion" INTEGER NOT NULL DEFAULT 1,
+    "isRetry" BOOLEAN NOT NULL DEFAULT false,
+    "isFallback" BOOLEAN NOT NULL DEFAULT false,
+    "durationMs" INTEGER,
+    "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "finishedAt" TIMESTAMP(3),
+
+    CONSTRAINT "ai_image_attempts_pkey" PRIMARY KEY ("id")
+);
+
+CREATE TABLE IF NOT EXISTS public."ai_image_batches" (
+    "id" TEXT NOT NULL,
+    "provider" TEXT NOT NULL,
+    "model" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'SUBMITTING',
+    "handle" TEXT,
+    "credentials" TEXT NOT NULL,
+    "credentialVersion" INTEGER NOT NULL DEFAULT 1,
+    "leaseToken" TEXT,
+    "leaseUntil" TIMESTAMP(3),
+    "nextPollAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "error" TEXT,
+    "submittedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ai_image_batches_pkey" PRIMARY KEY ("id")
+);
+
+CREATE TABLE IF NOT EXISTS public."ai_image_provider_states" (
+    "provider" TEXT NOT NULL,
+    "breaker" TEXT NOT NULL DEFAULT 'CLOSED',
+    "failures" INTEGER NOT NULL DEFAULT 0,
+    "openCount" INTEGER NOT NULL DEFAULT 0,
+    "openUntil" TIMESTAMP(3),
+    "errorKind" TEXT,
+    "reason" TEXT,
+    "probeTaskId" TEXT,
+    "probeUntil" TIMESTAMP(3),
+    "credentialVersion" INTEGER NOT NULL DEFAULT 1,
+    "validatedVersion" INTEGER,
+    "validatedAt" TIMESTAMP(3),
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "ai_image_provider_states_pkey" PRIMARY KEY ("provider")
+);
+
+CREATE TABLE IF NOT EXISTS public."image_search_cache" (
+    "key" TEXT NOT NULL,
+    "candidates" JSONB NOT NULL,
+    "bestIndex" INTEGER,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "image_search_cache_pkey" PRIMARY KEY ("key")
+);
+
+CREATE INDEX IF NOT EXISTS "ai_image_jobs_status_idx" ON public."ai_image_jobs"("status");
+
+CREATE INDEX IF NOT EXISTS "ai_image_jobs_ownerId_createdAt_idx" ON public."ai_image_jobs"("ownerId", "createdAt");
+
+CREATE UNIQUE INDEX IF NOT EXISTS "ai_image_jobs_restaurantId_idempotencyKey_key" ON public."ai_image_jobs"("restaurantId", "idempotencyKey");
+
+CREATE UNIQUE INDEX IF NOT EXISTS "ai_image_tasks_activeKey_key" ON public."ai_image_tasks"("activeKey");
+
+CREATE INDEX IF NOT EXISTS "ai_image_tasks_status_runAfter_idx" ON public."ai_image_tasks"("status", "runAfter");
+
+CREATE INDEX IF NOT EXISTS "ai_image_tasks_jobId_idx" ON public."ai_image_tasks"("jobId");
+
+CREATE INDEX IF NOT EXISTS "ai_image_tasks_restaurantId_status_idx" ON public."ai_image_tasks"("restaurantId", "status");
+
+CREATE INDEX IF NOT EXISTS "ai_image_tasks_ownerId_createdAt_idx" ON public."ai_image_tasks"("ownerId", "createdAt");
+
+CREATE INDEX IF NOT EXISTS "ai_image_tasks_batchId_idx" ON public."ai_image_tasks"("batchId");
+
+CREATE INDEX IF NOT EXISTS "ai_image_tasks_leaderId_idx" ON public."ai_image_tasks"("leaderId");
+
+CREATE INDEX IF NOT EXISTS "ai_image_attempts_provider_startedAt_idx" ON public."ai_image_attempts"("provider", "startedAt");
+
+CREATE INDEX IF NOT EXISTS "ai_image_attempts_taskId_idx" ON public."ai_image_attempts"("taskId");
+
+CREATE INDEX IF NOT EXISTS "ai_image_batches_status_nextPollAt_idx" ON public."ai_image_batches"("status", "nextPollAt");
+
+DO $$ BEGIN
+  ALTER TABLE public.ai_image_tasks ADD CONSTRAINT "ai_image_tasks_jobId_fkey"
+    FOREIGN KEY ("jobId") REFERENCES public.ai_image_jobs(id) ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- Branch logo and one-time QR sign-in links
+ALTER TABLE public.branches ADD COLUMN IF NOT EXISTS "logoUrl" TEXT;
+
+CREATE TABLE IF NOT EXISTS public.login_handoffs (
+  id TEXT PRIMARY KEY,
+  "userId" TEXT NOT NULL,
+  "tokenHash" TEXT NOT NULL,
+  "expiresAt" TIMESTAMP(3) NOT NULL,
+  "usedAt" TIMESTAMP(3),
+  "createdIp" TEXT,
+  "usedIp" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "login_handoffs_tokenHash_key" ON public.login_handoffs("tokenHash");
+
+CREATE INDEX IF NOT EXISTS "login_handoffs_userId_idx" ON public.login_handoffs("userId");
+
+CREATE INDEX IF NOT EXISTS "login_handoffs_expiresAt_idx" ON public.login_handoffs("expiresAt");
+
+DO $$ BEGIN
+  ALTER TABLE public.login_handoffs ADD CONSTRAINT "login_handoffs_userId_fkey"
+    FOREIGN KEY ("userId") REFERENCES public.users(id) ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;

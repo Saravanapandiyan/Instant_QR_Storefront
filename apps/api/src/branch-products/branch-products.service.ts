@@ -229,6 +229,7 @@ export class BranchProductsService {
           priceOverride: override?.priceOverride ?? null,
           requiresLocalPrice,
           imageUrl: p.imageUrl,
+          imageCredit: p.imageCredit,
           categoryId: p.categoryId,
           categoryName: p.category.name,
           categoryTranslations: p.category.translations,
@@ -250,6 +251,7 @@ export class BranchProductsService {
         geofenceEnabled: branch.geofenceEnabled,
         phone: branch.phone,
         countryCode: branch.countryCode,
+        logoUrl: branch.logoUrl,
         currency: branchCurrency,
       },
       restaurant: {

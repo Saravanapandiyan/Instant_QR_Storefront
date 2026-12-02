@@ -43,6 +43,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.StaffService = void 0;
+const role_presets_1 = require("./role-presets");
 const common_1 = require("@nestjs/common");
 const bcrypt = __importStar(require("bcrypt"));
 const prisma_service_1 = require("../prisma/prisma.service");
@@ -152,7 +153,7 @@ let StaffService = class StaffService {
                 userId: user.id,
                 role: dto.role,
                 assignedBranches: dto.assignedBranches || ['ALL'],
-                permissions: dto.permissions,
+                permissions: dto.permissions ?? (0, role_presets_1.permissionsForRole)(dto.role),
                 pinCode: dto.pinCode?.trim() || null,
                 isActive: true,
             },
@@ -220,7 +221,11 @@ let StaffService = class StaffService {
             data: {
                 ...(dto.role ? { role: dto.role } : {}),
                 ...(dto.assignedBranches ? { assignedBranches: dto.assignedBranches } : {}),
-                ...(dto.permissions ? { permissions: dto.permissions } : {}),
+                ...(dto.permissions
+                    ? { permissions: dto.permissions }
+                    : dto.role
+                        ? { permissions: (0, role_presets_1.permissionsForRole)(dto.role) }
+                        : {}),
                 ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
                 ...(dto.pinCode !== undefined ? { pinCode: dto.pinCode?.trim() || null } : {}),
             },

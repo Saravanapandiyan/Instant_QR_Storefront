@@ -3,6 +3,7 @@ export const ROUTES = {
     WELCOME: '/welcome',
     LOGIN: '/login',
     REGISTER: '/register',
+    QR_LOGIN: '/qr-login',
   },
   DASHBOARD: '/',
   QUICK_SETUP: '/quick-setup',

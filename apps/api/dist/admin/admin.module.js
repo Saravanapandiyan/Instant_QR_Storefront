@@ -11,6 +11,7 @@ const common_1 = require("@nestjs/common");
 const prisma_module_1 = require("../prisma/prisma.module");
 const auth_module_1 = require("../auth/auth.module");
 const credits_module_1 = require("../credits/credits.module");
+const ai_image_module_1 = require("../ai/images/ai-image.module");
 const admin_dashboard_controller_1 = require("./admin-dashboard.controller");
 const admin_dashboard_service_1 = require("./admin-dashboard.service");
 const admin_orders_controller_1 = require("./admin-orders.controller");
@@ -30,7 +31,7 @@ let AdminModule = class AdminModule {
 exports.AdminModule = AdminModule;
 exports.AdminModule = AdminModule = __decorate([
     (0, common_1.Module)({
-        imports: [prisma_module_1.PrismaModule, auth_module_1.AuthModule, credits_module_1.CreditsModule],
+        imports: [prisma_module_1.PrismaModule, auth_module_1.AuthModule, credits_module_1.CreditsModule, ai_image_module_1.AiImageModule],
         controllers: [
             admin_dashboard_controller_1.AdminDashboardController,
             admin_orders_controller_1.AdminOrdersController,

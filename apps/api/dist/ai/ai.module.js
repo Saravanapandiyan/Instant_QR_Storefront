@@ -12,12 +12,13 @@ const ai_controller_1 = require("./ai.controller");
 const ai_service_1 = require("./ai.service");
 const prisma_module_1 = require("../prisma/prisma.module");
 const storage_module_1 = require("../common/storage/storage.module");
+const ai_image_module_1 = require("./images/ai-image.module");
 let AiModule = class AiModule {
 };
 exports.AiModule = AiModule;
 exports.AiModule = AiModule = __decorate([
     (0, common_1.Module)({
-        imports: [prisma_module_1.PrismaModule, storage_module_1.StorageModule],
+        imports: [prisma_module_1.PrismaModule, storage_module_1.StorageModule, ai_image_module_1.AiImageModule],
         controllers: [ai_controller_1.AiController],
         providers: [ai_service_1.AiService],
         exports: [ai_service_1.AiService],

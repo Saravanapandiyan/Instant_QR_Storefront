@@ -11,53 +11,53 @@
 
 /* --- PRESET 1 (Your Pick): Figtree for everything --- */
 /* :root {
-  --font-body: 'Figtree', system-ui, -apple-system, sans-serif;
-  --font-heading: 'Figtree', system-ui, -apple-system, sans-serif;
-  --font-hero: 'Figtree', system-ui, -apple-system, sans-serif;
+  --font-body: 'Noto Sans Tamil', 'Noto Sans Devanagari', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Arabic', 'Figtree', system-ui, -apple-system, sans-serif;
+  --font-heading: 'Noto Sans Tamil', 'Noto Sans Devanagari', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Arabic', 'Figtree', system-ui, -apple-system, sans-serif;
+  --font-hero: 'Noto Sans Tamil', 'Noto Sans Devanagari', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Arabic', 'Figtree', system-ui, -apple-system, sans-serif;
 } */
 
 /* --- PRESET 2: Bricolage Grotesque (headings & hero) + Figtree (body) --- */
 /* 
 :root {
-  --font-body: 'Figtree', system-ui, -apple-system, sans-serif;
-  --font-heading: 'Bricolage Grotesque', system-ui, -apple-system, sans-serif;
-  --font-hero: 'Bricolage Grotesque', system-ui, -apple-system, sans-serif;
+  --font-body: 'Noto Sans Tamil', 'Noto Sans Devanagari', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Arabic', 'Figtree', system-ui, -apple-system, sans-serif;
+  --font-heading: 'Noto Sans Tamil', 'Noto Sans Devanagari', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Arabic', 'Bricolage Grotesque', system-ui, -apple-system, sans-serif;
+  --font-hero: 'Noto Sans Tamil', 'Noto Sans Devanagari', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Arabic', 'Bricolage Grotesque', system-ui, -apple-system, sans-serif;
 } */
 
 
 /* --- PRESET 3: Manrope for everything --- */
 
 :root {
-  --font-body: 'Manrope', system-ui, -apple-system, sans-serif;
-  --font-heading: 'Manrope', system-ui, -apple-system, sans-serif;
-  --font-hero: 'Manrope', system-ui, -apple-system, sans-serif;
+  --font-body: 'Noto Sans Tamil', 'Noto Sans Devanagari', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Arabic', 'Manrope', system-ui, -apple-system, sans-serif;
+  --font-heading: 'Noto Sans Tamil', 'Noto Sans Devanagari', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Arabic', 'Manrope', system-ui, -apple-system, sans-serif;
+  --font-hero: 'Noto Sans Tamil', 'Noto Sans Devanagari', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Arabic', 'Manrope', system-ui, -apple-system, sans-serif;
 }
 
 
 /* --- PRESET 4: Fraunces (serif for login hero) + DM Sans (UI & body) --- */
 /* 
 :root {
-  --font-body: 'DM Sans', system-ui, -apple-system, sans-serif;
-  --font-heading: 'DM Sans', system-ui, -apple-system, sans-serif;
-  --font-hero: 'Fraunces', Georgia, serif;
+  --font-body: 'Noto Sans Tamil', 'Noto Sans Devanagari', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Arabic', 'DM Sans', system-ui, -apple-system, sans-serif;
+  --font-heading: 'Noto Sans Tamil', 'Noto Sans Devanagari', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Arabic', 'DM Sans', system-ui, -apple-system, sans-serif;
+  --font-hero: 'Noto Sans Tamil', 'Noto Sans Devanagari', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Arabic', 'Fraunces', Georgia, serif;
 } */
 
 
 /* --- PRESET 5: Inter for everything --- */
 
 /* :root {
-  --font-body: 'Inter', system-ui, -apple-system, sans-serif;
-  --font-heading: 'Inter', system-ui, -apple-system, sans-serif;
-  --font-hero: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-body: 'Noto Sans Tamil', 'Noto Sans Devanagari', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Arabic', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-heading: 'Noto Sans Tamil', 'Noto Sans Devanagari', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Arabic', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-hero: 'Noto Sans Tamil', 'Noto Sans Devanagari', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Arabic', 'Inter', system-ui, -apple-system, sans-serif;
 } */
 
 
 /* --- PRESET 6: Plus Jakarta Sans for everything --- */
 /* 
 :root {
-  --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --font-heading: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --font-hero: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-body: 'Noto Sans Tamil', 'Noto Sans Devanagari', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Arabic', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-heading: 'Noto Sans Tamil', 'Noto Sans Devanagari', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Arabic', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-hero: 'Noto Sans Tamil', 'Noto Sans Devanagari', 'Noto Sans Telugu', 'Noto Sans Kannada', 'Noto Sans Malayalam', 'Noto Sans Bengali', 'Noto Sans Gujarati', 'Noto Sans Gurmukhi', 'Noto Sans Arabic', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
 } */
 
 
@@ -391,4 +391,9 @@ body:has(.fixed.inset-0.z-\[60\]) {
 .fixed.inset-0.z-\[60\],
 .fixed.inset-0 .overflow-y-auto {
   overscroll-behavior: contain;
+}
+
+/* Card background of the "Custom colour" QR theme: the colours are set from the colour the owner picks */
+.sd-custom-card {
+  background-image: linear-gradient(135deg, var(--sd-a), var(--sd-b), var(--sd-c));
 }

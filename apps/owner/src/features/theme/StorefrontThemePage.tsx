@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Palette, RotateCcw, Check, Sparkles, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Palette, RotateCcw, Check, AlertCircle } from 'lucide-react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { Button, toast } from '../../components/ui';
 import { useRestaurants } from '../restaurants/hooks/useRestaurants';
@@ -245,7 +245,7 @@ export const StorefrontThemePage: React.FC = () => {
             {/* Bottom Save Reminder */}
             <div className="p-3.5 rounded-xl bg-primary-soft/30 border border-primary/20 flex items-center justify-between gap-3 text-xs">
               <span className="text-primary-soft-text font-medium flex items-center gap-1.5">
-                <Sparkles size={14} className="text-primary" /> Changes apply to all branches of this concept
+                Changes apply to all branches of this concept
               </span>
               <Button
                 variant="primary"
