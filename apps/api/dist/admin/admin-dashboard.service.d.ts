@@ -43,8 +43,8 @@ export declare class AdminDashboardService {
         slug: string;
         logoUrl: string | null;
         owner: {
-            id: string;
             name: string;
+            id: string;
             phone: string | null;
             countryCode: string | null;
             email: string;

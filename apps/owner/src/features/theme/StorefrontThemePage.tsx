@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Palette, RotateCcw, Check, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Palette, RotateCcw, Check, AlertCircle, SlidersHorizontal, Eye } from 'lucide-react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
-import { Button, toast } from '../../components/ui';
+import { Button, SegmentedTabs, toast } from '../../components/ui';
 import { useRestaurants } from '../restaurants/hooks/useRestaurants';
 import { useBranches } from '../branches/hooks/useBranches';
 import { restaurantsApi } from '../restaurants/api/restaurantsApi';
@@ -32,6 +32,9 @@ export const StorefrontThemePage: React.FC = () => {
   // Currently loaded theme configuration
   const [themeConfig, setThemeConfig] = useState<StorefrontThemeConfig>(DEFAULT_STOREFRONT_THEME);
   const [isSaving, setIsSaving] = useState(false);
+
+  // Phones only: show either the controls or the live preview
+  const [mobileView, setMobileView] = useState<'edit' | 'preview'>('edit');
 
   // Populate themeConfig once restaurant data is ready
   useEffect(() => {
@@ -120,9 +123,46 @@ export const StorefrontThemePage: React.FC = () => {
 
   return (
     <DashboardLayout branchCount={branches.length} restaurantCount={restaurants.length}>
-      <div className="space-y-6">
+      <div className="space-y-3 md:space-y-6 pb-24 md:pb-0">
+        {/* Phones: compact row (the top bar already shows the page title) */}
+        <div className="md:hidden flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => navigate(ROUTES.RESTAURANTS)}
+            aria-label="Back to restaurants"
+            className="w-10 h-10 shrink-0 rounded-xl border border-border bg-surface flex items-center justify-center text-muted hover:text-text cursor-pointer"
+          >
+            <ArrowLeft size={18} />
+          </button>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-bold text-text truncate">{restaurant.name}</p>
+            <p className="text-[11px] text-muted truncate">Applies to all branches</p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleResetDefaults}
+            icon={<RotateCcw size={14} />}
+            className="h-10 whitespace-nowrap shrink-0"
+          >
+            Reset
+          </Button>
+        </div>
+
+        <SegmentedTabs
+          ariaLabel="Theme view"
+          stretch
+          className="md:hidden"
+          active={mobileView}
+          onChange={setMobileView}
+          tabs={[
+            { id: 'edit', label: 'Edit', icon: <SlidersHorizontal size={14} /> },
+            { id: 'preview', label: 'Preview', icon: <Eye size={14} /> },
+          ]}
+        />
+
         {/* Top Header & Breadcrumb Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
+        <div className="hidden md:flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
           <div className="space-y-1 min-w-0">
             <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted">
               <button
@@ -191,7 +231,11 @@ export const StorefrontThemePage: React.FC = () => {
         {/* Main Split Grid: Controls (Left) & Multi-Device Preview (Right) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* LEFT COLUMN: THEME CONTROLS (5 Cols) */}
-          <div className="lg:col-span-5 space-y-6 bg-surface p-5 sm:p-6 rounded-2xl border border-border shadow-xs">
+          <div
+            className={`lg:col-span-5 space-y-5 md:space-y-6 bg-surface p-3 md:p-6 rounded-2xl border border-border shadow-xs ${
+              mobileView === 'edit' ? '' : 'hidden md:block'
+            }`}
+          >
             {/* Mode Switcher */}
             <div>
               <label className="text-xs font-bold uppercase tracking-wider text-muted block mb-2">
@@ -202,7 +246,7 @@ export const StorefrontThemePage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveMode('light')}
-                  className={`py-2 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
+                  className={`py-2 px-2 min-h-10 md:min-h-0 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
                     activeMode === 'light'
                       ? 'bg-surface text-text shadow-xs border border-border font-bold'
                       : 'text-muted hover:text-text'
@@ -216,7 +260,7 @@ export const StorefrontThemePage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveMode('dark')}
-                  className={`py-2 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
+                  className={`py-2 px-2 min-h-10 md:min-h-0 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-all whitespace-nowrap ${
                     activeMode === 'dark'
                       ? 'bg-surface text-text shadow-xs border border-border font-bold'
                       : 'text-muted hover:text-text'
@@ -242,24 +286,20 @@ export const StorefrontThemePage: React.FC = () => {
               onChangeColor={handleUpdateColor}
             />
 
-            {/* Bottom Save Reminder */}
+            {/* Bottom Save Reminder (the one Save action lives in the header / phone bottom bar) */}
             <div className="p-3.5 rounded-xl bg-primary-soft/30 border border-primary/20 flex items-center justify-between gap-3 text-xs">
               <span className="text-primary-soft-text font-medium flex items-center gap-1.5">
                 Changes apply to all branches of this concept
               </span>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={handleSaveTheme}
-                disabled={isSaving}
-              >
-                Save
-              </Button>
             </div>
           </div>
 
           {/* RIGHT COLUMN: MULTI-DEVICE PREVIEW (7 Cols) */}
-          <div className="lg:col-span-7 bg-surface p-5 sm:p-6 rounded-2xl border border-border shadow-xs">
+          <div
+            className={`lg:col-span-7 bg-surface p-3 md:p-6 rounded-2xl border border-border shadow-xs ${
+              mobileView === 'preview' ? '' : 'hidden md:block'
+            }`}
+          >
             <StorefrontDevicePreview
               restaurantName={restaurant.name}
               palette={currentPalette}
@@ -268,6 +308,20 @@ export const StorefrontThemePage: React.FC = () => {
             />
           </div>
         </div>
+      </div>
+
+      {/* Phones: the single Save action, always reachable */}
+      <div className="md:hidden fixed inset-x-0 bottom-0 z-30 bg-surface/95 backdrop-blur border-t border-border px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <Button
+          variant="primary"
+          fullWidth
+          onClick={handleSaveTheme}
+          disabled={isSaving}
+          icon={<Check size={16} />}
+          className="h-11"
+        >
+          {isSaving ? 'Saving...' : 'Save Theme'}
+        </Button>
       </div>
     </DashboardLayout>
   );

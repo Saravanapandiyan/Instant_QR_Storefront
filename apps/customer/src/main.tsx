@@ -4,11 +4,12 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App.tsx';
 import './index.css';
 
-// Purge any legacy Service Worker from previous builds
+// Remove service workers left by old builds, but keep the one that shows "order ready" notifications
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then((registrations) => {
     for (const r of registrations) {
-      r.unregister();
+      const script = (r.active || r.waiting || r.installing)?.scriptURL || '';
+      if (!script.endsWith('/push-sw.js')) r.unregister();
     }
   });
 }

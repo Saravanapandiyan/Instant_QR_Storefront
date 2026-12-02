@@ -6,6 +6,9 @@ import { Header } from './Header';
 import { useRestaurants } from '../../features/restaurants/hooks/useRestaurants';
 import { useBranches } from '../../features/branches/hooks/useBranches';
 import { useActiveStore } from '../../store/useActiveStore';
+import { PullToRefresh } from './PullToRefresh';
+import { PushPrompt } from './PushPrompt';
+import { refreshStaffPush } from '../../hooks/useStaffPush';
 import { useBrandStore } from '../../store/useBrandStore';
 import { ROUTES } from '../../constants/routes';
 
@@ -46,6 +49,11 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
 
+  // New-order notifications: keep this browser's registration current
+  useEffect(() => {
+    void refreshStaffPush();
+  }, []);
+
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
@@ -61,7 +69,7 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const isBillingPage = location.pathname.startsWith('/billing');
 
   return (
-    <div className="min-h-screen w-full flex bg-bg text-text transition-colors overflow-x-clip">
+    <div className="min-h-[100dvh] w-full flex bg-bg text-text transition-colors overflow-x-clip">
       {/* Sidebar (~248px) */}
       <Sidebar
         isOpen={sidebarOpen}
@@ -72,6 +80,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
 
       {/* Main Body Area */}
       <div className="flex-1 flex flex-col min-w-0">
+        <PullToRefresh />
+        <PushPrompt />
         <Header
           onMenuClick={() => setSidebarOpen(true)}
           onNewBranchClick={onNewBranchClick}
@@ -81,7 +91,8 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         {!isOnline && (
           <div className="bg-rose-500 text-white px-4 py-2 text-xs font-bold flex items-center justify-center gap-2 shadow-sm animate-pulse">
             <WifiOff className="w-4 h-4 shrink-0" />
-            <span>
+            <span className="sm:hidden">Offline. Reconnecting…</span>
+            <span className="hidden sm:inline">
               Network Disconnected. The counter dashboard is offline and will automatically reconnect when online.
             </span>
           </div>
@@ -107,7 +118,13 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 </div>
               )}
 
-              <div className="min-w-0 truncate">
+              {/* Phones: one short line */}
+              <div className="min-w-0 truncate sm:hidden">
+                <strong className="font-bold">
+                  {creditBalance <= 0 ? 'Credits exhausted' : `Low credits: ${creditBalance} left`}
+                </strong>
+              </div>
+              <div className="min-w-0 truncate hidden sm:block">
                 {creditBalance <= 0 ? (
                   enableGraceCredits ? (
                     <span>
@@ -148,14 +165,15 @@ export const DashboardLayout: React.FC<DashboardLayoutProps> = ({
                 }`}
               >
                 <Zap className="w-3 h-3 fill-current" />
-                <span>Top Up Credits</span>
-                <ChevronRight className="w-3.5 h-3.5" />
+                <span className="sm:hidden">Top up</span>
+                <span className="hidden sm:inline">Top Up Credits</span>
+                <ChevronRight className="w-3.5 h-3.5 hidden sm:block" />
               </button>
             )}
           </div>
         )}
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 p-3 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
           {children}
         </main>
       </div>

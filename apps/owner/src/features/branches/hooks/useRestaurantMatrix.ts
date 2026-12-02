@@ -60,17 +60,19 @@ export const useRestaurantMatrix = (restaurantId?: string) => {
       productId: string;
       isAvailable: boolean;
       branchIds: string[];
+      /** The caller shows its own message (for example with Undo) */
+      silent?: boolean;
     }) => {
       const promises = branchIds.map((bId) =>
         branchProductsApi.updateOverride(bId, productId, { isAvailable }),
       );
       return Promise.all(promises);
     },
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: matrixKey });
       queryClient.invalidateQueries({ queryKey: ['branch-menu'] });
       queryClient.invalidateQueries({ queryKey: ['products'] });
-      toast.success('Master stock status updated across branches!', 'Updated');
+      if (!variables.silent) toast.success('Master stock status updated across branches!', 'Updated');
     },
     onError: (err: any) => {
       toast.error(err.message || 'Failed to update master stock status.', 'Error');

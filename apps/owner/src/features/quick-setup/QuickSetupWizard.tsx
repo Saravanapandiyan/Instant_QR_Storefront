@@ -2,7 +2,6 @@ import { LogoUploadField } from '../../components/common/LogoUploadField';
 import { QrBrandingProvider, CenterEmblem } from '../branches/components/QrBranding';
 import { BrandLogoPrompt, CardColourField } from '../branches/components/QrStyleControls';
 import { restaurantsApi } from '../restaurants/api/restaurantsApi';
-import { ROLE_OPTIONS } from '../staff/roleOptions';
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useBrandStore } from '../../store/useBrandStore';
 import {
@@ -29,6 +28,7 @@ import {
   Camera,
   Pencil,
   X,
+  Timer,
 } from 'lucide-react';
 import {
   StylizedQRCode,
@@ -99,6 +99,8 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
   }, [brandLogoPreview]);
   const [showTableNumber, setShowTableNumber] = useState<boolean>(true);
   const [previewTableNum, setPreviewTableNum] = useState<number>(1);
+  // Step 3 (tables and QR) on phones: settings and the preview are two tabs instead of one long page
+  const [qrStepView, setQrStepView] = useState<'customize' | 'preview'>('customize');
 
   // Menu State (empty by default as requested)
   const [categories, setCategories] = useState<MenuCategory[]>([]);
@@ -118,16 +120,29 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
   // Open photo picker: a dish in the list, or the one in the edit popup
   const [photoTarget, setPhotoTarget] = useState<{ cIdx: number; dIdx: number } | 'edit' | null>(null);
 
-  // Staff State (Terminal PIN & Email/Password login)
-  const [staffName, setStaffName] = useState('Counter Team');
-  const [staffEmail, setStaffEmail] = useState('');
-  const [staffPassword, setStaffPassword] = useState('');
-  const [staffRole, setStaffRole] = useState('CASHIER');
-  const [staffPin, setStaffPin] = useState('1234');
 
   // Submission State
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [setupResult, setSetupResult] = useState<any>(null);
+
+  // A stopwatch from when the wizard opened, frozen when the storefront launches
+  const [setupStartedAt] = useState(() => Date.now());
+  const [finishedAt, setFinishedAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (finishedAt) return;
+    const id = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [finishedAt]);
+  useEffect(() => {
+    if (setupResult && !finishedAt) setFinishedAt(Date.now());
+  }, [setupResult, finishedAt]);
+  const elapsedSeconds = Math.max(0, Math.floor(((finishedAt ?? now) - setupStartedAt) / 1000));
+  const clock = `${String(Math.floor(elapsedSeconds / 60)).padStart(2, '0')}:${String(elapsedSeconds % 60).padStart(2, '0')}`;
+  const timerText = finishedAt ? `Done in ${clock}` : clock;
+  const timerTone = finishedAt
+    ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/25'
+    : 'bg-surface-2 text-text border-border';
 
   const aiOptions = useAiImageOptions();
 
@@ -289,11 +304,6 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
         orderRadiusMeters,
         geofenceEnabled,
         tablesCount: numericTablesCount,
-        staffName: staffName.trim() || undefined,
-        staffEmail: staffEmail.trim() || undefined,
-        staffPassword: staffPassword.trim() || undefined,
-        staffRole,
-        staffPin: staffPin.trim() || undefined,
         categories: toImportPayload(categories, Boolean(aiOptions?.enabled)),
       });
 
@@ -332,20 +342,39 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/60 backdrop-blur-sm overflow-y-auto">
-      <div className="relative w-full max-w-4xl bg-surface border border-border rounded-2xl shadow-2xl overflow-hidden my-auto flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 z-50 flex items-stretch md:items-center justify-center md:p-6 bg-black/60 backdrop-blur-sm md:overflow-y-auto">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Quick setup"
+        className="relative w-full max-w-4xl bg-surface md:border border-border md:rounded-2xl shadow-2xl overflow-hidden md:my-auto flex flex-col h-[100dvh] md:h-auto md:max-h-[92dvh]"
+      >
         {/* Top Header */}
-        <div className="p-4 sm:p-6 border-b border-border bg-surface-2 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div>
+        <div className="px-4 py-2.5 md:p-6 border-b border-border bg-surface-2 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h2 className="text-lg sm:text-xl font-bold text-text">5-Minute Storefront Setup</h2>
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary/10 text-primary border border-primary/20">
+                <h2 className="text-base md:text-xl font-bold text-text">
+                  <span className="md:hidden">Quick setup</span>
+                  <span className="hidden md:inline">5-Minute Storefront Setup</span>
+                </h2>
+                <span className="hidden md:inline px-2.5 py-0.5 rounded-full text-xs font-semibold bg-primary/10 text-primary border border-primary/20">
                   ⚡ Live in 5 mins
                 </span>
               </div>
-              <p className="text-xs text-muted">
-                Step {currentStep} of 5 — Fast-track setup for cafés, food stalls & restaurants
+              <p className="text-xs text-muted flex items-center gap-2 flex-wrap">
+                <span>
+                  Step {currentStep} of 4
+                  <span className="hidden md:inline"> — Fast-track setup for cafés, food stalls & restaurants</span>
+                </span>
+                <span
+                  role="timer"
+                  aria-label={`Setup timer: ${timerText}`}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-bold tabular-nums ${timerTone}`}
+                >
+                  <Timer className="w-3 h-3" aria-hidden="true" />
+                  {timerText}
+                </span>
               </p>
             </div>
           </div>
@@ -359,7 +388,8 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
               <button
                 type="button"
                 onClick={onCancel}
-                className="text-muted hover:text-text text-sm p-1.5 rounded-lg hover:bg-surface"
+                aria-label="Close quick setup"
+                className="w-10 h-10 md:w-auto md:h-auto flex items-center justify-center text-muted hover:text-text text-sm md:p-1.5 rounded-lg hover:bg-surface cursor-pointer"
               >
                 ✕
               </button>
@@ -368,13 +398,12 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
         </div>
 
         {/* Step Progress Bar */}
-        <div className="grid grid-cols-5 border-b border-border text-xs font-medium bg-surface">
+        <div className="grid grid-cols-4 border-b border-border text-xs font-medium bg-surface shrink-0">
           {[
             { step: 1, label: 'Profile' },
             { step: 2, label: 'Menu & AI' },
-            { step: 3, label: 'Staff PIN' },
-            { step: 4, label: 'Tables & QR' },
-            { step: 5, label: 'Free Plan' },
+            { step: 3, label: 'Tables & QR' },
+            { step: 4, label: 'Free Plan' },
           ].map((item) => {
             const isCompleted = Boolean(setupResult) || item.step < furthestStep;
             const isReachable = Boolean(setupResult) || item.step <= furthestStep;
@@ -408,7 +437,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
         </div>
 
         {/* Content Body */}
-        <div ref={contentRef} className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-6">
+        <div ref={contentRef} className="p-4 sm:p-6 overflow-y-auto flex-1 min-h-0 space-y-6">
           {/* STEP 1: Profile */}
           {currentStep === 1 && (
             <div className="space-y-5 max-w-2xl mx-auto">
@@ -669,7 +698,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
 
                 {categories.length === 0 ? (
                   <div className="p-8 rounded-xl border border-dashed border-border text-center space-y-3 bg-surface-2/40">
-                    <div className="w-12 h-12 rounded-full bg-primary/10 text-primary mx-auto flex items-center justify-center">
+                    <div className="hidden md:flex w-12 h-12 rounded-full bg-primary/10 text-primary mx-auto items-center justify-center">
                       <ChefHat className="w-6 h-6 text-primary" />
                     </div>
                     <div>
@@ -821,101 +850,8 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
             </div>
           )}
 
-          {/* STEP 3: Staff & PIN */}
-          {currentStep === 3 && (
-            <div className="space-y-5 max-w-xl mx-auto">
-              <div className="text-center space-y-1">
-                <div className="w-12 h-12 rounded-full bg-primary/10 text-primary mx-auto flex items-center justify-center">
-                  <Users className="w-6 h-6" />
-                </div>
-                <h3 className="text-base font-bold text-text">Assign Staff & Credentials</h3>
-                <p className="text-xs text-muted">
-                  Staff can log into the owner portal via email & password, or switch quickly on counter & kitchen screens using a 4-digit PIN.
-                </p>
-              </div>
-
-              <div className="space-y-4 p-5 rounded-xl border border-border bg-surface-2">
-                <div>
-                  <label className="block text-xs font-semibold text-text uppercase tracking-wider mb-1.5">
-                    Staff Name *
-                  </label>
-                  <input
-                    type="text"
-                    value={staffName}
-                    onChange={(e) => setStaffName(e.target.value)}
-                    placeholder="e.g. Ravi Kumar"
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-surface text-text focus:outline-none focus:ring-2 focus:ring-primary/40 text-sm font-medium"
-                  />
-                </div>
-
-                {/* Email and Password Options */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-text uppercase tracking-wider mb-1.5">
-                      Staff Email (Optional)
-                    </label>
-                    <input
-                      type="email"
-                      value={staffEmail}
-                      onChange={(e) => setStaffEmail(e.target.value)}
-                      placeholder="e.g. staff@restaurant.com"
-                      className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-surface text-text focus:outline-none focus:ring-2 focus:ring-primary/40 text-sm font-medium"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-text uppercase tracking-wider mb-1.5">
-                      Staff Password (Optional)
-                    </label>
-                    <input
-                      type="password"
-                      value={staffPassword}
-                      onChange={(e) => setStaffPassword(e.target.value)}
-                      placeholder="e.g. 6+ characters"
-                      className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-surface text-text focus:outline-none focus:ring-2 focus:ring-primary/40 text-sm font-medium"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-text uppercase tracking-wider mb-1.5">
-                      Role
-                    </label>
-                    <select
-                      value={staffRole}
-                      onChange={(e) => setStaffRole(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-surface text-text focus:outline-none focus:ring-2 focus:ring-primary/40 text-sm font-medium"
-                    >
-                      {ROLE_OPTIONS.filter((r) => r.id !== 'CUSTOM').map((r) => (
-                        <option key={r.id} value={r.id}>{r.label}</option>
-                      ))}
-                    </select>
-                    <p className="text-[11px] text-muted mt-1.5">
-                      {ROLE_OPTIONS.find((r) => r.id === staffRole)?.sees}
-                    </p>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-text uppercase tracking-wider mb-1.5">
-                      4-Digit Terminal PIN *
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={4}
-                      value={staffPin}
-                      onChange={(e) => setStaffPin(e.target.value.replace(/\D/g, ''))}
-                      placeholder="e.g. 1234"
-                      className="w-full px-3.5 py-2.5 rounded-lg border border-border bg-surface text-text focus:outline-none focus:ring-2 focus:ring-primary/40 text-sm font-mono tracking-widest text-center font-bold"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 4: Tables & Instant QR Code Studio */}
-          {currentStep === 4 && (() => {
+          {/* STEP 3: Tables & Instant QR Code Studio */}
+          {currentStep === 3 && (() => {
             const cleanSlug =
               restaurantName
                 .toLowerCase()
@@ -988,20 +924,47 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
               <div className="space-y-6 max-w-4xl mx-auto">
                 {/* Header */}
                 <div className="text-center space-y-1">
-                  <div className="w-12 h-12 rounded-full bg-primary/10 text-primary mx-auto flex items-center justify-center">
+                  <div className="hidden md:flex w-12 h-12 rounded-full bg-primary/10 text-primary mx-auto items-center justify-center">
                     <QrCode className="w-6 h-6" />
                   </div>
                   <h3 className="text-base sm:text-lg font-bold text-text">
                     Table QR Codes & Standee Design Studio
                   </h3>
-                  <p className="text-xs text-muted max-w-lg mx-auto">
+                  <p className="hidden md:block text-xs text-muted max-w-lg mx-auto">
                     Customize your table tent design and table count. QR codes are permanent and link directly to your customer storefront.
                   </p>
                 </div>
 
+                {/* Phones and tablets: switch between settings and the preview */}
+                <div
+                  role="tablist"
+                  aria-label="Table QR"
+                  className="lg:hidden sticky -top-4 sm:-top-6 z-10 grid grid-cols-2 gap-1 p-1 rounded-xl bg-surface-2 border border-border"
+                >
+                  {(
+                    [
+                      ['customize', 'Customize'],
+                      ['preview', 'Preview'],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={qrStepView === id}
+                      onClick={() => setQrStepView(id)}
+                      className={`min-h-9 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
+                        qrStepView === id ? 'bg-surface text-text shadow-xs border border-border' : 'text-muted'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                   {/* Left Column: Settings & Styles (7 cols) */}
-                  <div className="lg:col-span-7 space-y-4">
+                  <div className={`lg:col-span-7 space-y-4 ${qrStepView === 'preview' ? 'hidden lg:block' : ''}`}>
                     {/* Section 1: Number of Tables */}
                     <div className="p-4 rounded-xl border border-border bg-surface-2 space-y-3">
                       <div className="flex items-center justify-between">
@@ -1238,7 +1201,9 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                   </div>
 
                   {/* Right Column: Live Standee Preview (5 cols) */}
-                  <div className="lg:col-span-5 flex flex-col items-center">
+                  <div
+                    className={`lg:col-span-5 flex-col items-center ${qrStepView === 'customize' ? 'hidden lg:flex' : 'flex'}`}
+                  >
                     <div className="w-full text-center mb-2">
                       <span className="text-[11px] font-bold text-muted uppercase tracking-wider">
                         Live Standee Preview
@@ -1481,7 +1446,8 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                           type="button"
                           onClick={() => setPreviewTableNum((p) => Math.max(1, p - 1))}
                           disabled={activeTableNum <= 1}
-                          className="px-2 py-0.5 rounded bg-surface border border-border hover:bg-surface-2 disabled:opacity-40"
+                          aria-label="Previous table"
+                          className="w-10 h-10 md:w-auto md:h-auto md:px-2 md:py-0.5 rounded bg-surface border border-border hover:bg-surface-2 disabled:opacity-40"
                         >
                           ←
                         </button>
@@ -1492,7 +1458,8 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                           type="button"
                           onClick={() => setPreviewTableNum((p) => Math.min(totalTables, p + 1))}
                           disabled={activeTableNum >= totalTables}
-                          className="px-2 py-0.5 rounded bg-surface border border-border hover:bg-surface-2 disabled:opacity-40"
+                          aria-label="Next table"
+                          className="w-10 h-10 md:w-auto md:h-auto md:px-2 md:py-0.5 rounded bg-surface border border-border hover:bg-surface-2 disabled:opacity-40"
                         >
                           →
                         </button>
@@ -1515,10 +1482,10 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
           })()}
 
           {/* STEP 5: Free Starter Plan Details */}
-          {currentStep === 5 && (
+          {currentStep === 4 && (
             <div className="space-y-6 max-w-2xl mx-auto">
               <div className="text-center space-y-2">
-                <div className="w-12 h-12 rounded-full bg-emerald-500/10 text-emerald-600 mx-auto flex items-center justify-center border border-emerald-500/20">
+                <div className="hidden md:flex w-12 h-12 rounded-full bg-emerald-500/10 text-emerald-600 mx-auto items-center justify-center border border-emerald-500/20">
                   <Gift className="w-6 h-6" />
                 </div>
                 <h3 className="text-base sm:text-lg font-bold text-text">
@@ -1586,12 +1553,12 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
         </div>
 
         {/* Footer Navigation Buttons */}
-        <div className="p-4 sm:p-6 border-t border-border bg-surface-2 flex items-center justify-between">
+        <div className="px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:p-6 border-t border-border bg-surface-2 flex items-center justify-between gap-2 shrink-0">
           {currentStep > 1 ? (
             <button
               type="button"
               onClick={() => setCurrentStep((s) => s - 1)}
-              className="px-4 py-2 rounded-xl border border-border text-text font-semibold text-xs hover:bg-surface flex items-center gap-1.5 cursor-pointer"
+              className="h-11 md:h-auto px-4 py-2 rounded-xl border border-border text-text font-semibold text-xs hover:bg-surface flex items-center gap-1.5 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back
             </button>
@@ -1606,20 +1573,22 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
             </p>
           )}
 
-          {currentStep < 5 ? (
+          {currentStep < 4 ? (
             <button
               type="button"
               onClick={() => goToStep(currentStep + 1)}
-              className="px-5 py-2.5 rounded-xl bg-primary text-white font-bold text-xs shadow-md hover:bg-primary/90 flex items-center gap-1.5 ml-auto cursor-pointer"
+              className="h-11 md:h-auto flex-1 md:flex-none justify-center px-5 py-2.5 rounded-xl bg-primary text-white font-bold text-xs shadow-md hover:bg-primary/90 flex items-center gap-1.5 ml-auto cursor-pointer"
             >
-              Continue to Step {currentStep + 1} <ArrowRight className="w-3.5 h-3.5" />
+              <span className="md:hidden">Next</span>
+              <span className="hidden md:inline">Continue to Step {currentStep + 1}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           ) : (
             <button
               type="button"
               disabled={isSubmitting}
               onClick={handleFinalSubmit}
-              className="px-6 py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-xs shadow-lg hover:bg-emerald-700 flex items-center gap-1.5 ml-auto disabled:opacity-50 cursor-pointer"
+              className="h-11 md:h-auto flex-1 md:flex-none justify-center px-6 py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-xs shadow-lg hover:bg-emerald-700 flex items-center gap-1.5 ml-auto disabled:opacity-50 cursor-pointer"
             >
               {isSubmitting ? (
                 <>
@@ -1627,7 +1596,8 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                 </>
               ) : (
                 <>
-                  Launch Storefront in 5 Mins
+                  <span className="md:hidden">Launch storefront</span>
+                  <span className="hidden md:inline">Launch Storefront in 5 Mins</span>
                 </>
               )}
             </button>
@@ -1637,10 +1607,15 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
 
       {/* Edit Dish Modal */}
       {editingDish && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-surface border border-border rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden p-5 sm:p-6 space-y-4">
+        <div className="fixed inset-0 z-[60] flex items-end md:items-center justify-center md:p-4 bg-black/70 backdrop-blur-sm">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Edit dish details"
+            className="bg-surface border border-border rounded-t-2xl md:rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden flex flex-col max-h-[92dvh] md:max-h-[90dvh]"
+          >
             {/* Header */}
-            <div className="flex items-center justify-between border-b border-border pb-3">
+            <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3 md:px-6 md:py-4 shrink-0">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
                   <Pencil className="w-4 h-4" />
@@ -1653,13 +1628,14 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
               <button
                 type="button"
                 onClick={() => setEditingDish(null)}
-                className="text-muted hover:text-text p-1.5 rounded-lg hover:bg-surface-2 transition-colors"
+                aria-label="Close"
+                className="w-10 h-10 md:w-auto md:h-auto md:p-1.5 flex items-center justify-center text-muted hover:text-text rounded-lg hover:bg-surface-2 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-3.5">
+            <div className="space-y-3.5 flex-1 min-h-0 overflow-y-auto px-4 py-4 md:px-6">
               {/* Name & Price */}
               <div className="grid grid-cols-3 gap-3">
                 <div className="col-span-2">
@@ -1805,18 +1781,18 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
             </div>
 
             {/* Modal Actions */}
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
+            <div className="flex items-center justify-end gap-2 px-4 md:px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:pb-4 border-t border-border shrink-0">
               <button
                 type="button"
                 onClick={() => setEditingDish(null)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-muted hover:text-text hover:bg-surface-2 transition-colors"
+                className="flex-1 md:flex-none h-11 md:h-auto px-4 py-2 rounded-xl text-xs font-semibold text-muted hover:text-text hover:bg-surface-2 transition-colors"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleSaveEditedDish}
-                className="px-5 py-2 rounded-xl bg-primary text-white text-xs font-bold shadow-md hover:bg-primary/90 transition-all flex items-center gap-1.5"
+                className="flex-[2] md:flex-none h-11 md:h-auto justify-center px-5 py-2 rounded-xl bg-primary text-white text-xs font-bold shadow-md hover:bg-primary/90 transition-all flex items-center gap-1.5 cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" /> Save Changes
               </button>

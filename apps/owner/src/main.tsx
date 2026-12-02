@@ -3,11 +3,13 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import App from './App.tsx';
 
-// Purge any legacy Service Worker from previous builds
+// Remove service workers left by old builds, but keep ours (sw.js: installable app + push notifications)
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then((registrations) => {
     for (const r of registrations) {
-      r.unregister();
+      const script = (r.active || r.waiting || r.installing)?.scriptURL || '';
+      const ours = script.endsWith(`${import.meta.env.BASE_URL}sw.js`);
+      if (!ours) r.unregister();
     }
   });
 }

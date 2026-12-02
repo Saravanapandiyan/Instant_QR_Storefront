@@ -80,7 +80,7 @@ export const StorefrontDevicePreview: React.FC<StorefrontDevicePreviewProps> = (
             type="button"
             onClick={() => onToggleMode('light')}
             className={cn(
-              'px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all',
+              'px-2.5 py-1.5 min-h-10 md:min-h-0 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all',
               activeMode === 'light'
                 ? 'bg-surface text-text shadow-xs border border-border font-bold'
                 : 'text-muted hover:text-text',
@@ -94,7 +94,7 @@ export const StorefrontDevicePreview: React.FC<StorefrontDevicePreviewProps> = (
             type="button"
             onClick={() => onToggleMode('dark')}
             className={cn(
-              'px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all',
+              'px-2.5 py-1.5 min-h-10 md:min-h-0 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all',
               activeMode === 'dark'
                 ? 'bg-surface text-text shadow-xs border border-border font-bold'
                 : 'text-muted hover:text-text',
@@ -107,7 +107,7 @@ export const StorefrontDevicePreview: React.FC<StorefrontDevicePreviewProps> = (
       </div>
 
       {/* Device Frame Display Area */}
-      <div className="flex-1 min-h-[520px] sm:min-h-[550px] p-2 sm:p-6 rounded-2xl bg-surface-2/40 border border-border flex items-center justify-center overflow-auto">
+      <div className="flex-1 min-h-[520px] sm:min-h-[550px] p-2 md:p-6 rounded-2xl bg-surface-2/40 border border-border flex items-center justify-center overflow-auto">
         {/* 1. MOBILE FRAME (always shown on < md, or when device === 'mobile' on md+) */}
         <div
           className={cn(

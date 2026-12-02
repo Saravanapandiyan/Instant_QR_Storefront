@@ -1620,3 +1620,39 @@ DO $$ BEGIN
   ALTER TABLE public.login_handoffs ADD CONSTRAINT "login_handoffs_userId_fkey"
     FOREIGN KEY ("userId") REFERENCES public.users(id) ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- Push notifications (Firebase Cloud Messaging): staff browsers and customers waiting for an order
+CREATE TABLE IF NOT EXISTS public.push_devices (
+  id TEXT PRIMARY KEY,
+  "userId" TEXT NOT NULL,
+  token TEXT NOT NULL,
+  "userAgent" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "lastSeenAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "push_devices_token_key" ON public.push_devices(token);
+
+CREATE INDEX IF NOT EXISTS "push_devices_userId_idx" ON public.push_devices("userId");
+
+DO $$ BEGIN
+  ALTER TABLE public.push_devices ADD CONSTRAINT "push_devices_userId_fkey"
+    FOREIGN KEY ("userId") REFERENCES public.users(id) ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+CREATE TABLE IF NOT EXISTS public.order_push_watches (
+  id TEXT PRIMARY KEY,
+  "orderId" TEXT NOT NULL,
+  token TEXT NOT NULL,
+  link TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "order_push_watches_orderId_token_key" ON public.order_push_watches("orderId", token);
+
+CREATE INDEX IF NOT EXISTS "order_push_watches_orderId_idx" ON public.order_push_watches("orderId");
+
+DO $$ BEGIN
+  ALTER TABLE public.order_push_watches ADD CONSTRAINT "order_push_watches_orderId_fkey"
+    FOREIGN KEY ("orderId") REFERENCES public.orders(id) ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;

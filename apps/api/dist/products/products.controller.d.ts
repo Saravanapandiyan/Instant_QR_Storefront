@@ -7,102 +7,102 @@ export declare class ProductsController {
     constructor(productsService: ProductsService);
     create(user: any, createProductDto: CreateProductDto, file?: Express.Multer.File): Promise<({
         category: {
-            id: string;
             name: string;
+            id: string;
         };
     } & {
-        id: string;
-        name: string;
         description: string | null;
+        name: string;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        imageUrl: string | null;
+        translations: import("@prisma/client/runtime/library").JsonValue | null;
         categoryId: string;
         basePrice: import("@prisma/client/runtime/library").Decimal;
+        imageUrl: string | null;
         imageCredit: import("@prisma/client/runtime/library").JsonValue | null;
-        translations: import("@prisma/client/runtime/library").JsonValue | null;
     }) | {
         aiImage: import("../ai/images/ai-image-job.service").QueueResult;
         category: {
-            id: string;
             name: string;
+            id: string;
         };
-        id: string;
-        name: string;
         description: string | null;
+        name: string;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        imageUrl: string | null;
+        translations: import("@prisma/client/runtime/library").JsonValue | null;
         categoryId: string;
         basePrice: import("@prisma/client/runtime/library").Decimal;
+        imageUrl: string | null;
         imageCredit: import("@prisma/client/runtime/library").JsonValue | null;
-        translations: import("@prisma/client/runtime/library").JsonValue | null;
     }>;
     findAllByRestaurant(restaurantId: string, categoryId?: string, search?: string, page?: number, limit?: number): Promise<({
         category: {
-            id: string;
             name: string;
+            id: string;
         };
         branchProducts: {
             id: string;
-            productId: string;
             branchId: string;
+            productId: string;
             isAvailable: boolean;
             priceOverride: import("@prisma/client/runtime/library").Decimal | null;
             isEnabled: boolean;
         }[];
     } & {
-        id: string;
-        name: string;
         description: string | null;
+        name: string;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        imageUrl: string | null;
+        translations: import("@prisma/client/runtime/library").JsonValue | null;
         categoryId: string;
         basePrice: import("@prisma/client/runtime/library").Decimal;
+        imageUrl: string | null;
         imageCredit: import("@prisma/client/runtime/library").JsonValue | null;
-        translations: import("@prisma/client/runtime/library").JsonValue | null;
     })[] | {
         data: ({
             category: {
-                id: string;
                 name: string;
+                id: string;
             };
             branchProducts: {
                 id: string;
-                productId: string;
                 branchId: string;
+                productId: string;
                 isAvailable: boolean;
                 priceOverride: import("@prisma/client/runtime/library").Decimal | null;
                 isEnabled: boolean;
             }[];
         } & {
-            id: string;
-            name: string;
             description: string | null;
+            name: string;
+            id: string;
             createdAt: Date;
             updatedAt: Date;
             isDeleted: boolean;
             deletedAt: Date | null;
             deletedBy: string | null;
             restaurantId: string;
-            imageUrl: string | null;
+            translations: import("@prisma/client/runtime/library").JsonValue | null;
             categoryId: string;
             basePrice: import("@prisma/client/runtime/library").Decimal;
+            imageUrl: string | null;
             imageCredit: import("@prisma/client/runtime/library").JsonValue | null;
-            translations: import("@prisma/client/runtime/library").JsonValue | null;
         })[];
         meta: {
             total: number;
@@ -113,104 +113,104 @@ export declare class ProductsController {
     }>;
     findOne(id: string): Promise<{
         category: {
-            id: string;
             name: string;
+            id: string;
         };
         branchProducts: {
             id: string;
-            productId: string;
             branchId: string;
+            productId: string;
             isAvailable: boolean;
             priceOverride: import("@prisma/client/runtime/library").Decimal | null;
             isEnabled: boolean;
         }[];
     } & {
-        id: string;
-        name: string;
         description: string | null;
+        name: string;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        imageUrl: string | null;
+        translations: import("@prisma/client/runtime/library").JsonValue | null;
         categoryId: string;
         basePrice: import("@prisma/client/runtime/library").Decimal;
+        imageUrl: string | null;
         imageCredit: import("@prisma/client/runtime/library").JsonValue | null;
-        translations: import("@prisma/client/runtime/library").JsonValue | null;
     }>;
     update(id: string, updateProductDto: UpdateProductDto, user: any, file?: Express.Multer.File): Promise<({
         category: {
-            id: string;
             name: string;
+            id: string;
         };
         branchProducts: {
             id: string;
-            productId: string;
             branchId: string;
+            productId: string;
             isAvailable: boolean;
             priceOverride: import("@prisma/client/runtime/library").Decimal | null;
             isEnabled: boolean;
         }[];
     } & {
-        id: string;
-        name: string;
         description: string | null;
+        name: string;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        imageUrl: string | null;
+        translations: import("@prisma/client/runtime/library").JsonValue | null;
         categoryId: string;
         basePrice: import("@prisma/client/runtime/library").Decimal;
+        imageUrl: string | null;
         imageCredit: import("@prisma/client/runtime/library").JsonValue | null;
-        translations: import("@prisma/client/runtime/library").JsonValue | null;
     }) | {
         aiImage: import("../ai/images/ai-image-job.service").QueueResult;
         category: {
-            id: string;
             name: string;
+            id: string;
         };
         branchProducts: {
             id: string;
-            productId: string;
             branchId: string;
+            productId: string;
             isAvailable: boolean;
             priceOverride: import("@prisma/client/runtime/library").Decimal | null;
             isEnabled: boolean;
         }[];
-        id: string;
-        name: string;
         description: string | null;
+        name: string;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        imageUrl: string | null;
+        translations: import("@prisma/client/runtime/library").JsonValue | null;
         categoryId: string;
         basePrice: import("@prisma/client/runtime/library").Decimal;
+        imageUrl: string | null;
         imageCredit: import("@prisma/client/runtime/library").JsonValue | null;
-        translations: import("@prisma/client/runtime/library").JsonValue | null;
     }>;
     remove(id: string, user: any): Promise<{
-        id: string;
-        name: string;
         description: string | null;
+        name: string;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        imageUrl: string | null;
+        translations: import("@prisma/client/runtime/library").JsonValue | null;
         categoryId: string;
         basePrice: import("@prisma/client/runtime/library").Decimal;
+        imageUrl: string | null;
         imageCredit: import("@prisma/client/runtime/library").JsonValue | null;
-        translations: import("@prisma/client/runtime/library").JsonValue | null;
     }>;
 }

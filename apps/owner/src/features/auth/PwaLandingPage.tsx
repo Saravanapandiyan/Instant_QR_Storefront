@@ -25,7 +25,7 @@ export const PwaLandingPage: React.FC = () => {
     typeof window !== 'undefined' ? `${window.location.origin}/owner/?install=1` : '/owner/?install=1';
 
   return (
-    <div className="min-h-screen w-full flex bg-bg text-text transition-colors">
+    <div className="min-h-[100dvh] w-full flex bg-bg text-text transition-colors">
       {/* LEFT PANEL: Solid primary background on desktop */}
       <div className="hidden lg:flex lg:w-1/2 relative flex-col justify-between p-12 bg-primary text-on-primary overflow-hidden">
         <div
@@ -74,7 +74,7 @@ export const PwaLandingPage: React.FC = () => {
       </div>
 
       {/* RIGHT PANEL: Sleek QR App Download Card (or Direct Install View when opened from QR scan) */}
-      <div className="w-full lg:w-1/2 flex flex-col justify-between p-6 sm:p-10 relative bg-bg min-h-screen">
+      <div className="w-full lg:w-1/2 flex flex-col justify-start md:justify-between px-4 py-4 sm:p-10 relative bg-bg min-h-[100dvh] min-w-0">
         <div className="flex items-center justify-between w-full">
           <div className="lg:hidden">
             <AppLogo size="md" />
@@ -84,7 +84,7 @@ export const PwaLandingPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="w-full max-w-[420px] mx-auto my-auto py-6 space-y-6">
+        <div className="w-full max-w-[420px] mx-auto md:my-auto pt-6 pb-6 md:py-6 space-y-6">
           <div className="text-center space-y-2">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 text-primary text-[11px] font-bold">
               <Smartphone className="w-3.5 h-3.5" />
@@ -167,7 +167,7 @@ export const PwaLandingPage: React.FC = () => {
           <div className="text-center">
             <Link
               to={ROUTES.AUTH.LOGIN}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-primary hover:bg-primary/5 transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-11 md:min-h-0 rounded-xl text-xs sm:text-sm font-semibold text-primary hover:bg-primary/5 transition-colors"
             >
               <span>Continue to Web Login</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -175,7 +175,7 @@ export const PwaLandingPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="text-center text-xs text-muted lg:hidden">
+        <div className="mt-auto md:mt-0 text-center text-xs text-muted lg:hidden">
           © {new Date().getFullYear()} {appName}
         </div>
       </div>

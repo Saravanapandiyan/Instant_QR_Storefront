@@ -1,3 +1,4 @@
+import { OrderReadyAlert } from './OrderReadyAlert';
 import React, { useEffect, useState } from 'react';
 import {
   Clock,
@@ -326,6 +327,9 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
           )}
 
           {/* Live Kitchen Preparation Countdown Banner */}
+          {/* Real push notification, so it arrives even after the customer leaves the page */}
+          {['PENDING', 'CONFIRMED', 'PREPARING'].includes(order.status) && <OrderReadyAlert orderId={order.id} />}
+
           {order.status === 'PREPARING' && (
             <div className="p-4 rounded-2xl bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-900/50 space-y-2.5">
               <div className="flex items-center justify-between">

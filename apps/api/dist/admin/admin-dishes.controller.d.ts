@@ -13,15 +13,15 @@ export declare class AdminDishesController {
             imageUrl: string | null;
             restaurantId: string;
             restaurant: {
-                id: string;
-                slug: string;
                 name: string;
+                slug: string;
                 defaultCurrency: string;
+                id: string;
             };
             categoryId: string;
             category: {
-                id: string;
                 name: string;
+                id: string;
             };
             inStock: boolean;
             branchProductsCount: number;
@@ -32,15 +32,15 @@ export declare class AdminDishesController {
     getDishById(id: string): Promise<{
         basePrice: number;
         restaurant: {
-            id: string;
-            slug: string;
             name: string;
+            slug: string;
             defaultCurrency: string;
+            id: string;
         };
         category: {
-            id: string;
-            name: string;
             description: string | null;
+            name: string;
+            id: string;
             isActive: boolean;
             createdAt: Date;
             updatedAt: Date;
@@ -48,14 +48,14 @@ export declare class AdminDishesController {
             deletedAt: Date | null;
             deletedBy: string | null;
             restaurantId: string;
-            translations: import("@prisma/client/runtime/library").JsonValue | null;
             sortOrder: number;
+            translations: import("@prisma/client/runtime/library").JsonValue | null;
         };
         branchProducts: ({
             branch: {
-                id: string;
-                slug: string;
                 name: string;
+                slug: string;
+                id: string;
             };
         } & {
             id: string;
@@ -65,32 +65,32 @@ export declare class AdminDishesController {
             priceOverride: import("@prisma/client/runtime/library").Decimal | null;
             isEnabled: boolean;
         })[];
-        id: string;
-        name: string;
         description: string | null;
+        name: string;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
+        translations: import("@prisma/client/runtime/library").JsonValue | null;
         categoryId: string;
         imageUrl: string | null;
         imageCredit: import("@prisma/client/runtime/library").JsonValue | null;
-        translations: import("@prisma/client/runtime/library").JsonValue | null;
     }>;
     createDish(body: CreateAdminDishDto): Promise<{
         basePrice: number;
         restaurant: {
-            id: string;
-            slug: string;
             name: string;
+            slug: string;
             defaultCurrency: string;
+            id: string;
         };
         category: {
-            id: string;
-            name: string;
             description: string | null;
+            name: string;
+            id: string;
             isActive: boolean;
             createdAt: Date;
             updatedAt: Date;
@@ -98,14 +98,14 @@ export declare class AdminDishesController {
             deletedAt: Date | null;
             deletedBy: string | null;
             restaurantId: string;
-            translations: import("@prisma/client/runtime/library").JsonValue | null;
             sortOrder: number;
+            translations: import("@prisma/client/runtime/library").JsonValue | null;
         };
         branchProducts: ({
             branch: {
-                id: string;
-                slug: string;
                 name: string;
+                slug: string;
+                id: string;
             };
         } & {
             id: string;
@@ -115,32 +115,32 @@ export declare class AdminDishesController {
             priceOverride: import("@prisma/client/runtime/library").Decimal | null;
             isEnabled: boolean;
         })[];
-        id: string;
-        name: string;
         description: string | null;
+        name: string;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
+        translations: import("@prisma/client/runtime/library").JsonValue | null;
         categoryId: string;
         imageUrl: string | null;
         imageCredit: import("@prisma/client/runtime/library").JsonValue | null;
-        translations: import("@prisma/client/runtime/library").JsonValue | null;
     }>;
     updateDish(id: string, body: UpdateAdminDishDto): Promise<{
         basePrice: number;
         restaurant: {
-            id: string;
-            slug: string;
             name: string;
+            slug: string;
             defaultCurrency: string;
+            id: string;
         };
         category: {
-            id: string;
-            name: string;
             description: string | null;
+            name: string;
+            id: string;
             isActive: boolean;
             createdAt: Date;
             updatedAt: Date;
@@ -148,14 +148,14 @@ export declare class AdminDishesController {
             deletedAt: Date | null;
             deletedBy: string | null;
             restaurantId: string;
-            translations: import("@prisma/client/runtime/library").JsonValue | null;
             sortOrder: number;
+            translations: import("@prisma/client/runtime/library").JsonValue | null;
         };
         branchProducts: ({
             branch: {
-                id: string;
-                slug: string;
                 name: string;
+                slug: string;
+                id: string;
             };
         } & {
             id: string;
@@ -165,19 +165,19 @@ export declare class AdminDishesController {
             priceOverride: import("@prisma/client/runtime/library").Decimal | null;
             isEnabled: boolean;
         })[];
-        id: string;
-        name: string;
         description: string | null;
+        name: string;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
+        translations: import("@prisma/client/runtime/library").JsonValue | null;
         categoryId: string;
         imageUrl: string | null;
         imageCredit: import("@prisma/client/runtime/library").JsonValue | null;
-        translations: import("@prisma/client/runtime/library").JsonValue | null;
     }>;
     toggleStock(id: string, body: {
         inStock: boolean;

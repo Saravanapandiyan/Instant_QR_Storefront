@@ -6,8 +6,8 @@ export declare class StaffController {
     constructor(staffService: StaffService);
     findByRestaurant(restaurantId: string, user: any): Promise<({
         user: {
-            id: string;
             name: string;
+            id: string;
             role: import("@prisma/client").$Enums.Role;
             phone: string | null;
             countryCode: string | null;
@@ -27,8 +27,8 @@ export declare class StaffController {
     })[]>;
     create(restaurantId: string, dto: CreateStaffDto, user: any): Promise<{
         user: {
-            id: string;
             name: string;
+            id: string;
             role: import("@prisma/client").$Enums.Role;
             phone: string | null;
             countryCode: string | null;
@@ -48,8 +48,8 @@ export declare class StaffController {
     }>;
     update(id: string, dto: UpdateStaffDto, user: any): Promise<{
         user: {
-            id: string;
             name: string;
+            id: string;
             role: import("@prisma/client").$Enums.Role;
             phone: string | null;
             countryCode: string | null;
@@ -69,8 +69,8 @@ export declare class StaffController {
     }>;
     toggleActive(id: string, user: any): Promise<{
         user: {
-            id: string;
             name: string;
+            id: string;
             role: import("@prisma/client").$Enums.Role;
             phone: string | null;
             countryCode: string | null;

@@ -11,10 +11,10 @@ export declare class RestaurantsService {
     private generateUniqueSlug;
     create(createDto: CreateRestaurantDto, ownerId: string, file?: Express.Multer.File): Promise<{
         branches: {
-            id: string;
-            slug: string;
             name: string;
+            slug: string;
             logoUrl: string | null;
+            id: string;
             isActive: boolean;
             createdAt: Date;
             updatedAt: Date;
@@ -32,20 +32,20 @@ export declare class RestaurantsService {
             currency: string;
         }[];
         _count: {
+            products: number;
             branches: number;
             categories: number;
-            products: number;
         };
     } & {
-        id: string;
-        slug: string;
-        ownerId: string;
-        name: string;
         description: string | null;
+        name: string;
+        slug: string;
         logoUrl: string | null;
         defaultCurrency: string;
-        creditBalance: number;
         themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
+        id: string;
+        ownerId: string;
+        creditBalance: number;
         paymentConfig: import("@prisma/client/runtime/library").JsonValue | null;
         isActive: boolean;
         createdAt: Date;
@@ -56,10 +56,10 @@ export declare class RestaurantsService {
     }>;
     findMine(userId: string): Promise<({
         branches: {
-            id: string;
-            slug: string;
             name: string;
+            slug: string;
             logoUrl: string | null;
+            id: string;
             isActive: boolean;
             createdAt: Date;
             updatedAt: Date;
@@ -77,20 +77,20 @@ export declare class RestaurantsService {
             currency: string;
         }[];
         _count: {
+            products: number;
             branches: number;
             categories: number;
-            products: number;
         };
     } & {
-        id: string;
-        slug: string;
-        ownerId: string;
-        name: string;
         description: string | null;
+        name: string;
+        slug: string;
         logoUrl: string | null;
         defaultCurrency: string;
-        creditBalance: number;
         themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
+        id: string;
+        ownerId: string;
+        creditBalance: number;
         paymentConfig: import("@prisma/client/runtime/library").JsonValue | null;
         isActive: boolean;
         createdAt: Date;
@@ -101,10 +101,10 @@ export declare class RestaurantsService {
     })[]>;
     findOne(id: string): Promise<{
         branches: {
-            id: string;
-            slug: string;
             name: string;
+            slug: string;
             logoUrl: string | null;
+            id: string;
             isActive: boolean;
             createdAt: Date;
             updatedAt: Date;
@@ -122,9 +122,9 @@ export declare class RestaurantsService {
             currency: string;
         }[];
         categories: {
-            id: string;
-            name: string;
             description: string | null;
+            name: string;
+            id: string;
             isActive: boolean;
             createdAt: Date;
             updatedAt: Date;
@@ -132,24 +132,24 @@ export declare class RestaurantsService {
             deletedAt: Date | null;
             deletedBy: string | null;
             restaurantId: string;
-            translations: import("@prisma/client/runtime/library").JsonValue | null;
             sortOrder: number;
+            translations: import("@prisma/client/runtime/library").JsonValue | null;
         }[];
         _count: {
+            products: number;
             branches: number;
             categories: number;
-            products: number;
         };
     } & {
-        id: string;
-        slug: string;
-        ownerId: string;
-        name: string;
         description: string | null;
+        name: string;
+        slug: string;
         logoUrl: string | null;
         defaultCurrency: string;
-        creditBalance: number;
         themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
+        id: string;
+        ownerId: string;
+        creditBalance: number;
         paymentConfig: import("@prisma/client/runtime/library").JsonValue | null;
         isActive: boolean;
         createdAt: Date;
@@ -160,10 +160,10 @@ export declare class RestaurantsService {
     }>;
     update(id: string, updateDto: UpdateRestaurantDto, ownerId: string, file?: Express.Multer.File): Promise<{
         branches: {
-            id: string;
-            slug: string;
             name: string;
+            slug: string;
             logoUrl: string | null;
+            id: string;
             isActive: boolean;
             createdAt: Date;
             updatedAt: Date;
@@ -181,20 +181,20 @@ export declare class RestaurantsService {
             currency: string;
         }[];
         _count: {
+            products: number;
             branches: number;
             categories: number;
-            products: number;
         };
     } & {
-        id: string;
-        slug: string;
-        ownerId: string;
-        name: string;
         description: string | null;
+        name: string;
+        slug: string;
         logoUrl: string | null;
         defaultCurrency: string;
-        creditBalance: number;
         themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
+        id: string;
+        ownerId: string;
+        creditBalance: number;
         paymentConfig: import("@prisma/client/runtime/library").JsonValue | null;
         isActive: boolean;
         createdAt: Date;
@@ -204,15 +204,15 @@ export declare class RestaurantsService {
         deletedBy: string | null;
     }>;
     remove(id: string, ownerId: string): Promise<{
-        id: string;
-        slug: string;
-        ownerId: string;
-        name: string;
         description: string | null;
+        name: string;
+        slug: string;
         logoUrl: string | null;
         defaultCurrency: string;
-        creditBalance: number;
         themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
+        id: string;
+        ownerId: string;
+        creditBalance: number;
         paymentConfig: import("@prisma/client/runtime/library").JsonValue | null;
         isActive: boolean;
         createdAt: Date;

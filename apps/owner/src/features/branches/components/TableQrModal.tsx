@@ -494,9 +494,12 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
     <QrBrandingProvider qrColor={qrColor} logoUrl={logoUrl} cardVars={selectedTheme === 'custom' ? currentTheme.cardVars : null}>
     <>
       {createPortal(
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center p-0 md:p-5 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
         <div
-          className="relative w-full max-w-4xl bg-surface border border-border rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Table QR Codes"
+          className="relative w-full md:max-w-4xl bg-surface border border-border rounded-t-3xl md:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] md:max-h-[90vh]"
           onClick={(e) => e.stopPropagation()}
         >
           {/* =========================================================================
@@ -545,7 +548,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                     type="button"
                     onClick={onClose}
                     aria-label="Close modal"
-                    className="p-1.5 sm:p-2 rounded-xl text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer shrink-0"
+                    className="w-10 h-10 -mr-1.5 md:mr-0 md:w-auto md:h-auto flex items-center justify-center p-1.5 sm:p-2 rounded-xl text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer shrink-0"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -553,9 +556,9 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
               </div>
 
               {/* Scrollable Body */}
-              <div className="flex-1 min-h-0 max-h-[calc(90vh-140px)] overflow-y-auto">
-                {/* Mobile Primary Actions (< lg) */}
-                <div className="lg:hidden px-4 pt-3 pb-2.5 border-b border-border bg-surface grid grid-cols-2 gap-2">
+              <div className="flex-1 min-h-0 md:max-h-[calc(90vh-140px)] overflow-y-auto">
+                {/* Tablet Primary Actions (md to lg). On phones they are pinned in the footer below. */}
+                <div className="hidden md:grid lg:hidden px-4 pt-3 pb-2.5 border-b border-border bg-surface grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => openDesignStep('print')}
@@ -1167,8 +1170,35 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
               </div>
               </div>
 
+              {/* Phone footer: Print / Download pinned at the bottom */}
+              <div className="md:hidden shrink-0 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-border bg-surface space-y-1.5">
+                <p className="text-[11px] text-muted text-center">
+                  Selected {selectedTables.length} of {tables.length} tables
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openDesignStep('print')}
+                    disabled={selectedTables.length === 0}
+                    className="h-11 px-3 rounded-xl border border-border bg-surface hover:border-primary/50 text-xs font-bold text-text flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs disabled:opacity-40 whitespace-nowrap"
+                  >
+                    <Printer className="w-4 h-4 text-primary shrink-0" />
+                    <span>Print</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openDesignStep('download')}
+                    disabled={selectedTables.length === 0}
+                    className="h-11 px-3 rounded-xl bg-primary hover:bg-primary-hover text-on-primary text-xs font-bold flex items-center justify-center gap-1.5 transition-transform active:scale-95 cursor-pointer shadow-xs disabled:opacity-40 whitespace-nowrap"
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>Download ({selectedTables.length})</span>
+                  </button>
+                </div>
+              </div>
+
               {/* Footer Info */}
-              <div className="px-4 sm:px-6 py-3 border-t border-border bg-surface-2/40 flex items-center justify-between text-xs text-muted shrink-0">
+              <div className="hidden md:flex px-4 sm:px-6 py-3 border-t border-border bg-surface-2/40 items-center justify-between text-xs text-muted shrink-0">
                 <div>
                   <span>Selected {selectedTables.length} of {tables.length} tables</span>
                 </div>
@@ -1199,7 +1229,8 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setViewStep('list')}
-                      className="p-1.5 rounded-xl border border-border bg-surface hover:bg-surface-2 text-text transition-colors cursor-pointer shrink-0"
+                      aria-label="Back to Table List"
+                      className="w-10 h-10 md:w-auto md:h-auto flex items-center justify-center p-1.5 rounded-xl border border-border bg-surface hover:bg-surface-2 text-text transition-colors cursor-pointer shrink-0"
                       title="Back to Table List"
                     >
                       <ArrowLeft className="w-4 h-4" />
@@ -1222,7 +1253,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                     type="button"
                     onClick={onClose}
                     aria-label="Close modal"
-                    className="p-1.5 sm:p-2 rounded-xl text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer shrink-0"
+                    className="w-10 h-10 -mr-1.5 md:mr-0 md:w-auto md:h-auto flex items-center justify-center p-1.5 sm:p-2 rounded-xl text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer shrink-0"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -1234,7 +1265,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setDesignMobileTab('customize')}
-                      className={`py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                      className={`py-2.5 md:py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
                         designMobileTab === 'customize'
                           ? 'bg-surface text-text shadow-2xs'
                           : 'text-muted hover:text-text'
@@ -1245,7 +1276,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setDesignMobileTab('preview')}
-                      className={`py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                      className={`py-2.5 md:py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
                         designMobileTab === 'preview'
                           ? 'bg-surface text-text shadow-2xs'
                           : 'text-muted hover:text-text'
@@ -1684,8 +1715,8 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                     )}
                   </div>
 
-                  {/* Actions Bar inside Design Studio */}
-                  <div className="w-full space-y-2 pt-3 border-t border-border/80">
+                  {/* Actions Bar inside Design Studio (md+; phones use the pinned footer below) */}
+                  <div className="hidden md:block w-full space-y-2 pt-3 border-t border-border/80">
                     {activeAction === 'print' ? (
                       <>
                         <button
@@ -1741,6 +1772,51 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                     )}
                   </div>
                 </div>
+              </div>
+
+              {/* Phone: export actions pinned at the bottom (visible on both tabs) */}
+              <div className="md:hidden shrink-0 grid grid-cols-2 gap-2 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-border bg-surface">
+                {(() => {
+                  const printBtn = (primary: boolean) => (
+                    <button
+                      key="print"
+                      type="button"
+                      onClick={handleTriggerPrint}
+                      disabled={selectedTables.length === 0}
+                      className={`h-11 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                        primary
+                          ? 'bg-primary hover:bg-primary-hover text-on-primary shadow-md active:scale-95 transition-transform'
+                          : 'border border-border bg-surface hover:bg-surface-2 text-text transition-colors'
+                      }`}
+                    >
+                      <Printer className={`w-4 h-4 shrink-0 ${primary ? '' : 'text-primary'}`} />
+                      <span>Print ({selectedTables.length})</span>
+                    </button>
+                  );
+                  const downloadBtn = (primary: boolean) => (
+                    <button
+                      key="download"
+                      type="button"
+                      onClick={handleDownloadSelectedStandees}
+                      disabled={isDownloading || selectedTables.length === 0}
+                      className={`h-11 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                        primary
+                          ? 'bg-primary hover:bg-primary-hover text-on-primary shadow-md active:scale-95 transition-transform'
+                          : 'border border-border bg-surface hover:bg-surface-2 text-text transition-colors'
+                      }`}
+                    >
+                      {isDownloading ? (
+                        <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                      ) : (
+                        <Download className={`w-4 h-4 shrink-0 ${primary ? '' : 'text-primary'}`} />
+                      )}
+                      <span>Download ({selectedTables.length})</span>
+                    </button>
+                  );
+                  return activeAction === 'print'
+                    ? [printBtn(true), downloadBtn(false)]
+                    : [downloadBtn(true), printBtn(false)];
+                })()}
               </div>
             </div>
           )}

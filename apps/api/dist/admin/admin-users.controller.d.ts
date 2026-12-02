@@ -22,16 +22,16 @@ export declare class AdminUsersController {
             createdAt: Date;
             updatedAt: Date;
             restaurants: {
-                id: string;
-                slug: string;
                 name: string;
+                slug: string;
+                id: string;
                 isActive: boolean;
             }[];
             staffProfiles: {
                 restaurant: {
-                    id: string;
-                    slug: string;
                     name: string;
+                    slug: string;
+                    id: string;
                 };
                 id: string;
                 isActive: boolean;
@@ -43,20 +43,20 @@ export declare class AdminUsersController {
     getUserById(id: string): Promise<{
         isActive: boolean;
         formattedPhone: string | null;
-        id: string;
         name: string;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         restaurants: {
-            id: string;
-            slug: string;
             name: string;
+            slug: string;
+            id: string;
             isActive: boolean;
             branches: {
-                id: string;
-                slug: string;
                 name: string;
+                slug: string;
+                id: string;
                 isActive: boolean;
             }[];
         }[];
@@ -67,9 +67,9 @@ export declare class AdminUsersController {
         isPlatformAdmin: boolean;
         staffProfiles: {
             restaurant: {
-                id: string;
-                slug: string;
                 name: string;
+                slug: string;
+                id: string;
             };
             id: string;
             isActive: boolean;
@@ -82,20 +82,20 @@ export declare class AdminUsersController {
     createUser(body: CreateAdminUserDto): Promise<{
         isActive: boolean;
         formattedPhone: string | null;
-        id: string;
         name: string;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         restaurants: {
-            id: string;
-            slug: string;
             name: string;
+            slug: string;
+            id: string;
             isActive: boolean;
             branches: {
-                id: string;
-                slug: string;
                 name: string;
+                slug: string;
+                id: string;
                 isActive: boolean;
             }[];
         }[];
@@ -106,9 +106,9 @@ export declare class AdminUsersController {
         isPlatformAdmin: boolean;
         staffProfiles: {
             restaurant: {
-                id: string;
-                slug: string;
                 name: string;
+                slug: string;
+                id: string;
             };
             id: string;
             isActive: boolean;
@@ -121,20 +121,20 @@ export declare class AdminUsersController {
     updateUser(id: string, body: UpdateAdminUserDto, req: any): Promise<{
         isActive: boolean;
         formattedPhone: string | null;
-        id: string;
         name: string;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         restaurants: {
-            id: string;
-            slug: string;
             name: string;
+            slug: string;
+            id: string;
             isActive: boolean;
             branches: {
-                id: string;
-                slug: string;
                 name: string;
+                slug: string;
+                id: string;
                 isActive: boolean;
             }[];
         }[];
@@ -145,9 +145,9 @@ export declare class AdminUsersController {
         isPlatformAdmin: boolean;
         staffProfiles: {
             restaurant: {
-                id: string;
-                slug: string;
                 name: string;
+                slug: string;
+                id: string;
             };
             id: string;
             isActive: boolean;
@@ -164,8 +164,8 @@ export declare class AdminUsersController {
     updateUserRole(id: string, body: UpdateUserRoleDto, req: any): Promise<{
         message: string;
         user: {
-            id: string;
             name: string;
+            id: string;
             updatedAt: Date;
             isDeleted: boolean;
             role: import("@prisma/client").$Enums.Role;
@@ -177,8 +177,8 @@ export declare class AdminUsersController {
         message: string;
         user: {
             isActive: boolean;
-            id: string;
             name: string;
+            id: string;
             updatedAt: Date;
             isDeleted: boolean;
             role: import("@prisma/client").$Enums.Role;

@@ -8,7 +8,6 @@ import {
   Utensils,
   Download,
   Calendar,
-  Store,
   RotateCw,
   Award,
   CheckCircle2,
@@ -19,15 +18,14 @@ import {
   ChevronRight,
   Banknote,
   Smartphone,
-  UtensilsCrossed,
   X,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
-import { useRestaurants } from '../restaurants/hooks/useRestaurants';
-import { useBranches } from '../branches/hooks/useBranches';
+import { useScope } from '../../hooks/useScope';
 import { useCurrencyStore } from '../../store/useCurrencyStore';
 import { analyticsApi, type AnalyticsResponse } from './api/analyticsApi';
-import { Button, DatePicker, toast } from '../../components/ui';
+import { Button, DatePicker, Sheet, toast } from '../../components/ui';
 
 function getLocalDateInputString(date: Date): string {
   const year = date.getFullYear();
@@ -37,12 +35,15 @@ function getLocalDateInputString(date: Date): string {
 }
 
 export const AnalyticsPage: React.FC = () => {
-  const { restaurants } = useRestaurants();
-  const { branches } = useBranches();
   const { formatPrice } = useCurrencyStore();
+  // Restaurant and outlet chosen in the top bar, shared by every page
+  const {
+    restaurantId: selectedRestaurantId,
+    branchId: selectedBranchId,
+    branch: selectedBranch,
+    hasOutletChoice,
+  } = useScope();
 
-  const [selectedRestaurantId, setSelectedRestaurantId] = useState<string>('');
-  const [selectedBranchId, setSelectedBranchId] = useState<string>('ALL');
   const [period, setPeriod] = useState<'today' | '7d' | '30d' | 'all' | 'custom'>('today');
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
@@ -54,6 +55,10 @@ export const AnalyticsPage: React.FC = () => {
   const [data, setData] = useState<AnalyticsResponse | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isExportOpen, setIsExportOpen] = useState<boolean>(false);
+  // Phones: filters and export open as sheets; a tapped hour shows its numbers
+  const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
+  const [isExportSheetOpen, setIsExportSheetOpen] = useState(false);
+  const [activeHour, setActiveHour] = useState<number | null>(null);
   const exportDropdownRef = useRef<HTMLDivElement>(null);
 
   // Close export dropdown on click outside
@@ -66,19 +71,6 @@ export const AnalyticsPage: React.FC = () => {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
-
-  // Auto-select first restaurant
-  useEffect(() => {
-    if (restaurants.length > 0 && !selectedRestaurantId) {
-      setSelectedRestaurantId(restaurants[0].id);
-    }
-  }, [restaurants, selectedRestaurantId]);
-
-  // Branches filtered for selected restaurant
-  const filteredBranches = useMemo(() => {
-    if (!selectedRestaurantId) return branches;
-    return branches.filter((b) => b.restaurantId === selectedRestaurantId);
-  }, [branches, selectedRestaurantId]);
 
   // Fetch analytics
   const fetchAnalytics = async (showLoading = false) => {
@@ -229,74 +221,71 @@ export const AnalyticsPage: React.FC = () => {
     return allRecentOrders.slice(startIdx, startIdx + pageSize);
   }, [allRecentOrders, safeCurrentPage, pageSize]);
 
+  const PERIOD_LABELS: Record<typeof period, string> = {
+    today: 'Today',
+    '7d': 'Last 7 days',
+    '30d': 'Last 30 days',
+    all: 'All time',
+    custom: 'Custom',
+  };
+  const periodLabel =
+    period === 'custom' && startDate && endDate ? `${startDate} → ${endDate}` : PERIOD_LABELS[period];
+  // Read-only: the outlet itself is chosen in the top bar
+  const outletLabel = hasOutletChoice && selectedBranch ? selectedBranch.name : '';
+  const openCustomRange = () => {
+    const todayStr = getLocalDateInputString(new Date());
+    setDraftStartDate(startDate || todayStr);
+    setDraftEndDate(endDate || todayStr);
+    setIsCustomRangeOpen(true);
+  };
+  const activeHourData = hourlyPeak.find((h) => h.hour === activeHour);
+  const kpiCard = 'p-3 md:p-5 rounded-2xl bg-surface border border-border shadow-xs flex flex-col justify-between min-w-0';
+  const kpiLabel = 'text-[10px] md:text-xs font-bold uppercase tracking-wider leading-tight';
+  const kpiIcon = 'hidden md:flex w-8 h-8 rounded-xl items-center justify-center shrink-0';
+  const kpiValue = 'text-lg md:text-2xl font-black text-text tracking-tight tabular-nums break-words';
+  const kpiNote = 'text-[10px] md:text-[11px] text-muted mt-1 leading-snug';
+
   return (
     <DashboardLayout>
-      <div className="space-y-6 max-w-7xl mx-auto pb-12 font-sans">
-        {/* Header Toolbar (Admin-inspired 2-row layout) */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-surface border border-border shadow-xs space-y-4">
-          {/* Row 1: Title & Concept / Branch Dropdowns */}
-          <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-            <div className="flex items-start sm:items-center gap-3 min-w-0">
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center font-bold shrink-0">
-                <BarChart3 className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <h1 className="text-base sm:text-xl font-bold text-text">
-                  Sales Analytics &amp; Reports
-                </h1>
-                <p className="text-xs text-muted mt-0.5">
-                  Daily revenue velocity, top dishes, peak hours &amp; operational reports
-                </p>
-              </div>
+      <div className="space-y-3 md:space-y-6 max-w-7xl mx-auto pb-12 font-sans">
+        {/* Phones: one row with the filter summary and an export icon */}
+        <div className="md:hidden flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsFilterSheetOpen(true)}
+            aria-label={`Filters: ${[periodLabel, outletLabel].filter(Boolean).join(', ')}. Change`}
+            className="flex-1 min-w-0 h-10 px-3 rounded-[10px] border border-border bg-surface text-text flex items-center gap-2 cursor-pointer"
+          >
+            <SlidersHorizontal size={16} className="text-primary shrink-0" />
+            <span className="text-xs font-semibold truncate">
+              {[periodLabel, outletLabel].filter(Boolean).join(' · ')}
+            </span>
+            <ChevronDown size={15} className="text-muted ml-auto shrink-0" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsExportSheetOpen(true)}
+            aria-label="Export sales"
+            className="w-10 h-10 shrink-0 rounded-[10px] border border-border bg-surface text-text flex items-center justify-center cursor-pointer"
+          >
+            <Download size={17} className="text-primary" />
+          </button>
+        </div>
+
+        {/* Header Toolbar (larger screens) */}
+        <div className="hidden md:block p-4 sm:p-5 rounded-2xl bg-surface border border-border shadow-xs space-y-4">
+          {/* Row 1: Title (restaurant and outlet are chosen in the top bar) */}
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center font-bold shrink-0">
+              <BarChart3 className="w-5 h-5" />
             </div>
-
-            {/* Concept & Branch Dropdowns */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:flex xl:items-center gap-2.5 w-full xl:w-auto shrink-0">
-              {/* Restaurant Concept Dropdown */}
-              <div className="flex items-center gap-1.5 bg-surface-2 border border-border rounded-xl px-3 py-2 shadow-2xs w-full xl:w-[230px] min-w-0">
-                <UtensilsCrossed className="w-3.5 h-3.5 text-primary shrink-0" />
-                <span className="text-[11px] font-bold text-muted uppercase whitespace-nowrap shrink-0">
-                  Concept:
-                </span>
-                <select
-                  aria-label="Select Restaurant Concept"
-                  value={selectedRestaurantId}
-                  onChange={(e) => {
-                    setSelectedRestaurantId(e.target.value);
-                    setSelectedBranchId('ALL');
-                  }}
-                  className="bg-transparent text-xs font-bold text-text focus:outline-none cursor-pointer w-full min-w-0 truncate"
-                >
-                  {restaurants.map((r) => (
-                    <option key={r.id} value={r.id} className="bg-surface text-text">
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Branch Outlet Dropdown */}
-              <div className="flex items-center gap-1.5 bg-surface-2 border border-border rounded-xl px-3 py-2 shadow-2xs w-full xl:w-[230px] min-w-0">
-                <Store className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                <span className="text-[11px] font-bold text-muted uppercase whitespace-nowrap shrink-0">
-                  Branch:
-                </span>
-                <select
-                  aria-label="Select Outlet"
-                  value={selectedBranchId}
-                  onChange={(e) => setSelectedBranchId(e.target.value)}
-                  className="bg-transparent border-none font-bold text-xs focus:outline-none cursor-pointer text-text w-full min-w-0 truncate"
-                >
-                  <option value="ALL" className="bg-surface text-text">
-                    All Outlets ({filteredBranches.length})
-                  </option>
-                  {filteredBranches.map((b) => (
-                    <option key={b.id} value={b.id} className="bg-surface text-text">
-                      {b.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-xl font-bold text-text">
+                Sales Analytics &amp; Reports
+              </h1>
+              <p className="text-xs text-muted mt-0.5">
+                Daily revenue velocity, top dishes, peak hours &amp; operational reports
+              </p>
             </div>
           </div>
 
@@ -449,150 +438,197 @@ export const AnalyticsPage: React.FC = () => {
           })()}
         </div>
 
-        {/* Custom Date Range Popup Modal (all screen sizes) */}
-        {isCustomRangeOpen && (
-          <div
-            className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
-            onClick={() => setIsCustomRangeOpen(false)}
-          >
-            <div
-              className="w-full max-w-sm bg-surface border border-border rounded-2xl shadow-2xl p-5 space-y-4"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-primary" />
-                  <h3 className="text-sm font-bold text-text">Select Custom Date Range</h3>
-                </div>
+        {/* Custom Date Range (bottom sheet on phones) */}
+        <Sheet
+          isOpen={isCustomRangeOpen}
+          onClose={() => setIsCustomRangeOpen(false)}
+          title="Custom date range"
+          size="sm"
+          footer={
+            <div className="flex items-center justify-end gap-2">
+              <Button type="button" variant="secondary" size="sm" onClick={() => setIsCustomRangeOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setStartDate(draftStartDate);
+                  setEndDate(draftEndDate);
+                  setPeriod('custom');
+                  setIsCustomRangeOpen(false);
+                }}
+              >
+                Apply Range
+              </Button>
+            </div>
+          }
+        >
+          <div className="space-y-3">
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-muted">From Date</label>
+              <DatePicker
+                ariaLabel="Start Date"
+                placeholder="Start date"
+                value={draftStartDate}
+                max={draftEndDate || getLocalDateInputString(new Date())}
+                onChange={setDraftStartDate}
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-semibold text-muted">To Date</label>
+              <DatePicker
+                ariaLabel="End Date"
+                placeholder="End date"
+                value={draftEndDate}
+                min={draftStartDate || undefined}
+                max={getLocalDateInputString(new Date())}
+                onChange={setDraftEndDate}
+              />
+            </div>
+          </div>
+        </Sheet>
+
+        {/* Phones: filters */}
+        <Sheet isOpen={isFilterSheetOpen} onClose={() => setIsFilterSheetOpen(false)} title="Filter sales" size="sm">
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <span className="block text-xs font-semibold text-text">Date</span>
+              <div className="grid grid-cols-2 gap-1.5">
+                {(['today', '7d', '30d', 'all'] as const).map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={period === id}
+                    onClick={() => {
+                      setPeriod(id);
+                      setIsFilterSheetOpen(false);
+                    }}
+                    className={`min-h-11 rounded-[10px] border text-xs font-semibold cursor-pointer ${
+                      period === id ? 'border-primary bg-primary/10 text-primary' : 'border-border text-text'
+                    }`}
+                  >
+                    {PERIOD_LABELS[id]}
+                  </button>
+                ))}
                 <button
                   type="button"
-                  onClick={() => setIsCustomRangeOpen(false)}
-                  aria-label="Close date range modal"
-                  className="p-1 rounded-lg text-muted hover:text-text hover:bg-surface-2 cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="space-y-3">
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-muted">From Date</label>
-                  <DatePicker
-                    ariaLabel="Start Date"
-                    placeholder="Start date"
-                    value={draftStartDate}
-                    max={draftEndDate || getLocalDateInputString(new Date())}
-                    onChange={setDraftStartDate}
-                  />
-                </div>
-                <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-muted">To Date</label>
-                  <DatePicker
-                    ariaLabel="End Date"
-                    placeholder="End date"
-                    value={draftEndDate}
-                    min={draftStartDate || undefined}
-                    max={getLocalDateInputString(new Date())}
-                    onChange={setDraftEndDate}
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setIsCustomRangeOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
+                  aria-pressed={period === 'custom'}
                   onClick={() => {
-                    setStartDate(draftStartDate);
-                    setEndDate(draftEndDate);
-                    setPeriod('custom');
-                    setIsCustomRangeOpen(false);
+                    setIsFilterSheetOpen(false);
+                    openCustomRange();
                   }}
+                  className={`col-span-2 min-h-11 rounded-[10px] border text-xs font-semibold cursor-pointer flex items-center justify-center gap-1.5 ${
+                    period === 'custom' ? 'border-primary bg-primary/10 text-primary' : 'border-border text-text'
+                  }`}
                 >
-                  Apply Range
-                </Button>
+                  <Calendar size={14} />
+                  {period === 'custom' && startDate && endDate ? `${startDate} → ${endDate}` : 'Choose dates…'}
+                </button>
               </div>
             </div>
           </div>
-        )}
+        </Sheet>
 
+        {/* Phones: export */}
+        <Sheet isOpen={isExportSheetOpen} onClose={() => setIsExportSheetOpen(false)} title="Export sales" size="sm">
+          <div className="space-y-1 -mx-1">
+            {[
+              { key: 'xls', icon: <FileSpreadsheet className="w-5 h-5" />, label: 'Excel file', hint: 'Opens in Excel or Google Sheets', run: handleExportExcel },
+              { key: 'csv', icon: <FileText className="w-5 h-5" />, label: 'CSV file', hint: 'Plain comma-separated text', run: handleExportCsv },
+            ].map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => {
+                  setIsExportSheetOpen(false);
+                  item.run();
+                }}
+                className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left hover:bg-surface-2 cursor-pointer"
+              >
+                <span className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                  {item.icon}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-text">{item.label}</span>
+                  <span className="block text-xs text-muted">{item.hint}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </Sheet>
+
+        {/* KPI cards: one 2-column grid on phones, two rows on larger screens */}
+        <div className="grid grid-cols-2 gap-2 md:block md:space-y-4">
         {/* 4 Core KPI Stat Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="contents md:grid md:grid-cols-2 lg:grid-cols-4 md:gap-4">
           {/* 1. Gross Revenue */}
-          <div className="p-5 rounded-2xl bg-surface border border-border shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between text-muted mb-2">
-              <span className="text-xs font-bold uppercase tracking-wider">Gross Revenue</span>
-              <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+          <div className={`${kpiCard} col-span-2 md:col-span-1`}>
+            <div className="flex items-center justify-between gap-2 text-muted mb-1 md:mb-2">
+              <span className={kpiLabel}>Gross Revenue</span>
+              <div className={`${kpiIcon} bg-emerald-500/10 text-emerald-600 dark:text-emerald-400`}>
                 <DollarSign className="w-4 h-4" />
               </div>
             </div>
             <div>
-              <span className="text-2xl font-black text-text tracking-tight">
+              <span className={kpiValue}>
                 {formatPrice(summary?.totalGrossRevenue || 0)}
               </span>
-              <p className="text-[11px] text-muted mt-1">
+              <p className={kpiNote}>
                 Tax: {formatPrice(summary?.totalTax || 0)} • {summary?.completedOrders || 0} served
               </p>
             </div>
           </div>
 
           {/* 2. Total Orders */}
-          <div className="p-5 rounded-2xl bg-surface border border-border shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between text-muted mb-2">
-              <span className="text-xs font-bold uppercase tracking-wider">Total Orders</span>
-              <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+          <div className={kpiCard}>
+            <div className="flex items-center justify-between gap-2 text-muted mb-1 md:mb-2">
+              <span className={kpiLabel}>Total Orders</span>
+              <div className={`${kpiIcon} bg-primary/10 text-primary`}>
                 <ShoppingBag className="w-4 h-4" />
               </div>
             </div>
             <div>
-              <span className="text-2xl font-black text-text tracking-tight">
+              <span className={kpiValue}>
                 {summary?.totalOrders || 0}
               </span>
-              <p className="text-[11px] text-muted mt-1">
+              <p className={kpiNote}>
                 Orders placed in selected period
               </p>
             </div>
           </div>
 
           {/* 3. Average Order Value */}
-          <div className="p-5 rounded-2xl bg-surface border border-border shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between text-muted mb-2">
-              <span className="text-xs font-bold uppercase tracking-wider">Average Order Value</span>
-              <div className="w-8 h-8 rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+          <div className={kpiCard}>
+            <div className="flex items-center justify-between gap-2 text-muted mb-1 md:mb-2">
+              <span className={kpiLabel}>Average Order Value</span>
+              <div className={`${kpiIcon} bg-indigo-500/10 text-indigo-600 dark:text-indigo-400`}>
                 <TrendingUp className="w-4 h-4" />
               </div>
             </div>
             <div>
-              <span className="text-2xl font-black text-text tracking-tight">
+              <span className={kpiValue}>
                 {formatPrice(summary?.averageOrderValue || 0)}
               </span>
-              <p className="text-[11px] text-muted mt-1">
+              <p className={kpiNote}>
                 Per confirmed customer cart
               </p>
             </div>
           </div>
 
           {/* 4. Average Kitchen Prep Time */}
-          <div className="p-5 rounded-2xl bg-surface border border-border shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between text-muted mb-2">
-              <span className="text-xs font-bold uppercase tracking-wider">Avg Kitchen Prep</span>
-              <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+          <div className={kpiCard}>
+            <div className="flex items-center justify-between gap-2 text-muted mb-1 md:mb-2">
+              <span className={kpiLabel}>Avg Kitchen Prep</span>
+              <div className={`${kpiIcon} bg-amber-500/10 text-amber-600 dark:text-amber-400`}>
                 <Clock className="w-4 h-4" />
               </div>
             </div>
             <div>
-              <span className="text-2xl font-black text-text tracking-tight">
+              <span className={kpiValue}>
                 {summary?.averagePrepTimeMinutes || 15} mins
               </span>
-              <p className="text-[11px] text-muted mt-1">
+              <p className={kpiNote}>
                 Live duration on KDS display
               </p>
             </div>
@@ -600,72 +636,76 @@ export const AnalyticsPage: React.FC = () => {
         </div>
 
         {/* Channels & Payment Breakdown Cards (matching Overview) */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="contents md:grid md:grid-cols-2 lg:grid-cols-3 md:gap-4">
           {/* Card 5: Dine-in Orders */}
-          <div className="p-5 rounded-2xl bg-surface border border-border shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between text-muted mb-2">
-              <span className="text-xs font-bold uppercase tracking-wider">Dine-in orders</span>
-              <div className="w-8 h-8 rounded-xl bg-primary-soft text-primary-soft-text flex items-center justify-center">
+          <div className={kpiCard}>
+            <div className="flex items-center justify-between gap-2 text-muted mb-1 md:mb-2">
+              <span className={kpiLabel}>Dine-in orders</span>
+              <div className={`${kpiIcon} bg-primary-soft text-primary-soft-text`}>
                 <Utensils className="w-4 h-4" />
               </div>
             </div>
             <div>
-              <span className="text-2xl font-black text-text tracking-tight">
+              <span className={kpiValue}>
                 {summary?.dineInOrders || 0}
               </span>
-              <p className="text-[11px] text-muted mt-1">
+              <p className={kpiNote}>
                 In-store table orders
               </p>
             </div>
           </div>
 
           {/* Card 7: Cash on Counter */}
-          <div className="p-5 rounded-2xl bg-surface border border-border shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between text-muted mb-2">
-              <span className="text-xs font-bold uppercase tracking-wider">Cash on counter</span>
-              <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+          <div className={kpiCard}>
+            <div className="flex items-center justify-between gap-2 text-muted mb-1 md:mb-2">
+              <span className={kpiLabel}>Cash on counter</span>
+              <div className={`${kpiIcon} bg-amber-500/10 text-amber-600 dark:text-amber-400`}>
                 <Banknote className="w-4 h-4" />
               </div>
             </div>
             <div>
-              <span className="text-2xl font-black text-text tracking-tight">
+              <span className={kpiValue}>
                 {formatPrice(summary?.cashCollected || 0)}
               </span>
-              <p className="text-[11px] text-muted mt-1">
+              <p className={kpiNote}>
                 {summary?.cashOrdersCount || 0} cash {summary?.cashOrdersCount === 1 ? 'order' : 'orders'}
               </p>
             </div>
           </div>
 
           {/* Card 8: Online & UPI Payments */}
-          <div className="p-5 rounded-2xl bg-surface border border-border shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between text-muted mb-2">
-              <span className="text-xs font-bold uppercase tracking-wider">Online & UPI payments</span>
-              <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+          <div className={kpiCard}>
+            <div className="flex items-center justify-between gap-2 text-muted mb-1 md:mb-2">
+              <span className={kpiLabel}>Online & UPI payments</span>
+              <div className={`${kpiIcon} bg-emerald-500/10 text-emerald-600 dark:text-emerald-400`}>
                 <Smartphone className="w-4 h-4" />
               </div>
             </div>
             <div>
-              <span className="text-2xl font-black text-text tracking-tight">
+              <span className={kpiValue}>
                 {formatPrice(summary?.onlineCollected || 0)}
               </span>
-              <p className="text-[11px] text-muted mt-1">
+              <p className={kpiNote}>
                 {summary?.onlineOrdersCount || 0} online {summary?.onlineOrdersCount === 1 ? 'order' : 'orders'}
               </p>
             </div>
           </div>
         </div>
+        </div>
 
         {/* 2-Column Analytical Breakdown: Peak Hours & Top Selling Dishes */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 md:gap-6">
           {/* Hourly Order Velocity & Peak Rush */}
           <div className="p-4 sm:p-6 rounded-2xl bg-surface border border-border shadow-xs flex flex-col justify-between min-w-0">
             <div className="flex items-start sm:items-center justify-between gap-2 pb-4 border-b border-border">
               <div className="min-w-0">
-                <h2 className="text-sm font-bold text-text">Peak Ordering Rush Hours</h2>
-                <p className="text-xs text-muted">Distribution of tickets across 24-hour cycle</p>
+                <h2 className="text-sm font-bold text-text">
+                  <span className="md:hidden">Busy hours</span>
+                  <span className="hidden md:inline">Peak Ordering Rush Hours</span>
+                </h2>
+                <p className="hidden md:block text-xs text-muted">Distribution of tickets across 24-hour cycle</p>
               </div>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 border border-amber-500/20 whitespace-nowrap shrink-0">
+              <span className="hidden md:inline px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-600 border border-amber-500/20 whitespace-nowrap shrink-0">
                 Peak Velocity
               </span>
             </div>
@@ -676,26 +716,34 @@ export const AnalyticsPage: React.FC = () => {
                 {hourlyPeak
                   // Show daytime hours 8 AM to 10 PM in primary preview
                   .filter((h) => h.hour >= 8 && h.hour <= 22)
-                  .map((h) => {
+                  .map((h, idx, shown) => {
+                    const isActive = activeHour === h.hour;
+                    // Keep the tooltip inside the chart at both ends
+                    const tipPosition =
+                      idx < 3 ? 'left-0' : idx > shown.length - 4 ? 'right-0' : 'left-1/2 -translate-x-1/2';
                     const heightPercent =
                       maxHourlyOrders > 0
                         ? Math.max(12, Math.round((h.orderCount / maxHourlyOrders) * 100))
                         : 12;
 
                     return (
-                      <div
+                      <button
+                        type="button"
                         key={h.hour}
-                        className="flex-1 min-w-0 flex flex-col items-center justify-end h-full group relative"
+                        onClick={() => setActiveHour(isActive ? null : h.hour)}
+                        aria-pressed={isActive}
+                        aria-label={`${h.label}: ${h.orderCount} orders`}
+                        className="flex-1 min-w-0 flex flex-col items-center justify-end h-full group relative cursor-pointer"
                       >
-                        {/* Tooltip */}
-                        <div className="absolute -top-10 opacity-0 group-hover:opacity-100 transition-opacity bg-slate-900 text-white text-[10px] font-bold px-2 py-1 rounded shadow-md whitespace-nowrap z-20 pointer-events-none">
+                        {/* Tooltip (hover on desktop, tap on phones) */}
+                        <div className={`absolute -top-10 ${tipPosition} ${isActive ? 'opacity-100' : 'opacity-0'} md:group-hover:opacity-100 transition-opacity bg-slate-900 text-white text-[10px] font-bold px-2 py-1 rounded shadow-md whitespace-nowrap z-20 pointer-events-none`}>
                           {h.label}: {h.orderCount} orders ({formatPrice(h.revenue)})
                         </div>
 
                         {/* Bar */}
                         <div
                           style={{ height: `${heightPercent}%` }}
-                          className={`w-full rounded-t-lg transition-all ${
+                          className={`w-full rounded-t-lg transition-all ${isActive ? 'ring-2 ring-primary/50' : ''} ${
                             h.orderCount > 0
                               ? 'bg-gradient-to-t from-primary to-orange-400 group-hover:brightness-110 shadow-xs'
                               : 'bg-surface-2 border border-border'
@@ -703,13 +751,18 @@ export const AnalyticsPage: React.FC = () => {
                         />
 
                         {/* Label */}
-                        <span className="text-[8px] sm:text-[9px] font-semibold text-muted mt-2">
+                        <span className={`text-[8px] sm:text-[9px] font-semibold mt-2 ${isActive ? 'text-primary' : 'text-muted'}`}>
                           {h.hour}h
                         </span>
-                      </div>
+                      </button>
                     );
                   })}
               </div>
+              <p className="md:hidden pt-3 text-xs text-muted" aria-live="polite">
+                {activeHourData
+                  ? `${activeHourData.label}: ${activeHourData.orderCount} orders · ${formatPrice(activeHourData.revenue)}`
+                  : 'Tap a bar to see that hour.'}
+              </p>
               <div className="flex flex-wrap items-center justify-between gap-2 pt-4 text-[10px] sm:text-[11px] text-muted border-t border-border mt-3">
                 <span className="whitespace-nowrap">Morning (8 AM)</span>
                 <span className="whitespace-nowrap">Lunch (1 PM)</span>
@@ -719,11 +772,14 @@ export const AnalyticsPage: React.FC = () => {
           </div>
 
           {/* Top 10 Selling Dishes Leaderboard */}
-          <div className="p-6 rounded-2xl bg-surface border border-border shadow-xs flex flex-col justify-between">
-            <div className="flex items-center justify-between pb-4 border-b border-border">
+          <div className="p-4 md:p-6 rounded-2xl bg-surface border border-border shadow-xs flex flex-col justify-between">
+            <div className="flex items-center justify-between pb-3 md:pb-4 border-b border-border">
               <div>
-                <h2 className="text-sm font-bold text-text">Top-Selling Dishes Leaderboard</h2>
-                <p className="text-xs text-muted">Most ordered items by customer volume</p>
+                <h2 className="text-sm font-bold text-text">
+                  <span className="md:hidden">Top dishes</span>
+                  <span className="hidden md:inline">Top-Selling Dishes Leaderboard</span>
+                </h2>
+                <p className="hidden md:block text-xs text-muted">Most ordered items by customer volume</p>
               </div>
               <Award className="w-5 h-5 text-amber-500" />
             </div>
@@ -769,18 +825,69 @@ export const AnalyticsPage: React.FC = () => {
         </div>
 
         {/* Recent Order Logs Table */}
-        <div className="p-6 rounded-2xl bg-surface border border-border shadow-xs">
-          <div className="flex items-center justify-between pb-4 border-b border-border">
+        <div className="p-4 md:p-6 rounded-2xl bg-surface border border-border shadow-xs">
+          <div className="flex items-center justify-between pb-3 md:pb-4 border-b border-border">
             <div>
-              <h2 className="text-sm font-bold text-text">Order Audit Ledger</h2>
-              <p className="text-xs text-muted">Detailed log of recent orders for reconciliation</p>
+              <h2 className="text-sm font-bold text-text">
+                <span className="md:hidden">Orders</span>
+                <span className="hidden md:inline">Order Audit Ledger</span>
+              </h2>
+              <p className="hidden md:block text-xs text-muted">Detailed log of recent orders for reconciliation</p>
             </div>
             <span className="text-xs font-bold text-muted">
               {data?.recentOrders.length || 0} Tickets
             </span>
           </div>
 
-          <div className="overflow-x-auto pt-3">
+          {/* Phones: one card per order */}
+          <div className="md:hidden divide-y divide-border">
+            {paginatedOrders.length === 0 ? (
+              <p className="py-8 text-center text-muted text-xs">No order transactions found for this period.</p>
+            ) : (
+              paginatedOrders.map((ord) => (
+                <div key={ord.id} className="py-2.5 flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-text">
+                      <span className="font-mono">#{ord.orderNumber}</span>
+                      <span className="font-medium text-muted"> · {ord.customerName || 'Walk-in Guest'}</span>
+                    </p>
+                    <p className="text-[11px] text-muted truncate">
+                      {[
+                        ord.orderType === 'DINE_IN' ? ord.tableNumber || 'Dine-in' : null,
+                        hasOutletChoice ? ord.branchName : null,
+                        new Date(ord.createdAt).toLocaleString([], {
+                          month: 'short',
+                          day: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        }),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="text-xs font-black text-text tabular-nums">{formatPrice(ord.totalAmount)}</p>
+                    <span
+                      className={`inline-block mt-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase ${
+                        ord.status === 'COMPLETED'
+                          ? 'bg-emerald-500/10 text-emerald-600'
+                          : ord.status === 'READY'
+                          ? 'bg-blue-500/10 text-blue-600'
+                          : ord.status === 'PREPARING'
+                          ? 'bg-amber-500/10 text-amber-600'
+                          : 'bg-surface-2 text-muted'
+                      }`}
+                    >
+                      {ord.status}
+                    </span>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hidden md:block overflow-x-auto pt-3">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-border text-muted uppercase text-[10px] tracking-wider">
@@ -856,8 +963,31 @@ export const AnalyticsPage: React.FC = () => {
           </div>
 
           {/* Pagination Footer */}
+          {totalOrdersCount > 0 && totalPages > 1 && (
+            <div className="md:hidden flex items-center justify-between gap-2 pt-3 mt-1 border-t border-border text-xs">
+              <button
+                type="button"
+                disabled={safeCurrentPage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="h-10 px-3 rounded-lg border border-border bg-surface-2 text-text font-semibold disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" /> Prev
+              </button>
+              <span className="text-muted">
+                Page <strong className="text-text">{safeCurrentPage}</strong> of {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={safeCurrentPage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="h-10 px-3 rounded-lg border border-border bg-surface-2 text-text font-semibold disabled:opacity-40 flex items-center gap-1 cursor-pointer"
+              >
+                Next <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
           {totalOrdersCount > 0 && (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 mt-3 border-t border-border text-xs">
+            <div className="hidden md:flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 mt-3 border-t border-border text-xs">
               <div className="flex items-center gap-3 text-muted">
                 <span>
                   Showing <strong className="text-text">{(safeCurrentPage - 1) * pageSize + 1}</strong>–

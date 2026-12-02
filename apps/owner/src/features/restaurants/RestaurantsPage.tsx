@@ -17,7 +17,7 @@ import {
   Palette,
 } from 'lucide-react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
-import { Button, ConfirmModal, toast } from '../../components/ui';
+import { Button, ConfirmModal, Sheet, toast } from '../../components/ui';
 import { useRestaurants } from './hooks/useRestaurants';
 import { useBranches } from '../branches/hooks/useBranches';
 import { useActiveStore } from '../../store/useActiveStore';
@@ -150,6 +150,11 @@ export const RestaurantsPage: React.FC = () => {
     }
   };
 
+  // Phones: one menu of actions for a restaurant or a branch
+  const [phoneActions, setPhoneActions] = useState<
+    { kind: 'restaurant'; restaurant: Restaurant } | { kind: 'branch'; restaurant: Restaurant; branch: Branch } | null
+  >(null);
+
   // Handlers for Branch
   const handleOpenEditBranch = (branch: Branch) => {
     setActiveMenuId(null);
@@ -194,14 +199,14 @@ export const RestaurantsPage: React.FC = () => {
       branchCount={totalBranches}
       restaurantCount={restaurants.length}
     >
-      <div className="space-y-6">
+      <div className="space-y-3 md:space-y-6">
         {/* Page Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-text tracking-tight">
+        <div className="flex flex-row items-center justify-between gap-3 md:gap-4">
+          <div className="min-w-0">
+            <h1 className="hidden md:block text-2xl sm:text-3xl font-bold text-text tracking-tight">
               Restaurants &amp; Branches
             </h1>
-            <p className="text-xs sm:text-sm text-muted mt-1 font-medium">
+            <p className="text-xs sm:text-sm text-muted md:mt-1 font-medium">
               {restaurants.length} {restaurants.length === 1 ? 'concept' : 'concepts'} · {totalBranches} {totalBranches === 1 ? 'branch' : 'branches'} · {totalDishes} master {totalDishes === 1 ? 'dish' : 'dishes'}
             </p>
           </div>
@@ -211,8 +216,11 @@ export const RestaurantsPage: React.FC = () => {
             size="md"
             onClick={handleOpenCreateRestaurant}
             icon={<Plus size={16} />}
+            className="hidden md:inline-flex shrink-0 whitespace-nowrap"
+            aria-label="New restaurant"
           >
-            New Restaurant
+            <span className="md:hidden">New</span>
+            <span className="hidden md:inline">New Restaurant</span>
           </Button>
         </div>
 
@@ -263,7 +271,7 @@ export const RestaurantsPage: React.FC = () => {
 
         {/* Restaurant Cards List */}
         {!isLoading && !isError && restaurants.length > 0 && (
-          <div className="space-y-6">
+          <div className="space-y-3 md:space-y-6 pb-20 md:pb-0">
             {restaurants.map((restaurant, rIdx) => {
               const branchCount =
                 restaurant.branches?.length ?? restaurant._count?.branches ?? 0;
@@ -279,11 +287,11 @@ export const RestaurantsPage: React.FC = () => {
                   className="rounded-2xl border border-border bg-surface shadow-xs transition-all"
                 >
                   {/* Top Row: Concept Details & Actions */}
-                  <div className="p-4 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                    <div className="flex items-center gap-4 min-w-0">
+                  <div className="p-3 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3 md:gap-4 min-w-0">
                       {/* Avatar Letter Tile or Uploaded Brand Logo */}
                       {logoSrc ? (
-                        <div className="w-14 h-14 rounded-2xl overflow-hidden border border-border bg-white dark:bg-zinc-800/90 shrink-0 flex items-center justify-center shadow-xs p-1">
+                        <div className="w-12 h-12 md:w-14 md:h-14 rounded-2xl overflow-hidden border border-border bg-white dark:bg-zinc-800/90 shrink-0 flex items-center justify-center shadow-xs p-1">
                           <img
                             src={logoSrc}
                             alt={restaurant.name}
@@ -293,7 +301,7 @@ export const RestaurantsPage: React.FC = () => {
                       ) : (
                         <div
                           className={cn(
-                            'w-14 h-14 rounded-2xl flex items-center justify-center font-bold text-2xl shrink-0 shadow-xs select-none',
+                            'w-12 h-12 md:w-14 md:h-14 rounded-2xl flex items-center justify-center font-bold text-2xl shrink-0 shadow-xs select-none',
                             getTileColor(restaurant.name, rIdx),
                           )}
                         >
@@ -301,26 +309,37 @@ export const RestaurantsPage: React.FC = () => {
                         </div>
                       )}
 
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <div className="flex items-center flex-wrap gap-2">
                           <h2 className="text-base sm:text-lg font-bold text-text truncate">
                             {restaurant.name}
                           </h2>
-                          <span className="inline-block px-2.5 py-0.5 rounded-md bg-surface-2 text-muted text-xs font-mono border border-border/60">
+                          <span className="hidden md:inline-block px-2.5 py-0.5 rounded-md bg-surface-2 text-muted text-xs font-mono border border-border/60">
                             /{restaurant.slug}
                           </span>
                         </div>
-                        <p className="text-xs sm:text-sm text-muted mt-0.5 line-clamp-1">
-                          {restaurant.description || 'Authentic dining cuisine and master menu catalog'}
-                        </p>
+                        {restaurant.description && (
+                          <p className="hidden md:block text-xs sm:text-sm text-muted mt-0.5 line-clamp-1">
+                            {restaurant.description}
+                          </p>
+                        )}
                         <p className="text-xs text-muted/80 mt-1 font-medium">
                           {branchCount} {branchCount === 1 ? 'branch' : 'branches'} · {categoryCount} {categoryCount === 1 ? 'category' : 'categories'} · {dishCount} {dishCount === 1 ? 'dish' : 'dishes'}
                         </p>
                       </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setPhoneActions({ kind: 'restaurant', restaurant })}
+                        aria-label={`More actions for ${restaurant.name}`}
+                        className="md:hidden w-10 h-10 shrink-0 self-start -mr-1 rounded-[10px] text-muted hover:text-text hover:bg-surface-2 flex items-center justify-center cursor-pointer"
+                      >
+                        <MoreHorizontal size={18} />
+                      </button>
                     </div>
 
                     {/* Concept Actions */}
-                    <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 self-start lg:self-center w-full lg:w-auto relative">
+                    <div className="hidden md:grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 self-start lg:self-center w-full lg:w-auto relative">
                       <Button
                         variant="outline"
                         size="sm"
@@ -405,7 +424,7 @@ export const RestaurantsPage: React.FC = () => {
                   </div>
 
                   {/* Nested Branches List */}
-                  <div className="border-t border-border/70 bg-surface-2/30 dark:bg-zinc-950/40 rounded-b-2xl p-4 sm:p-5 space-y-3">
+                  <div className="border-t border-border/70 bg-surface-2/30 dark:bg-zinc-950/40 rounded-b-2xl p-2 sm:p-5 space-y-2 md:space-y-3">
                     {branches.length === 0 ? (
                       <div className="py-6 text-center text-xs text-muted">
                         No branches configured for this concept yet. Add one from the{' '}
@@ -426,20 +445,27 @@ export const RestaurantsPage: React.FC = () => {
                         return (
                           <div
                             key={branch.id}
-                            className="p-3.5 sm:px-4 sm:py-3.5 rounded-xl border border-border bg-surface dark:bg-zinc-900/90 flex flex-col xl:flex-row xl:items-center justify-between gap-3 shadow-2xs"
+                            className="pl-3 pr-1 py-1.5 md:p-3.5 sm:px-4 sm:py-3.5 rounded-xl border border-border bg-surface dark:bg-zinc-900/90 flex flex-row md:flex-col xl:flex-row items-center md:items-stretch xl:items-center justify-between gap-2 md:gap-3 shadow-2xs"
                           >
                             {/* Branch Name & Status */}
-                            <div className="min-w-0 flex-1">
+                            <div className="min-w-0 flex-1 md:flex-none xl:flex-1">
                               <div className="flex items-center gap-2">
-                                <span className="text-sm font-bold text-text truncate">
+                                {/* Phones: a green dot means the storefront is active */}
+                                <span
+                                  className="md:hidden w-2 h-2 rounded-full bg-emerald-500 shrink-0"
+                                  title="Active"
+                                  aria-label="Active"
+                                  role="img"
+                                />
+                                <span className="text-sm font-bold text-text line-clamp-2 md:line-clamp-none md:truncate">
                                   {branch.name}
                                 </span>
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 shrink-0">
+                                <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 shrink-0">
                                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                                   Active
                                 </span>
                               </div>
-                              <p className="text-xs text-muted mt-1 truncate">
+                              <p className="hidden md:block text-xs text-muted mt-1 truncate">
                                 {[
                                   branch.address,
                                   branch.phone
@@ -451,8 +477,17 @@ export const RestaurantsPage: React.FC = () => {
                               </p>
                             </div>
 
+                            <button
+                              type="button"
+                              onClick={() => setPhoneActions({ kind: 'branch', restaurant, branch })}
+                              aria-label={`Actions for ${branch.name}`}
+                              className="md:hidden w-10 h-10 shrink-0 rounded-[10px] text-muted hover:text-text hover:bg-surface-2 flex items-center justify-center cursor-pointer"
+                            >
+                              <MoreHorizontal size={18} />
+                            </button>
+
                             {/* Branch Actions & URL Box */}
-                            <div className="flex items-center flex-wrap gap-2 sm:gap-2.5 w-full xl:w-auto xl:justify-end min-w-0">
+                            <div className="hidden md:flex items-center flex-wrap gap-2 sm:gap-2.5 w-full xl:w-auto xl:justify-end min-w-0">
                               {/* URL Pill with Copy, QR, External Link */}
                               <div className="flex items-center justify-between gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg border border-border bg-surface-2/60 dark:bg-zinc-800/80 dark:border-zinc-700/80 text-xs font-mono text-muted dark:text-zinc-300 w-full sm:w-auto max-w-full min-w-0">
                                 <span className="truncate min-w-0 flex-1 sm:max-w-[220px]">
@@ -493,10 +528,6 @@ export const RestaurantsPage: React.FC = () => {
 
                               {/* Orders Count Badge & Primary Action */}
                               <div className="flex items-center justify-between sm:justify-start gap-2.5 w-full sm:w-auto">
-                                <span className="text-xs text-muted whitespace-nowrap">
-                                  <strong className="text-text font-bold">0</strong> orders today
-                                </span>
-
                                 <Button
                                   variant="primary-soft"
                                   size="sm"
@@ -590,11 +621,76 @@ export const RestaurantsPage: React.FC = () => {
           </div>
         )}
 
-        {/* Footnote text matching the sample mockup */}
-        <p className="text-xs text-muted/80 mt-6 select-none">
-          Sample data (the Anna Nagar branch is invented). Uploaded brand logos replace the letter tiles.
-        </p>
       </div>
+
+      {/* Phones: add a restaurant with the round button at the bottom right */}
+      <button
+        type="button"
+        onClick={handleOpenCreateRestaurant}
+        aria-label="New restaurant"
+        className="md:hidden fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 w-14 h-14 rounded-full bg-primary text-white shadow-lg shadow-black/25 flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+      >
+        <Plus size={24} />
+      </button>
+
+      {/* Phones: actions for a restaurant or a branch */}
+      <Sheet
+        isOpen={Boolean(phoneActions)}
+        onClose={() => setPhoneActions(null)}
+        title={phoneActions?.kind === 'branch' ? phoneActions.branch.name : phoneActions?.restaurant.name || ''}
+        size="sm"
+      >
+        {phoneActions && (
+          <div className="space-y-1 -mx-1">
+            {(phoneActions.kind === 'branch'
+              ? (() => {
+                  const { restaurant, branch } = phoneActions;
+                  return [
+                    { key: 'menu', icon: <Layers size={17} />, label: 'Menu & stock', onClick: () => handleGoToMenuAndStock(restaurant.id, branch.id) },
+                    { key: 'qr', icon: <QrCode size={17} />, label: 'Show QR code', onClick: () => setQrModalBranch(branch) },
+                    { key: 'copy', icon: <Copy size={17} />, label: 'Copy storefront link', onClick: () => handleCopyUrl(branch.slug) },
+                    { key: 'open', icon: <ExternalLink size={17} />, label: 'Open storefront menu', onClick: () => window.open(getBranchStorefrontHref(branch.slug), '_blank', 'noopener') },
+                    { key: 'edit', icon: <Pencil size={17} />, label: 'Edit branch', onClick: () => handleOpenEditBranch(branch) },
+                    { key: 'delete', icon: <Trash2 size={17} />, label: 'Delete branch', danger: true, onClick: () => setDeletingBranch(branch) },
+                  ];
+                })()
+              : (() => {
+                  const { restaurant } = phoneActions;
+                  return [
+                    { key: 'edit', icon: <Pencil size={17} />, label: 'Edit restaurant', onClick: () => handleOpenEditRestaurant(restaurant) },
+                    { key: 'theme', icon: <Palette size={17} />, label: 'Customize theme', onClick: () => handleOpenCustomizeTheme(restaurant) },
+                    {
+                      key: 'menu',
+                      icon: <Layers size={17} />,
+                      label: 'View master menu',
+                      onClick: () => {
+                        setActiveRestaurantId(restaurant.id);
+                        navigate(`${ROUTES.MENU}?restaurantId=${restaurant.id}`);
+                      },
+                    },
+                    { key: 'delete', icon: <Trash2 size={17} />, label: 'Delete restaurant', danger: true, onClick: () => setDeletingRestaurant(restaurant) },
+                  ];
+                })()
+            ).map((item: { key: string; icon: React.ReactNode; label: string; danger?: boolean; onClick: () => void }) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => {
+                  setPhoneActions(null);
+                  item.onClick();
+                }}
+                className={cn(
+                  'w-full min-h-12 px-3 rounded-xl flex items-center gap-3 text-sm font-semibold text-left cursor-pointer',
+                  item.danger ? 'text-danger hover:bg-danger/10' : 'text-text hover:bg-surface-2',
+                )}
+              >
+                <span className="shrink-0">{item.icon}</span>
+                {item.label}
+              </button>
+            ))}
+          </div>
+        )}
+      </Sheet>
 
       {/* Instagram-Style Branded Stand QR Modal */}
       <InstagramQRModal

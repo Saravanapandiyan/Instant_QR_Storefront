@@ -10,13 +10,11 @@ import {
   CreditCard,
   CheckCircle2,
   XCircle,
-  MoreVertical,
   Edit2,
   Trash2,
   Lock,
   Eye,
   EyeOff,
-  Building2,
   Check,
   AlertTriangle,
   KeyRound,
@@ -28,12 +26,17 @@ import {
   BarChart3,
   Coins,
   ClipboardList,
+  ChevronDown,
+  MoreHorizontal,
+  PauseCircle,
+  PlayCircle,
 } from 'lucide-react';
-import { useRestaurants } from '../restaurants/hooks/useRestaurants';
+import { useScope } from '../../hooks/useScope';
 import { staffApi } from './api/staffApi';
 import { usePermissions } from '../../hooks/usePermissions';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
-import { toast } from '../../components/ui';
+import { Sheet, toast } from '../../components/ui';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import {
   ROLE_PRESET_PERMISSIONS,
   type StaffMember,
@@ -43,15 +46,19 @@ import {
 } from '@instant-qr/shared-types';
 
 export const StaffPage: React.FC = () => {
-  const { restaurants = [], isLoading: isLoadingRestaurants } = useRestaurants();
+  const { restaurants, restaurant: activeRestaurant, restaurantId: selectedRestaurantId } = useScope();
   const { can, isOwner } = usePermissions();
-
-  const [selectedRestaurantId, setSelectedRestaurantId] = useState<string>('');
+  const canManage = isOwner || can('staff', 'manage');
+  // Member whose actions sheet is open (phones)
+  const [actionStaff, setActionStaff] = useState<StaffMember | null>(null);
   const [staffList, setStaffList] = useState<StaffMember[]>([]);
   const [isLoadingStaff, setIsLoadingStaff] = useState<boolean>(false);
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
+  const isMobile = useIsMobile();
+  // Permission groups fold away on phones so the form stays short
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [editingStaff, setEditingStaff] = useState<StaffMember | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
@@ -67,17 +74,6 @@ export const StaffPage: React.FC = () => {
   const [branchAccessMode, setBranchAccessMode] = useState<'ALL' | 'SPECIFIC'>('ALL');
   const [selectedBranches, setSelectedBranches] = useState<string[]>([]);
   const [permissions, setPermissions] = useState<StaffPermissions>(ROLE_PRESET_PERMISSIONS.CASHIER);
-
-  // Auto-select first restaurant
-  useEffect(() => {
-    if (restaurants.length > 0 && !selectedRestaurantId) {
-      setSelectedRestaurantId(restaurants[0].id);
-    }
-  }, [restaurants, selectedRestaurantId]);
-
-  const activeRestaurant = useMemo(() => {
-    return restaurants.find((r) => r.id === selectedRestaurantId) || restaurants[0] || null;
-  }, [restaurants, selectedRestaurantId]);
 
   const branches = useMemo(() => {
     return activeRestaurant?.branches || [];
@@ -99,8 +95,19 @@ export const StaffPage: React.FC = () => {
   };
 
   useEffect(() => {
+    setStaffList([]);
     loadStaff();
   }, [selectedRestaurantId]);
+
+  const roleLabel = (role?: string) =>
+    ROLE_OPTIONS.find((r) => r.id === role)?.label || (role ? role.charAt(0) + role.slice(1).toLowerCase() : 'Custom');
+
+  const outletsLabel = (staff: StaffMember) => {
+    const assigned = Array.isArray(staff.assignedBranches) ? staff.assignedBranches : [];
+    if (assigned.includes('ALL') || assigned.length === 0) return 'All outlets';
+    if (assigned.length === 1) return branches.find((b) => b.id === assigned[0])?.name || '1 outlet';
+    return `${assigned.length} outlets`;
+  };
 
   // Open modal for Create
   const handleOpenCreateModal = () => {
@@ -382,8 +389,10 @@ export const StaffPage: React.FC = () => {
     try {
       await staffApi.toggleActive(staff.id);
       toast.success(
-        `${staff.user?.name || 'Staff member'} status updated.`,
-        staff.isActive ? 'Staff Deactivated' : 'Staff Activated'
+        staff.isActive
+          ? `${staff.user?.name || 'This member'} can't sign in until you allow access again.`
+          : `${staff.user?.name || 'This member'} can sign in again.`,
+        staff.isActive ? 'Access paused' : 'Access allowed'
       );
       loadStaff();
     } catch (err: any) {
@@ -409,14 +418,43 @@ export const StaffPage: React.FC = () => {
     }
   };
 
+  const PAGE_GROUPS: Record<string, (keyof PagePermissions)[]> = {
+    operate: ['kds', 'orders', ...(TV_BOARD_ENABLED ? (['tv'] as (keyof PagePermissions)[]) : []), 'overview', 'analytics'],
+    manage: ['branches', 'menu', 'staff'],
+    billing: ['billing', 'payments'],
+  };
+  const isGroupOpen = (key: string) => openGroups[key] ?? !isMobile;
+  const groupHeader = (key: string, label: string) => {
+    const keys = PAGE_GROUPS[key];
+    const onCount = keys.filter((k) => permissions.pages?.[k]).length;
+    const open = isGroupOpen(key);
+    return (
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpenGroups((prev) => ({ ...prev, [key]: !open }))}
+        className="w-full min-h-10 text-[11px] font-bold uppercase tracking-wider text-muted flex items-center gap-1.5 cursor-pointer"
+      >
+        <span className="w-1.5 h-1.5 rounded-full bg-primary" />
+        <span>{label}</span>
+        <span className="ml-auto normal-case tracking-normal font-semibold text-[11px]">
+          {onCount} of {keys.length} on
+        </span>
+        <ChevronDown size={15} className={`shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+    );
+  };
+  const groupClass = (key: string, extra = '') =>
+    `space-y-3 ${extra} ${isGroupOpen(key) ? '' : '[&>*:not(:first-child)]:hidden'}`;
+
   return (
     <DashboardLayout
       branchCount={branches.length}
       restaurantCount={restaurants.length}
     >
-      <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className={`space-y-3 md:space-y-6 ${canManage ? 'pb-20 md:pb-0' : ''}`}>
+      {/* Header (desktop; the top bar shows the title on phones) */}
+      <div className="hidden md:flex items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-text">Staff & Roles</h1>
@@ -429,42 +467,21 @@ export const StaffPage: React.FC = () => {
           </p>
         </div>
 
-        {/* Restaurant Brand Selector & Add Button */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full sm:w-auto shrink-0">
-          {restaurants.length > 1 && (
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <Building2 className="w-4 h-4 text-muted shrink-0" />
-              <select
-                aria-label="Select Restaurant Brand"
-                className="bg-surface border border-border text-text rounded-xl px-3 py-2 text-sm font-medium focus:outline-none focus:ring-1 focus:ring-primary shadow-2xs w-full sm:w-auto"
-                value={selectedRestaurantId}
-                onChange={(e) => setSelectedRestaurantId(e.target.value)}
-              >
-                {restaurants.map((rest) => (
-                  <option key={rest.id} value={rest.id} className="bg-surface text-text">
-                    {rest.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {(isOwner || can('staff', 'manage')) && (
-            <button
-              type="button"
-              onClick={handleOpenCreateModal}
-              className="w-full sm:w-auto justify-center px-4 py-2.5 sm:py-2 rounded-xl bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs flex items-center gap-2 shadow-xs transition-all cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <UserPlus size={16} className="shrink-0" />
-              <span>Add Team Member</span>
-            </button>
-          )}
-        </div>
+        {canManage && (
+          <button
+            type="button"
+            onClick={handleOpenCreateModal}
+            className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs flex items-center gap-2 shadow-xs transition-all cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <UserPlus size={16} className="shrink-0" />
+            <span>Add Team Member</span>
+          </button>
+        )}
       </div>
 
       {/* Selected Restaurant Information Banner */}
       {activeRestaurant && (
-        <div className="p-4 rounded-2xl bg-surface border border-border shadow-2xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <div className="hidden md:flex p-4 rounded-2xl bg-surface border border-border shadow-2xs flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-surface-2 border border-border flex items-center justify-center font-bold text-text text-sm shrink-0">
               {activeRestaurant.name.slice(0, 2).toUpperCase()}
@@ -486,9 +503,18 @@ export const StaffPage: React.FC = () => {
 
       {/* Staff Members List */}
       <div className="bg-surface border border-border rounded-2xl shadow-xs overflow-hidden">
-        <div className="p-4 sm:p-5 border-b border-border flex flex-wrap items-center justify-between gap-2">
-          <div className="font-bold text-text text-sm sm:text-base">Active Team Members</div>
-          <span className="text-xs text-muted whitespace-nowrap">
+        <div className="px-3 py-2.5 sm:p-5 border-b border-border flex items-center justify-between gap-2">
+          <div className="font-bold text-text text-sm sm:text-base min-w-0 truncate">
+            <span className="md:hidden">
+              {staffList.length} {staffList.length === 1 ? 'member' : 'members'}
+              <span className="font-normal text-muted">
+                {' '}· {staffList.filter((s) => s.isActive).length} active
+                {staffList.some((s) => !s.isActive) && `, ${staffList.filter((s) => !s.isActive).length} paused`}
+              </span>
+            </span>
+            <span className="hidden md:inline">Active Team Members</span>
+          </div>
+          <span className="hidden md:inline text-xs text-muted whitespace-nowrap">
             {staffList.filter((s) => s.isActive).length} active,{' '}
             {staffList.filter((s) => !s.isActive).length} inactive
           </span>
@@ -522,129 +548,71 @@ export const StaffPage: React.FC = () => {
           </div>
         ) : (
           <>
-            {/* Mobile (<768px): Clean Stacked Staff Cards */}
-            <div className="md:hidden divide-y divide-border">
+            {/* Phones (<768px): compact list rows, actions in a sheet */}
+            <ul className="md:hidden divide-y divide-border">
               {staffList.map((staff) => {
-                const assigned = Array.isArray(staff.assignedBranches) ? staff.assignedBranches : [];
-                const isAll = assigned.includes('ALL') || assigned.length === 0;
+                const memberName = staff.user?.name || 'Unnamed Staff';
+                const avatar = (
+                  <span className="relative shrink-0">
+                    <span
+                      className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm ${
+                        staff.isActive ? 'bg-primary-soft text-primary-soft-text' : 'bg-surface-2 text-muted'
+                      }`}
+                    >
+                      {memberName.charAt(0).toUpperCase()}
+                    </span>
+                    <span
+                      className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-surface ${
+                        staff.isActive ? 'bg-success' : 'bg-muted'
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </span>
+                );
+                const text = (
+                  <span className="min-w-0 flex-1">
+                    <span className={`block font-bold text-sm truncate ${staff.isActive ? 'text-text' : 'text-muted'}`}>
+                      {memberName}
+                    </span>
+                    <span className="block text-xs text-muted truncate">
+                      {!staff.isActive && <span className="font-semibold">Paused · </span>}
+                      {roleLabel(staff.role)} · {outletsLabel(staff)}
+                    </span>
+                  </span>
+                );
 
                 return (
-                  <div
-                    key={staff.id}
-                    className={`p-4 space-y-3 ${
-                      !staff.isActive ? 'opacity-60 bg-surface-2/30' : ''
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2.5">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="w-9 h-9 rounded-full bg-primary-soft text-primary-soft-text flex items-center justify-center font-bold text-xs shrink-0">
-                          {staff.user?.name ? staff.user.name.charAt(0).toUpperCase() : 'U'}
-                        </div>
-                        <div className="min-w-0">
-                          <div className="font-bold text-text text-sm truncate">
-                            {staff.user?.name || 'Unnamed Staff'}
-                          </div>
-                          <div className="text-muted text-[11px] truncate">
-                            {staff.user?.email}
-                          </div>
-                        </div>
-                      </div>
-
-                      {isOwner || can('staff', 'manage') ? (
-                        <button
-                          type="button"
-                          onClick={() => handleToggleActive(staff)}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap ${
-                            staff.isActive
-                              ? 'bg-success/10 text-success border border-success/20'
-                              : 'bg-danger/10 text-danger border border-danger/20'
-                          }`}
-                        >
-                          {staff.isActive ? <CheckCircle2 size={11} /> : <XCircle size={11} />}
-                          <span>{staff.isActive ? 'Active' : 'Suspended'}</span>
-                        </button>
-                      ) : (
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 whitespace-nowrap ${
-                            staff.isActive
-                              ? 'bg-success/10 text-success border border-success/20'
-                              : 'bg-danger/10 text-danger border border-danger/20'
-                          }`}
-                        >
-                          {staff.isActive ? <CheckCircle2 size={11} /> : <XCircle size={11} />}
-                          <span>{staff.isActive ? 'Active' : 'Suspended'}</span>
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${
-                          staff.role === 'MANAGER'
-                            ? 'bg-primary/10 text-primary border border-primary/20'
-                            : staff.role === 'CASHIER'
-                            ? 'bg-success/10 text-success border border-success/20'
-                            : staff.role === 'KITCHEN'
-                            ? 'bg-warning/10 text-warning border border-warning/20'
-                            : 'bg-surface-2 text-text border border-border'
-                        }`}
-                      >
-                        {staff.role === 'MANAGER' && <Shield size={11} />}
-                        {staff.role === 'CASHIER' && <CreditCard size={11} />}
-                        {staff.role === 'KITCHEN' && <ChefHat size={11} />}
-                        <span>{staff.role}</span>
-                      </span>
-
-                      {isAll ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface-2 text-text text-[11px] font-semibold border border-border whitespace-nowrap">
-                          <Store size={11} className="text-primary" />
-                          All Outlets
-                        </span>
-                      ) : (
-                        assigned.map((bId) => {
-                          const match = branches.find((b) => b.id === bId);
-                          return (
-                            <span
-                              key={bId}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-surface-2 text-muted text-[11px] font-medium border border-border whitespace-nowrap"
-                            >
-                              {match?.name || 'Branch'}
-                            </span>
-                          );
-                        })
-                      )}
-
-                      {staff.pinCode && (
-                        <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded bg-surface-2 text-text border border-border whitespace-nowrap">
-                          PIN: •••• ({staff.pinCode})
-                        </span>
-                      )}
-                    </div>
-
-                    {(isOwner || can('staff', 'manage')) && (
-                      <div className="flex items-center justify-end gap-2 pt-2 border-t border-border/60">
+                  <li key={staff.id} className={`flex items-center gap-1 pl-3 pr-1.5 ${staff.isActive ? '' : 'bg-surface-2/40'}`}>
+                    {canManage ? (
+                      <>
                         <button
                           type="button"
                           onClick={() => handleOpenEditModal(staff)}
-                          className="px-3 py-1.5 rounded-lg border border-border bg-surface-2 text-text hover:bg-surface text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                          aria-label={`Edit ${memberName}`}
+                          className="flex-1 min-w-0 min-h-16 py-2.5 flex items-center gap-3 text-left cursor-pointer"
                         >
-                          <Edit2 size={13} />
-                          <span>Edit</span>
+                          {avatar}
+                          {text}
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleRemove(staff)}
-                          className="px-3 py-1.5 rounded-lg border border-danger/25 bg-danger/10 text-danger hover:bg-danger/15 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                          onClick={() => setActionStaff(staff)}
+                          aria-label={`Actions for ${memberName}`}
+                          className="w-10 h-10 shrink-0 rounded-full flex items-center justify-center text-muted hover:text-text hover:bg-surface-2 cursor-pointer"
                         >
-                          <Trash2 size={13} />
-                          <span>Remove</span>
+                          <MoreHorizontal size={20} />
                         </button>
+                      </>
+                    ) : (
+                      <div className="flex-1 min-w-0 min-h-16 py-2.5 flex items-center gap-3">
+                        {avatar}
+                        {text}
                       </div>
                     )}
-                  </div>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
 
             {/* Tablet & Desktop (>=768px): Table View */}
             <div className="hidden md:block overflow-x-auto">
@@ -736,11 +704,12 @@ export const StaffPage: React.FC = () => {
                       {/* Quick PIN */}
                       <td className="py-3 px-4 whitespace-nowrap">
                         {staff.pinCode ? (
-                          <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-surface-2 text-text border border-border whitespace-nowrap">
-                            •••• ({staff.pinCode})
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-text whitespace-nowrap">
+                            <KeyRound size={12} className="text-muted" />
+                            Set
                           </span>
                         ) : (
-                          <span className="text-muted text-[11px]">None</span>
+                          <span className="text-muted text-[11px]">—</span>
                         )}
                       </td>
 
@@ -826,33 +795,107 @@ export const StaffPage: React.FC = () => {
         )}
       </div>
 
+      {/* Phones: round add button, like Menu and Branches */}
+      {canManage && (
+        <button
+          type="button"
+          onClick={handleOpenCreateModal}
+          aria-label="Add member"
+          className="md:hidden fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 w-14 h-14 rounded-full bg-primary text-white shadow-lg shadow-black/25 flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+        >
+          <UserPlus size={24} />
+        </button>
+      )}
+
+      {/* Phones: actions for one member */}
+      <Sheet
+        isOpen={Boolean(actionStaff)}
+        onClose={() => setActionStaff(null)}
+        title={actionStaff?.user?.name || 'Team member'}
+        size="sm"
+      >
+        {actionStaff && (
+          <div className="space-y-1 -mx-1">
+            <p className="px-3 pb-2 text-xs text-muted break-words">
+              {actionStaff.user?.email}
+              {actionStaff.pinCode ? ' · PIN set' : ''}
+            </p>
+            {[
+              {
+                key: 'edit',
+                icon: <Edit2 size={17} />,
+                label: 'Edit',
+                onClick: () => handleOpenEditModal(actionStaff),
+                danger: false,
+              },
+              {
+                key: 'toggle',
+                icon: actionStaff.isActive ? <PauseCircle size={17} /> : <PlayCircle size={17} />,
+                label: actionStaff.isActive ? 'Pause access' : 'Allow access again',
+                onClick: () => handleToggleActive(actionStaff),
+                danger: false,
+              },
+              {
+                key: 'remove',
+                icon: <Trash2 size={17} />,
+                label: 'Remove',
+                onClick: () => handleRemove(actionStaff),
+                danger: true,
+              },
+            ].map((action) => (
+              <button
+                key={action.key}
+                type="button"
+                onClick={() => {
+                  setActionStaff(null);
+                  action.onClick();
+                }}
+                className={`w-full min-h-12 px-3 rounded-xl flex items-center gap-3 text-sm font-semibold text-left cursor-pointer ${
+                  action.danger ? 'text-danger hover:bg-danger/10' : 'text-text hover:bg-surface-2'
+                }`}
+              >
+                {action.icon}
+                <span>{action.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </Sheet>
+
       {/* =========================================================================
           ADD / EDIT STAFF MEMBER MODAL
           ========================================================================= */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-backdrop backdrop-blur-xs overflow-y-auto">
-          <div className="bg-surface border border-border rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 my-8">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={editingStaff ? 'Edit team member' : 'Add team member'}
+          className="fixed inset-0 z-[80] flex items-stretch md:items-center justify-center md:p-4 bg-backdrop backdrop-blur-xs"
+        >
+          <div className="bg-surface md:border border-border md:rounded-2xl shadow-2xl max-w-3xl w-full h-[100dvh] md:h-auto md:max-h-[90vh] flex flex-col overflow-hidden">
             {/* Modal Header */}
-            <div className="px-6 py-4 border-b border-border flex items-center justify-between bg-surface-2/40">
-              <div>
+            <div className="px-4 md:px-6 py-3 md:py-4 border-b border-border flex items-center justify-between gap-3 bg-surface-2/40 shrink-0">
+              <div className="min-w-0">
                 <h3 className="font-bold text-text text-base">
                   {editingStaff ? 'Edit Team Member & Permissions' : 'Add New Team Member'}
                 </h3>
-                <p className="text-xs text-muted">
+                <p className="hidden md:block text-xs text-muted">
                   Assign branch outlets and customize page access for {activeRestaurant?.name}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                className="p-1.5 rounded-lg text-muted hover:text-text hover:bg-surface-2 cursor-pointer transition-colors"
+                aria-label="Close"
+                className="w-10 h-10 md:w-auto md:h-auto md:p-1.5 shrink-0 flex items-center justify-center rounded-lg text-muted hover:text-text hover:bg-surface-2 cursor-pointer transition-colors"
               >
                 <XCircle size={18} />
               </button>
             </div>
 
             {/* Modal Form */}
-            <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-6">
+            <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
+            <div className="flex-1 overflow-y-auto p-4 md:p-6 space-y-6">
               {/* 1. Basic Account Information */}
               <div className="space-y-4">
                 <div className="font-bold text-xs uppercase tracking-wider text-muted flex items-center gap-1.5">
@@ -1083,17 +1126,14 @@ export const StaffPage: React.FC = () => {
                       Enable exact sidebar navigation menus for this staff member (e.g. Kitchen only sees Kitchen (KDS))
                     </p>
                   </div>
-                  <span className="text-[11px] font-semibold text-primary">
+                  <span className="hidden md:inline text-[11px] font-semibold text-primary">
                     Exact Sidebar Matching
                   </span>
                 </div>
 
                 {/* --- GROUP 1: OPERATE --- */}
-                <div className="space-y-3">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-muted flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-primary" />
-                    <span>OPERATE PAGES</span>
-                  </div>
+                <div className={groupClass('operate')}>
+                  {groupHeader('operate', 'OPERATE PAGES')}
 
                   {/* 1. Kitchen (KDS) */}
                   <div
@@ -1282,11 +1322,8 @@ export const StaffPage: React.FC = () => {
                 </div>
 
                 {/* --- GROUP 2: MANAGE --- */}
-                <div className="space-y-3 pt-2">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-muted flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-primary" />
-                    <span>MANAGE PAGES</span>
-                  </div>
+                <div className={groupClass('manage', 'pt-2')}>
+                  {groupHeader('manage', 'MANAGE PAGES')}
 
                   {/* 6. Branches */}
                   <div
@@ -1467,11 +1504,8 @@ export const StaffPage: React.FC = () => {
                 </div>
 
                 {/* --- GROUP 3: BILLING & CREDITS --- */}
-                <div className="space-y-3 pt-2">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-muted flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-primary" />
-                    <span>BILLING & CREDITS PAGES</span>
-                  </div>
+                <div className={groupClass('billing', 'pt-2')}>
+                  {groupHeader('billing', 'BILLING & CREDITS PAGES')}
 
                   {/* 9. Plans & Credits */}
                   <div
@@ -1549,19 +1583,21 @@ export const StaffPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Modal Actions */}
-              <div className="pt-4 border-t border-border flex items-center justify-end gap-3">
+            </div>
+
+              {/* Modal Actions: always visible at the bottom */}
+              <div className="shrink-0 px-4 md:px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-border bg-surface flex items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-border bg-surface hover:bg-surface-2 text-xs font-bold text-text cursor-pointer transition-colors"
+                  className="flex-1 md:flex-none h-11 md:h-auto px-4 py-2 rounded-xl border border-border bg-surface hover:bg-surface-2 text-xs font-bold text-text cursor-pointer transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-on-primary text-xs font-bold shadow-xs cursor-pointer transition-all disabled:opacity-60 flex items-center gap-2"
+                  className="flex-[2] md:flex-none h-11 md:h-auto justify-center px-5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-on-primary text-xs font-bold shadow-xs cursor-pointer transition-all disabled:opacity-60 flex items-center gap-2"
                 >
                   {isSubmitting && <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />}
                   <span>{editingStaff ? 'Save Changes' : 'Create Team Member'}</span>

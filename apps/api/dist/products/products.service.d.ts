@@ -17,44 +17,44 @@ export declare class ProductsService {
     private queueAiImage;
     create(createDto: CreateProductDto, file?: Express.Multer.File, userId?: string): Promise<({
         category: {
-            id: string;
             name: string;
+            id: string;
         };
     } & {
-        id: string;
-        name: string;
         description: string | null;
+        name: string;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        imageUrl: string | null;
+        translations: Prisma.JsonValue | null;
         categoryId: string;
         basePrice: Prisma.Decimal;
+        imageUrl: string | null;
         imageCredit: Prisma.JsonValue | null;
-        translations: Prisma.JsonValue | null;
     }) | {
         aiImage: QueueResult;
         category: {
-            id: string;
             name: string;
+            id: string;
         };
-        id: string;
-        name: string;
         description: string | null;
+        name: string;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        imageUrl: string | null;
+        translations: Prisma.JsonValue | null;
         categoryId: string;
         basePrice: Prisma.Decimal;
+        imageUrl: string | null;
         imageCredit: Prisma.JsonValue | null;
-        translations: Prisma.JsonValue | null;
     }>;
     findAllByRestaurant(restaurantId: string, query?: {
         categoryId?: string;
@@ -63,61 +63,61 @@ export declare class ProductsService {
         limit?: number;
     }): Promise<({
         category: {
-            id: string;
             name: string;
+            id: string;
         };
         branchProducts: {
             id: string;
-            productId: string;
             branchId: string;
+            productId: string;
             isAvailable: boolean;
             priceOverride: Prisma.Decimal | null;
             isEnabled: boolean;
         }[];
     } & {
-        id: string;
-        name: string;
         description: string | null;
+        name: string;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        imageUrl: string | null;
+        translations: Prisma.JsonValue | null;
         categoryId: string;
         basePrice: Prisma.Decimal;
+        imageUrl: string | null;
         imageCredit: Prisma.JsonValue | null;
-        translations: Prisma.JsonValue | null;
     })[] | {
         data: ({
             category: {
-                id: string;
                 name: string;
+                id: string;
             };
             branchProducts: {
                 id: string;
-                productId: string;
                 branchId: string;
+                productId: string;
                 isAvailable: boolean;
                 priceOverride: Prisma.Decimal | null;
                 isEnabled: boolean;
             }[];
         } & {
-            id: string;
-            name: string;
             description: string | null;
+            name: string;
+            id: string;
             createdAt: Date;
             updatedAt: Date;
             isDeleted: boolean;
             deletedAt: Date | null;
             deletedBy: string | null;
             restaurantId: string;
-            imageUrl: string | null;
+            translations: Prisma.JsonValue | null;
             categoryId: string;
             basePrice: Prisma.Decimal;
+            imageUrl: string | null;
             imageCredit: Prisma.JsonValue | null;
-            translations: Prisma.JsonValue | null;
         })[];
         meta: {
             total: number;
@@ -128,104 +128,104 @@ export declare class ProductsService {
     }>;
     findOne(id: string): Promise<{
         category: {
-            id: string;
             name: string;
+            id: string;
         };
         branchProducts: {
             id: string;
-            productId: string;
             branchId: string;
+            productId: string;
             isAvailable: boolean;
             priceOverride: Prisma.Decimal | null;
             isEnabled: boolean;
         }[];
     } & {
-        id: string;
-        name: string;
         description: string | null;
+        name: string;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        imageUrl: string | null;
+        translations: Prisma.JsonValue | null;
         categoryId: string;
         basePrice: Prisma.Decimal;
+        imageUrl: string | null;
         imageCredit: Prisma.JsonValue | null;
-        translations: Prisma.JsonValue | null;
     }>;
     update(id: string, updateDto: UpdateProductDto, file?: Express.Multer.File, userId?: string): Promise<({
         category: {
-            id: string;
             name: string;
+            id: string;
         };
         branchProducts: {
             id: string;
-            productId: string;
             branchId: string;
+            productId: string;
             isAvailable: boolean;
             priceOverride: Prisma.Decimal | null;
             isEnabled: boolean;
         }[];
     } & {
-        id: string;
-        name: string;
         description: string | null;
+        name: string;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        imageUrl: string | null;
+        translations: Prisma.JsonValue | null;
         categoryId: string;
         basePrice: Prisma.Decimal;
+        imageUrl: string | null;
         imageCredit: Prisma.JsonValue | null;
-        translations: Prisma.JsonValue | null;
     }) | {
         aiImage: QueueResult;
         category: {
-            id: string;
             name: string;
+            id: string;
         };
         branchProducts: {
             id: string;
-            productId: string;
             branchId: string;
+            productId: string;
             isAvailable: boolean;
             priceOverride: Prisma.Decimal | null;
             isEnabled: boolean;
         }[];
-        id: string;
-        name: string;
         description: string | null;
+        name: string;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        imageUrl: string | null;
+        translations: Prisma.JsonValue | null;
         categoryId: string;
         basePrice: Prisma.Decimal;
+        imageUrl: string | null;
         imageCredit: Prisma.JsonValue | null;
-        translations: Prisma.JsonValue | null;
     }>;
     remove(id: string, userId: string): Promise<{
-        id: string;
-        name: string;
         description: string | null;
+        name: string;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        imageUrl: string | null;
+        translations: Prisma.JsonValue | null;
         categoryId: string;
         basePrice: Prisma.Decimal;
+        imageUrl: string | null;
         imageCredit: Prisma.JsonValue | null;
-        translations: Prisma.JsonValue | null;
     }>;
 }

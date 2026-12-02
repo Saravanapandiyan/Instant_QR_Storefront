@@ -102,22 +102,25 @@ export const CreditCheckoutModal: React.FC<CreditCheckoutModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center md:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
       <div
-        className="relative w-full max-w-lg bg-surface border border-border rounded-3xl shadow-2xl overflow-hidden flex flex-col"
+        role="dialog"
+        aria-modal="true"
+        aria-label={result ? 'Top-Up Successful!' : 'Order Credit Recharge'}
+        className="relative w-full max-w-lg bg-surface border border-border rounded-t-2xl md:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] md:max-h-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-surface-2/60">
-          <div className="flex items-center gap-2.5">
+        <div className="shrink-0 flex items-center justify-between gap-3 px-4 md:px-6 py-3 md:py-4 border-b border-border bg-surface-2/60">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
               <Coins className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h3 className="text-base font-bold text-text leading-tight">
                 {result ? 'Top-Up Successful!' : 'Order Credit Recharge'}
               </h3>
-              <p className="text-xs text-muted font-medium mt-0.5">
+              <p className="text-xs text-muted font-medium mt-0.5 truncate">
                 {restaurantName}
               </p>
             </div>
@@ -126,15 +129,17 @@ export const CreditCheckoutModal: React.FC<CreditCheckoutModalProps> = ({
           <button
             type="button"
             onClick={result ? handleDone : onClose}
-            className="p-2 rounded-xl text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer"
+            className="w-10 h-10 md:w-auto md:h-auto -mr-2 md:mr-0 p-2 shrink-0 flex items-center justify-center rounded-xl text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer"
             title="Close"
+            aria-label="Close"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 space-y-5 overflow-y-auto max-h-[75vh]">
+        {/* Scrolls on its own; the action button below stays pinned on phones */}
+        <div className="flex-1 min-h-0 overflow-y-auto md:flex-none md:max-h-[75vh] p-4 md:p-6 md:pb-5 space-y-5">
           {result ? (
             /* Success View */
             <div className="text-center py-4 space-y-4 animate-in zoom-in-95 duration-200">
@@ -172,14 +177,6 @@ export const CreditCheckoutModal: React.FC<CreditCheckoutModalProps> = ({
                   <span className="font-mono text-[11px] text-text">{result.invoiceRef}</span>
                 </div>
               </div>
-
-              <button
-                type="button"
-                onClick={handleDone}
-                className="w-full py-3 rounded-xl font-bold text-sm bg-primary hover:bg-primary-hover text-on-primary shadow-md transition-transform active:scale-95 cursor-pointer"
-              >
-                Done
-              </button>
             </div>
           ) : (
             /* Checkout View */
@@ -257,27 +254,39 @@ export const CreditCheckoutModal: React.FC<CreditCheckoutModalProps> = ({
                 <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span>Prepaid pay-per-order. Credits never expire. No monthly subscriptions.</span>
               </div>
-
-              {/* Submit Button */}
-              <button
-                type="button"
-                onClick={handleCheckout}
-                disabled={isProcessing}
-                className="w-full py-3.5 rounded-xl font-bold text-sm bg-primary hover:bg-primary-hover text-on-primary shadow-md flex items-center justify-center gap-2 transition-transform active:scale-95 cursor-pointer disabled:opacity-50"
-              >
-                {isProcessing ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Processing Recharge...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Pay {currencySymbol}{price} via Stripe & Top Up {totalCredits.toLocaleString()} Credits</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                )}
-              </button>
             </>
+          )}
+        </div>
+
+        {/* Pinned action footer (safe-area aware on phones) */}
+        <div className="shrink-0 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-border md:border-t-0 md:px-6 md:pt-0 md:pb-6">
+          {result ? (
+            <button
+              type="button"
+              onClick={handleDone}
+              className="w-full min-h-11 py-3 rounded-xl font-bold text-sm bg-primary hover:bg-primary-hover text-on-primary shadow-md transition-transform active:scale-95 cursor-pointer"
+            >
+              Done
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleCheckout}
+              disabled={isProcessing}
+              className="w-full min-h-11 py-3.5 rounded-xl font-bold text-sm text-center bg-primary hover:bg-primary-hover text-on-primary shadow-md flex items-center justify-center gap-2 transition-transform active:scale-95 cursor-pointer disabled:opacity-50"
+            >
+              {isProcessing ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Processing Recharge...</span>
+                </>
+              ) : (
+                <>
+                  <span>Pay {currencySymbol}{price} via Stripe & Top Up {totalCredits.toLocaleString()} Credits</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </>
+              )}
+            </button>
           )}
         </div>
       </div>

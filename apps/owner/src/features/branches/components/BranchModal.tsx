@@ -189,7 +189,7 @@ export const BranchModal: React.FC<BranchModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 md:p-4 md:overflow-y-auto">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-backdrop backdrop-blur-xs transition-opacity"
@@ -198,9 +198,14 @@ export const BranchModal: React.FC<BranchModalProps> = ({
       />
 
       {/* Modal Dialog Card */}
-      <div className="relative w-full max-w-lg max-h-[90vh] bg-surface rounded-[12px] border border-border shadow-2xl flex flex-col z-10 overflow-hidden my-auto animate-in fade-in zoom-in-95">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={isEditing ? 'Edit Restaurant Branch' : 'Add New Restaurant Branch'}
+        className="relative w-full md:max-w-lg h-[100dvh] max-h-[100dvh] md:h-auto md:max-h-[90vh] bg-surface rounded-none md:rounded-[12px] border-0 md:border border-border shadow-2xl flex flex-col z-10 overflow-hidden md:my-auto animate-in fade-in zoom-in-95"
+      >
         {/* Header */}
-        <div className="flex items-start sm:items-center justify-between gap-2 p-4 sm:p-5 border-b border-border shrink-0">
+        <div className="flex items-start sm:items-center justify-between gap-2 p-4 sm:p-5 pt-[max(1rem,env(safe-area-inset-top))] md:pt-5 border-b border-border shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-[8px] bg-primary-soft text-primary-soft-text flex items-center justify-center shrink-0">
               <Store size={17} />
@@ -221,9 +226,10 @@ export const BranchModal: React.FC<BranchModalProps> = ({
           </div>
 
           <button
+            type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="p-1.5 rounded-[6px] text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer shrink-0"
+            className="w-10 h-10 -mr-1.5 md:mr-0 md:w-auto md:h-auto flex items-center justify-center p-1.5 rounded-[6px] text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer shrink-0"
           >
             <X size={17} />
           </button>
@@ -392,8 +398,8 @@ export const BranchModal: React.FC<BranchModalProps> = ({
           </div>
 
           {/* Actions Footer */}
-          <div className="px-4 sm:px-5 py-3 flex items-center justify-end gap-2.5 border-t border-border shrink-0 bg-surface">
-            <Button type="button" variant="ghost" size="md" onClick={onClose}>
+          <div className="px-4 sm:px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:pb-3 flex items-center justify-end gap-2.5 border-t border-border shrink-0 bg-surface">
+            <Button type="button" variant="ghost" size="md" onClick={onClose} className="h-11 md:h-10">
               Cancel
             </Button>
             <Button
@@ -402,6 +408,7 @@ export const BranchModal: React.FC<BranchModalProps> = ({
               size="md"
               isLoading={isSubmitting}
               icon={<ArrowRight size={15} />}
+              className="h-11 md:h-10 flex-1 md:flex-none"
             >
               {isEditing ? 'Save Changes' : 'Create Branch'}
             </Button>

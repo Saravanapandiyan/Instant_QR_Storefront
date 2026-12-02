@@ -8,6 +8,8 @@ export interface Toast {
   title?: string;
   message: string;
   duration?: number;
+  /** Optional button inside the message, for example Undo */
+  action?: { label: string; onClick: () => void };
 }
 
 interface ToastStore {

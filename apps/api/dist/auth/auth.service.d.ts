@@ -9,18 +9,18 @@ export declare class AuthService {
     constructor(prisma: PrismaService, jwtService: JwtService);
     register(dto: RegisterDto): Promise<{
         user: {
-            id: string;
-            email: string;
             name: string;
-            countryCode: string | null;
-            phone: string | null;
-            role: import("@prisma/client").$Enums.Role;
-            isPlatformAdmin: boolean;
+            id: string;
             createdAt: Date;
             updatedAt: Date;
             isDeleted: boolean;
             deletedAt: Date | null;
             deletedBy: string | null;
+            role: import("@prisma/client").$Enums.Role;
+            phone: string | null;
+            countryCode: string | null;
+            email: string;
+            isPlatformAdmin: boolean;
         };
         accessToken: string;
     }>;
@@ -28,34 +28,34 @@ export declare class AuthService {
         user: {
             staffProfiles: ({
                 restaurant: {
-                    id: string;
                     name: string;
                     slug: string;
+                    id: string;
                 };
             } & {
                 id: string;
-                role: string;
+                isActive: boolean;
                 createdAt: Date;
                 updatedAt: Date;
-                isActive: boolean;
                 restaurantId: string;
                 userId: string;
+                role: string;
                 assignedBranches: import("@prisma/client/runtime/library").JsonValue;
                 permissions: import("@prisma/client/runtime/library").JsonValue;
                 pinCode: string | null;
             })[];
-            id: string;
-            email: string;
             name: string;
-            countryCode: string | null;
-            phone: string | null;
-            role: import("@prisma/client").$Enums.Role;
-            isPlatformAdmin: boolean;
+            id: string;
             createdAt: Date;
             updatedAt: Date;
             isDeleted: boolean;
             deletedAt: Date | null;
             deletedBy: string | null;
+            role: import("@prisma/client").$Enums.Role;
+            phone: string | null;
+            countryCode: string | null;
+            email: string;
+            isPlatformAdmin: boolean;
         };
         accessToken: string;
     }>;
@@ -69,34 +69,34 @@ export declare class AuthService {
         user: {
             staffProfiles: ({
                 restaurant: {
-                    id: string;
                     name: string;
                     slug: string;
+                    id: string;
                 };
             } & {
                 id: string;
-                role: string;
+                isActive: boolean;
                 createdAt: Date;
                 updatedAt: Date;
-                isActive: boolean;
                 restaurantId: string;
                 userId: string;
+                role: string;
                 assignedBranches: import("@prisma/client/runtime/library").JsonValue;
                 permissions: import("@prisma/client/runtime/library").JsonValue;
                 pinCode: string | null;
             })[];
-            id: string;
-            email: string;
             name: string;
-            countryCode: string | null;
-            phone: string | null;
-            role: import("@prisma/client").$Enums.Role;
-            isPlatformAdmin: boolean;
+            id: string;
             createdAt: Date;
             updatedAt: Date;
             isDeleted: boolean;
             deletedAt: Date | null;
             deletedBy: string | null;
+            role: import("@prisma/client").$Enums.Role;
+            phone: string | null;
+            countryCode: string | null;
+            email: string;
+            isPlatformAdmin: boolean;
         };
         accessToken: string;
     }>;
@@ -107,18 +107,18 @@ export declare class AuthService {
         countryCode?: string;
         phone?: string;
     }): Promise<{
-        id: string;
-        email: string;
         name: string;
-        countryCode: string | null;
-        phone: string | null;
-        role: import("@prisma/client").$Enums.Role;
-        isPlatformAdmin: boolean;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         deletedAt: Date | null;
         deletedBy: string | null;
+        role: import("@prisma/client").$Enums.Role;
+        phone: string | null;
+        countryCode: string | null;
+        email: string;
+        isPlatformAdmin: boolean;
     }>;
     changePassword(userId: string, currentPass: string, newPass: string): Promise<{
         message: string;
@@ -129,35 +129,35 @@ export declare class AuthService {
     }>;
     bootstrapSuperAdmin(dto: BootstrapSuperAdminDto): Promise<{
         user: {
-            id: string;
-            email: string;
             name: string;
-            countryCode: string | null;
-            phone: string | null;
-            role: import("@prisma/client").$Enums.Role;
-            isPlatformAdmin: boolean;
+            id: string;
             createdAt: Date;
             updatedAt: Date;
             isDeleted: boolean;
             deletedAt: Date | null;
             deletedBy: string | null;
+            role: import("@prisma/client").$Enums.Role;
+            phone: string | null;
+            countryCode: string | null;
+            email: string;
+            isPlatformAdmin: boolean;
         };
         accessToken: string;
     }>;
     adminLogin(dto: LoginDto): Promise<{
         user: {
-            id: string;
-            email: string;
             name: string;
-            countryCode: string | null;
-            phone: string | null;
-            role: import("@prisma/client").$Enums.Role;
-            isPlatformAdmin: boolean;
+            id: string;
             createdAt: Date;
             updatedAt: Date;
             isDeleted: boolean;
             deletedAt: Date | null;
             deletedBy: string | null;
+            role: import("@prisma/client").$Enums.Role;
+            phone: string | null;
+            countryCode: string | null;
+            email: string;
+            isPlatformAdmin: boolean;
         };
         accessToken: string;
     }>;

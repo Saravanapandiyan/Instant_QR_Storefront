@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { AppLogo } from '../ui/AppLogo';
 import { cn } from '../../lib/utils';
 import { SIDEBAR_NAV_GROUPS } from '../../config/navigation.config';
 import { usePermissions } from '../../hooks/usePermissions';
+import { SidebarAccount } from './SidebarAccount';
 
 export const Sidebar: React.FC<{
   isOpen: boolean;
@@ -28,6 +29,14 @@ export const Sidebar: React.FC<{
     return undefined;
   };
 
+  // Escape closes the menu on phones
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
   const handleNavigate = (path: string) => {
     navigate(path);
     onClose();
@@ -47,7 +56,7 @@ export const Sidebar: React.FC<{
       {/* Sidebar Container (~248px width) */}
       <aside
         className={cn(
-          'fixed lg:sticky top-0 left-0 z-50 h-screen w-[248px] flex flex-col justify-between bg-surface border-r border-border transition-transform duration-200 ease-in-out',
+          'fixed lg:sticky top-0 left-0 z-50 h-[100dvh] w-[272px] lg:w-[248px] flex flex-col justify-between bg-surface border-r border-border transition-transform duration-200 ease-in-out',
           isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         )}
       >
@@ -58,7 +67,7 @@ export const Sidebar: React.FC<{
             type="button"
             onClick={onClose}
             aria-label="Close menu"
-            className="lg:hidden p-1.5 rounded-[6px] text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer"
+            className="lg:hidden w-10 h-10 -mr-2 rounded-xl flex items-center justify-center text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer"
           >
             <X size={18} />
           </button>
@@ -89,7 +98,7 @@ export const Sidebar: React.FC<{
                       type="button"
                       onClick={() => handleNavigate(item.path)}
                       className={cn(
-                        'relative w-full flex items-center justify-between px-3 py-2 rounded-[8px] text-xs font-medium transition-colors cursor-pointer text-left',
+                        'relative w-full flex items-center justify-between px-3 py-3 lg:py-2 rounded-[8px] text-sm lg:text-xs font-medium transition-colors cursor-pointer text-left',
                         isActive
                           ? 'bg-primary-soft text-primary-soft-text font-semibold pl-3.5'
                           : 'text-muted hover:text-text hover:bg-surface-2'
@@ -129,6 +138,8 @@ export const Sidebar: React.FC<{
               </div>
             );
           })}
+          {/* Phones: the account comes after the menu items and scrolls with them */}
+          <SidebarAccount onNavigate={onClose} />
         </div>
       </aside>
     </>

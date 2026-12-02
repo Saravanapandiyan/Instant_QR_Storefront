@@ -20,11 +20,11 @@ export declare class AdminBranchesController {
             isActive: boolean;
             restaurantId: string;
             restaurant: {
-                id: string;
-                slug: string;
                 name: string;
+                slug: string;
                 logoUrl: string | null;
                 defaultCurrency: string;
+                id: string;
             };
             tablesCount: number;
             ordersCount: number;
@@ -35,11 +35,11 @@ export declare class AdminBranchesController {
     }>;
     getBranchById(id: string): Promise<{
         restaurant: {
-            id: string;
-            slug: string;
             name: string;
+            slug: string;
             logoUrl: string | null;
             defaultCurrency: string;
+            id: string;
         };
         _count: {
             orders: number;
@@ -57,10 +57,10 @@ export declare class AdminBranchesController {
             capacity: number;
         }[];
     } & {
-        id: string;
-        slug: string;
         name: string;
+        slug: string;
         logoUrl: string | null;
+        id: string;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -79,11 +79,11 @@ export declare class AdminBranchesController {
     }>;
     createBranch(body: CreateAdminBranchDto): Promise<{
         restaurant: {
-            id: string;
-            slug: string;
             name: string;
+            slug: string;
             logoUrl: string | null;
             defaultCurrency: string;
+            id: string;
         };
         _count: {
             orders: number;
@@ -101,10 +101,10 @@ export declare class AdminBranchesController {
             capacity: number;
         }[];
     } & {
-        id: string;
-        slug: string;
         name: string;
+        slug: string;
         logoUrl: string | null;
+        id: string;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -123,11 +123,11 @@ export declare class AdminBranchesController {
     }>;
     updateBranch(id: string, body: UpdateAdminBranchDto): Promise<{
         restaurant: {
-            id: string;
-            slug: string;
             name: string;
+            slug: string;
             logoUrl: string | null;
             defaultCurrency: string;
+            id: string;
         };
         _count: {
             orders: number;
@@ -145,10 +145,10 @@ export declare class AdminBranchesController {
             capacity: number;
         }[];
     } & {
-        id: string;
-        slug: string;
         name: string;
+        slug: string;
         logoUrl: string | null;
+        id: string;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;

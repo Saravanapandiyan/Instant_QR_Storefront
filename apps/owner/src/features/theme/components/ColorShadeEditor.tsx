@@ -48,7 +48,7 @@ export const ColorShadeEditor: React.FC<ColorShadeEditorProps> = ({
 }) => {
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <label className="text-xs font-bold uppercase tracking-wider text-muted">
           {mode === 'light' ? 'Light' : 'Dark'} Mode Color Shades
         </label>
@@ -78,7 +78,7 @@ export const ColorShadeEditor: React.FC<ColorShadeEditorProps> = ({
                     id={`color-picker-${field.key}`}
                     value={val}
                     onChange={(e) => onChangeColor(field.key, e.target.value)}
-                    className="w-9 h-9 rounded-lg cursor-pointer border border-border p-0.5 bg-surface shadow-2xs"
+                    className="w-10 h-10 md:w-9 md:h-9 rounded-lg cursor-pointer border border-border p-0.5 bg-surface shadow-2xs"
                   />
                 </div>
                 <input
@@ -86,7 +86,7 @@ export const ColorShadeEditor: React.FC<ColorShadeEditorProps> = ({
                   value={val}
                   maxLength={9}
                   onChange={(e) => onChangeColor(field.key, e.target.value)}
-                  className="w-24 px-2.5 py-1.5 text-xs font-mono font-bold bg-surface border border-border rounded-lg text-text uppercase focus:outline-none focus:border-primary shadow-2xs"
+                  className="w-24 min-h-10 md:min-h-0 px-2.5 py-1.5 text-xs font-mono font-bold bg-surface border border-border rounded-lg text-text uppercase focus:outline-none focus:border-primary shadow-2xs"
                 />
               </div>
             </div>

@@ -1,3 +1,4 @@
+import { useSoundMuted } from '../../hooks/useSoundMuted';
 import { TV_BOARD_ENABLED } from '../../config/features';
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
@@ -12,7 +13,6 @@ import {
   VolumeX,
   Utensils,
   ShoppingBag,
-  Store,
   Flame,
   Tv,
   Printer,
@@ -22,8 +22,10 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
-import { useRestaurants } from '../restaurants/hooks/useRestaurants';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { useBranches } from '../branches/hooks/useBranches';
+import { useScope } from '../../hooks/useScope';
+import { ScopePicker } from '../../components/layout/ScopePicker';
 import { ordersApi } from '../orders/api/ordersApi';
 import type { Order } from '../orders/api/ordersApi';
 import { KitchenTicketPrintModal } from './components/KitchenTicketPrintModal';
@@ -34,36 +36,30 @@ import {
   startContinuousAlarm,
   stopContinuousAlarm,
   playOrderChimeOnce,
-  isSoundMuted,
   setSoundMuted,
 } from '../../lib/audioAlert';
 
 export const KdsPage: React.FC = () => {
   const navigate = useNavigate();
-  const { restaurants } = useRestaurants();
   const { branches } = useBranches();
+  // Restaurant and outlet are chosen once in the top bar and shared by every page
+  const {
+    restaurant: selectedRestaurant,
+    restaurantId: selectedRestaurantId,
+    branchId: selectedBranchId,
+  } = useScope();
 
-  const [selectedRestaurantId, setSelectedRestaurantId] = useState<string>('');
-  const [selectedBranchId, setSelectedBranchId] = useState<string>('ALL');
   const [orders, setOrders] = useState<Order[]>([]);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const [isMuted, setIsMuted] = useState<boolean>(() => isSoundMuted());
+  const [isMuted, setIsMuted] = useSoundMuted();
   const [now, setNow] = useState<number>(Date.now());
   const [activeTab, setActiveTab] = useState<'COOKING' | 'READY'>('COOKING');
   const [viewMode, setViewMode] = useState<'rows' | 'cards'>('rows');
+  // Phones always get cards: the one-line rows layout cuts off the timer on a narrow screen
+  const isMobile = useIsMobile();
+  const effectiveViewMode = isMobile ? 'cards' : viewMode;
   const [printingOrder, setPrintingOrder] = useState<Order | null>(null);
-
-  // Auto-select first restaurant
-  useEffect(() => {
-    if (restaurants.length > 0 && !selectedRestaurantId) {
-      setSelectedRestaurantId(restaurants[0].id);
-    }
-  }, [restaurants, selectedRestaurantId]);
-
-  const selectedRestaurant = useMemo(() => {
-    return restaurants.find((r) => r.id === selectedRestaurantId) || restaurants[0] || null;
-  }, [restaurants, selectedRestaurantId]);
 
   // Tick every second for live kitchen duration timers
   useEffect(() => {
@@ -204,10 +200,6 @@ export const KdsPage: React.FC = () => {
     return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
   }, []);
 
-  const filteredBranches = branches.filter(
-    (b) => !selectedRestaurantId || b.restaurantId === selectedRestaurantId,
-  );
-
   const cookingOrders = useMemo(
     () => orders.filter((o) => o.status === 'CONFIRMED' || o.status === 'PREPARING'),
     [orders],
@@ -221,12 +213,12 @@ export const KdsPage: React.FC = () => {
   // KDS Content Body (shared between Dashboard Layout and Fullscreen Mode)
   const kdsContent = (
     <div
-      className={`space-y-6 flex flex-col font-sans select-none text-text ${
+      className={`space-y-3 md:space-y-6 flex flex-col font-sans select-none text-text ${
         isFullscreen ? 'p-4 sm:p-6 min-h-screen bg-bg text-text' : ''
       }`}
     >
-      {/* Clean KDS Page Header (matching Overview & Live Orders) */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b border-border pb-4">
+      {/* Clean KDS Page Header (matching Overview & Live Orders). Phones: the title is in the top bar. */}
+      <div className="hidden md:flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b border-border pb-4">
         <div className="flex items-start sm:items-center gap-3 min-w-0">
           {isFullscreen && (
             <button
@@ -259,6 +251,9 @@ export const KdsPage: React.FC = () => {
 
         {/* Right: Clock + Quick Actions */}
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {/* Fullscreen hides the top bar, so its restaurant/outlet choice is shown here */}
+          {isFullscreen && <ScopePicker variant="inline" />}
+
           <div className="px-3 py-1.5 rounded-xl border border-border bg-surface font-mono text-xs font-bold text-primary flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-2xs">
             <Clock className="w-3.5 h-3.5 text-muted shrink-0" />
             <span>
@@ -273,7 +268,7 @@ export const KdsPage: React.FC = () => {
           <button
             type="button"
             onClick={() => fetchKitchenOrders(true)}
-            className="p-2 rounded-xl border border-border bg-surface text-muted hover:text-text transition-colors cursor-pointer shrink-0 shadow-2xs"
+            className="hidden lg:block p-2 rounded-xl border border-border bg-surface text-muted hover:text-text transition-colors cursor-pointer shrink-0 shadow-2xs"
             title="Refresh tickets"
           >
             <RotateCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
@@ -282,7 +277,7 @@ export const KdsPage: React.FC = () => {
           <button
             type="button"
             onClick={toggleSound}
-            className={`p-2 rounded-xl transition-colors cursor-pointer border shrink-0 shadow-2xs ${
+            className={`hidden lg:block p-2 rounded-xl transition-colors cursor-pointer border shrink-0 shadow-2xs ${
               isMuted
                 ? 'bg-surface border-border text-muted hover:text-text'
                 : 'bg-primary/10 border-primary/30 text-primary hover:bg-primary/20'
@@ -317,34 +312,13 @@ export const KdsPage: React.FC = () => {
 
       {/* Slim Filter & View Toolbar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 w-full sm:w-auto">
-          {filteredBranches.length > 0 && (
-            <div className="flex items-center gap-1.5 border border-border bg-surface rounded-xl px-3 py-1.5 text-xs w-full sm:w-auto sm:min-w-[180px] shadow-2xs">
-              <Store className="w-3.5 h-3.5 text-muted shrink-0" />
-              <select
-                aria-label="Filter Outlet"
-                className="bg-transparent border-none font-bold text-xs focus:outline-none cursor-pointer text-text w-full sm:w-auto truncate"
-                value={selectedBranchId}
-                onChange={(e) => setSelectedBranchId(e.target.value)}
-              >
-                <option value="ALL" className="bg-surface text-text">
-                  All Outlets
-                </option>
-                {filteredBranches.map((b) => (
-                  <option key={b.id} value={b.id} className="bg-surface text-text">
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
+        <div className="flex flex-row items-center gap-2 w-full sm:w-auto sticky top-14 z-20 md:static -mx-3 px-3 py-0.5 bg-bg/95 backdrop-blur-sm md:mx-0 md:px-0 md:py-0 md:bg-transparent md:backdrop-blur-none">
           {/* Mobile/Tablet only: Cooking vs Ready tab switcher (desktop shows both columns side-by-side) */}
-          <div className="inline-flex lg:hidden p-1 rounded-xl border border-border bg-surface-2 w-full sm:w-auto shrink-0">
+          <div className="flex-1 sm:flex-none inline-flex lg:hidden p-0.5 sm:p-1 rounded-xl border border-border bg-surface-2 sm:w-auto min-w-0">
             <button
               type="button"
               onClick={() => setActiveTab('COOKING')}
-              className={`flex-1 sm:flex-initial justify-center px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              className={`flex-1 sm:flex-initial justify-center px-3 min-h-8 py-1 sm:py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 activeTab === 'COOKING'
                   ? 'bg-primary text-on-primary shadow-xs'
                   : 'text-muted hover:text-text'
@@ -356,7 +330,7 @@ export const KdsPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('READY')}
-              className={`flex-1 sm:flex-initial justify-center px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              className={`flex-1 sm:flex-initial justify-center px-3 min-h-8 py-1 sm:py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 activeTab === 'READY'
                   ? 'bg-emerald-600 text-white shadow-xs'
                   : 'text-muted hover:text-text'
@@ -405,7 +379,7 @@ export const KdsPage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
           {/* COLUMN 1: In Kitchen / Preparing */}
           <section className={`space-y-4 ${activeTab !== 'COOKING' ? 'hidden lg:block' : 'block'}`}>
-            <div className="flex flex-wrap items-center justify-between gap-1.5 pb-2 border-b border-border">
+            <div className="hidden lg:flex flex-wrap items-center justify-between gap-1.5 pb-2 border-b border-border">
               <div className="flex items-center gap-2 whitespace-nowrap">
                 <span className="w-2.5 h-2.5 rounded-full bg-primary animate-pulse shrink-0" />
                 <h2 className="text-xs font-bold uppercase tracking-wider text-primary">
@@ -426,13 +400,13 @@ export const KdsPage: React.FC = () => {
                 </p>
               </div>
             ) : (
-              <div className={viewMode === 'rows' ? 'space-y-3' : 'grid grid-cols-1 sm:grid-cols-2 gap-4'}>
+              <div className={effectiveViewMode === 'rows' ? 'space-y-3' : 'grid grid-cols-1 sm:grid-cols-2 gap-4'}>
                 {cookingOrders.map((order) => (
                   <KitchenOrderTicket
                     key={order.id}
                     order={order}
                     now={now}
-                    viewMode={viewMode}
+                    viewMode={effectiveViewMode}
                     onMarkReady={() => handleMarkReady(order.id, order.orderNumber)}
                     onPrint={() => setPrintingOrder(order)}
                   />
@@ -443,7 +417,7 @@ export const KdsPage: React.FC = () => {
 
           {/* COLUMN 2: Ready for Pickup / Serving */}
           <section className={`space-y-4 ${activeTab !== 'READY' ? 'hidden lg:block' : 'block'}`}>
-            <div className="flex items-center justify-between pb-2 border-b border-border">
+            <div className="hidden lg:flex items-center justify-between pb-2 border-b border-border">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-bounce" />
                 <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
@@ -464,12 +438,12 @@ export const KdsPage: React.FC = () => {
                 </p>
               </div>
             ) : (
-              <div className={viewMode === 'rows' ? 'space-y-3' : 'grid grid-cols-1 sm:grid-cols-2 gap-4'}>
+              <div className={effectiveViewMode === 'rows' ? 'space-y-3' : 'grid grid-cols-1 sm:grid-cols-2 gap-4'}>
                 {readyOrders.map((order) => (
                   <ReadyOrderTicket
                     key={order.id}
                     order={order}
-                    viewMode={viewMode}
+                    viewMode={effectiveViewMode}
                     onComplete={() => handleCompleteOrder(order.id, order.orderNumber)}
                     onRecall={() => handleRecallOrder(order.id, order.orderNumber)}
                     onPrint={() => setPrintingOrder(order)}
@@ -566,7 +540,7 @@ const KitchenOrderTicket: React.FC<KitchenOrderTicketProps> = ({
       >
         {/* Ticket Header Banner */}
         <div
-          className={`px-4 py-2 flex items-center justify-between border-b ${
+          className={`px-4 py-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b ${
             isOverdue
               ? 'bg-rose-600 text-white border-rose-500 animate-pulse'
               : isWarning
@@ -574,7 +548,7 @@ const KitchenOrderTicket: React.FC<KitchenOrderTicketProps> = ({
               : 'bg-surface-2 text-text border-border'
           }`}
         >
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
             <span className="font-mono text-xl font-black tracking-tight shrink-0">
               #{order.orderNumber}
             </span>
@@ -647,7 +621,7 @@ const KitchenOrderTicket: React.FC<KitchenOrderTicketProps> = ({
             <button
               type="button"
               onClick={onPrint}
-              className="h-9 px-3 rounded-xl border border-border bg-surface-2 hover:bg-surface text-text font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs active:scale-95"
+              className="h-11 md:h-9 px-3 rounded-xl border border-border bg-surface-2 hover:bg-surface text-text font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs active:scale-95"
               title="Print Kitchen Ticket (KOT)"
             >
               <Printer className="w-3.5 h-3.5 text-muted" />
@@ -657,7 +631,7 @@ const KitchenOrderTicket: React.FC<KitchenOrderTicketProps> = ({
             <button
               type="button"
               onClick={onMarkReady}
-              className="h-9 px-3.5 rounded-xl font-black text-xs bg-primary hover:bg-primary-hover text-on-primary shadow-xs flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer whitespace-nowrap tracking-wide"
+              className="h-11 md:h-9 px-3.5 rounded-xl font-black text-xs bg-primary hover:bg-primary-hover text-on-primary shadow-xs flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer whitespace-nowrap tracking-wide"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>Mark Ready</span>
@@ -863,7 +837,7 @@ const ReadyOrderTicket: React.FC<ReadyOrderTicketProps> = ({
             <button
               type="button"
               onClick={onPrint}
-              className="h-9 px-3 rounded-xl border border-border bg-surface-2 hover:bg-surface text-text font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs active:scale-95"
+              className="h-11 md:h-9 px-3 rounded-xl border border-border bg-surface-2 hover:bg-surface text-text font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs active:scale-95"
               title="Print Kitchen Ticket (KOT)"
             >
               <Printer className="w-3.5 h-3.5 text-muted" />
@@ -873,7 +847,7 @@ const ReadyOrderTicket: React.FC<ReadyOrderTicketProps> = ({
             <button
               type="button"
               onClick={onRecall}
-              className="h-9 px-2.5 rounded-xl border border-border bg-surface-2 hover:bg-surface text-muted hover:text-text font-bold text-xs transition-all cursor-pointer shadow-2xs active:scale-95"
+              className="h-11 md:h-9 px-2.5 rounded-xl border border-border bg-surface-2 hover:bg-surface text-muted hover:text-text font-bold text-xs transition-all cursor-pointer shadow-2xs active:scale-95"
               title="Recall back to cooking queue"
             >
               <span>Recall</span>
@@ -882,7 +856,7 @@ const ReadyOrderTicket: React.FC<ReadyOrderTicketProps> = ({
             <button
               type="button"
               onClick={onComplete}
-              className="h-9 px-3.5 rounded-xl font-black text-xs bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer whitespace-nowrap tracking-wide"
+              className="h-11 md:h-9 px-3.5 rounded-xl font-black text-xs bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer whitespace-nowrap tracking-wide"
             >
               <Check className="w-4 h-4 text-white" />
               <span>Complete</span>

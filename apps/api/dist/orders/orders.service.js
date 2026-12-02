@@ -8,6 +8,9 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var __param = (this && this.__param) || function (paramIndex, decorator) {
+    return function (target, key) { decorator(target, key, paramIndex); }
+};
 var OrdersService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.OrdersService = void 0;
@@ -16,13 +19,16 @@ const prisma_service_1 = require("../prisma/prisma.service");
 const client_1 = require("@prisma/client");
 const qr_token_util_1 = require("../common/crypto/qr-token.util");
 const orders_gateway_1 = require("./orders.gateway");
+const push_service_1 = require("../push/push.service");
 let OrdersService = OrdersService_1 = class OrdersService {
     prisma;
     ordersGateway;
+    push;
     logger = new common_1.Logger(OrdersService_1.name);
-    constructor(prisma, ordersGateway) {
+    constructor(prisma, ordersGateway, push) {
         this.prisma = prisma;
         this.ordersGateway = ordersGateway;
+        this.push = push;
     }
     calculateDistanceMeters(lat1, lng1, lat2, lng2) {
         const toRad = (deg) => (deg * Math.PI) / 180;
@@ -219,6 +225,7 @@ let OrdersService = OrdersService_1 = class OrdersService {
             },
         });
         this.ordersGateway?.emitOrderCreated(order);
+        void this.push?.notifyNewOrder(order).catch(() => undefined);
         return {
             message: order.paymentMethod === client_1.PaymentMethod.UPI
                 ? 'Order placed with UPI. Please complete payment using your UPI app or scan the QR code.'
@@ -568,6 +575,11 @@ let OrdersService = OrdersService_1 = class OrdersService {
             });
         });
         this.ordersGateway?.emitOrderUpdated(updated);
+        if (order.status === client_1.OrderStatus.PENDING &&
+            (dto.status === client_1.OrderStatus.CONFIRMED || dto.status === client_1.OrderStatus.PREPARING)) {
+            void this.push?.notifyKitchen(updated).catch(() => undefined);
+        }
+        void this.push?.notifyCustomer(updated).catch(() => undefined);
         return {
             message: `Order #${updated.orderNumber} status updated to ${dto.status}.`,
             order: updated,
@@ -721,7 +733,9 @@ let OrdersService = OrdersService_1 = class OrdersService {
 exports.OrdersService = OrdersService;
 exports.OrdersService = OrdersService = OrdersService_1 = __decorate([
     (0, common_1.Injectable)(),
+    __param(2, (0, common_1.Optional)()),
     __metadata("design:paramtypes", [prisma_service_1.PrismaService,
-        orders_gateway_1.OrdersGateway])
+        orders_gateway_1.OrdersGateway,
+        push_service_1.PushService])
 ], OrdersService);
 //# sourceMappingURL=orders.service.js.map

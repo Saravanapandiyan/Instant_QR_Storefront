@@ -5,12 +5,15 @@
   <meta charset="UTF-8" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <script>
-    // Immediately unregister all Service Workers and clear legacy CacheStorage
+    // Unregister old Service Workers and clear legacy CacheStorage
+    // (keeps push-sw.js, which only shows "order ready" notifications and caches nothing)
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.getRegistrations().then(function(regs) {
         if (Array.isArray(regs)) {
           for (var i = 0; i < regs.length; i++) {
-            if (regs[i] && typeof regs[i].unregister === 'function') {
+            var w = regs[i] && (regs[i].active || regs[i].waiting || regs[i].installing);
+            var script = (w && w.scriptURL) || '';
+            if (regs[i] && typeof regs[i].unregister === 'function' && script.slice(-11) !== '/push-sw.js') {
               regs[i].unregister();
             }
           }

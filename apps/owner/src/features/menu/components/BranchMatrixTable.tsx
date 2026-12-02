@@ -1,22 +1,20 @@
 import React, { useState } from 'react';
+import { SlidersHorizontal } from 'lucide-react';
 import {
   Store,
-  CheckCircle2,
-  XCircle,
   Search,
-  Filter,
   RefreshCw,
   UtensilsCrossed,
   Check,
   X,
   Edit2,
-  ChevronDown,
 } from 'lucide-react';
 import { useRestaurantMatrix } from '../../branches/hooks/useRestaurantMatrix';
 import { useCurrencyStore } from '../../../store/useCurrencyStore';
 import { usePermissions } from '../../../hooks/usePermissions';
+import { useScope } from '../../../hooks/useScope';
 import { getMediaUrl, cn } from '../../../lib/utils';
-import { Button } from '../../../components/ui';
+import { Button, Sheet } from '../../../components/ui';
 
 interface BranchMatrixTableProps {
   restaurantId: string;
@@ -31,6 +29,8 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
     useRestaurantMatrix(restaurantId);
   const { formatPrice } = useCurrencyStore();
   const { can } = usePermissions();
+  // The outlet chosen in the top bar: 'ALL' or one outlet
+  const { branchId: scopeBranchId } = useScope();
 
   const canToggleStock = can('menu', 'toggleStock');
   const canEditPrice = can('menu', 'edit');
@@ -39,7 +39,7 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'out_of_stock' | 'price_overrides'>('all');
-  const [selectedBranchFilter, setSelectedBranchFilter] = useState<string>('all');
+  const [isFilterSheetOpen, setIsFilterSheetOpen] = useState(false);
 
   // Checkbox multi-select state
   const [selectedDishIds, setSelectedDishIds] = useState<string[]>([]);
@@ -103,11 +103,10 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
     );
   }
 
-  // Filtered branches for display if user picks a specific branch
-  const displayedBranches =
-    selectedBranchFilter === 'all'
-      ? branches
-      : branches.filter((b: any) => b.id === selectedBranchFilter);
+  // Only the outlet chosen in the top bar, or every outlet when 'ALL' (or it isn't in this matrix)
+  const scopedBranches =
+    scopeBranchId === 'ALL' ? [] : branches.filter((b: any) => b.id === scopeBranchId);
+  const displayedBranches = scopedBranches.length > 0 ? scopedBranches : branches;
 
   // Compute filtered products based on search, category, and status filters
   const filteredProducts = products.filter((p: any) => {
@@ -168,8 +167,7 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
     if (selectedDishIds.length === 0 || isBulkActing) return;
     setIsBulkActing(true);
     try {
-      const targetBranches =
-        selectedBranchFilter === 'all' ? branches : displayedBranches;
+      const targetBranches = displayedBranches;
 
       const promises: Promise<any>[] = [];
       for (const branch of targetBranches) {
@@ -195,8 +193,7 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
     const cleanPrice = bulkPriceValue.trim() ? Number(bulkPriceValue) : null;
     setIsBulkActing(true);
     try {
-      const targetBranches =
-        selectedBranchFilter === 'all' ? branches : displayedBranches;
+      const targetBranches = displayedBranches;
 
       const promises: Promise<any>[] = [];
       for (const branch of targetBranches) {
@@ -230,19 +227,196 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
     setEditingCell(null);
   };
 
+  const priceText = (value: any, b: any) => formatPrice(value, b.currency || brandCurrency);
+
+  /** Stock switch for one dish at one branch; larger on phones */
+  const renderSwitch = (dish: any, b: any, isAvailable: boolean) => (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={isAvailable}
+      aria-label={`${dish.name} available at ${b.name}`}
+      onClick={() => canToggleStock && toggleAvailability({ branchId: b.id, productId: dish.id })}
+      disabled={!canToggleStock}
+      className={cn(
+        'relative inline-flex h-6 w-11 md:h-5 md:w-9 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
+        canToggleStock ? 'cursor-pointer' : 'cursor-not-allowed opacity-60',
+        isAvailable ? 'bg-emerald-600' : 'bg-neutral-300 dark:bg-neutral-700',
+      )}
+      title={!canToggleStock ? 'Permission denied to toggle stock' : isAvailable ? 'Mark Sold Out' : 'Mark In Stock'}
+    >
+      <span
+        className={cn(
+          'pointer-events-none inline-block h-5 w-5 md:h-4 md:w-4 transform rounded-full bg-white shadow-xs ring-0 transition duration-200 ease-in-out',
+          isAvailable ? 'translate-x-5 md:translate-x-4' : 'translate-x-0',
+        )}
+      />
+    </button>
+  );
+
+  /** Price at one branch: tap to set a branch price */
+  const renderPrice = (dish: any, b: any, bp: any, isAvailable: boolean) => {
+    if (!isAvailable) {
+      return <span className="text-xs text-muted/70 italic font-medium">Out of stock</span>;
+    }
+    const hasOverride = bp?.priceOverride !== null && bp?.priceOverride !== undefined;
+    const effectivePrice = hasOverride ? bp.priceOverride : dish.basePrice;
+    const isEditingThisCell = editingCell?.branchId === b.id && editingCell?.productId === dish.id;
+    const label = hasOverride ? (
+      <span className="px-2 py-0.5 rounded-[5px] bg-primary-soft text-primary-soft-text font-bold text-xs border border-primary/20">
+        {priceText(effectivePrice, b)}
+      </span>
+    ) : (
+      <span className="font-bold text-xs text-text">{priceText(effectivePrice, b)}</span>
+    );
+
+    if (isEditingThisCell && canEditPrice) {
+      return (
+        <div className="flex items-center gap-1">
+          <input
+            type="number"
+            inputMode="decimal"
+            step="0.01"
+            autoFocus
+            aria-label={`Price at ${b.name}`}
+            placeholder={String(dish.basePrice ?? '')}
+            value={tempPrice}
+            onChange={(e) => setTempPrice(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleSavePrice(b.id, dish.id);
+              if (e.key === 'Escape') setEditingCell(null);
+            }}
+            className="w-20 md:w-16 h-9 md:h-auto px-1.5 md:py-0.5 text-xs bg-surface border border-primary rounded font-bold"
+          />
+          <button
+            type="button"
+            aria-label="Save price"
+            onClick={() => handleSavePrice(b.id, dish.id)}
+            className="w-9 h-9 md:w-auto md:h-auto md:p-0.5 flex items-center justify-center text-emerald-600 cursor-pointer"
+          >
+            <Check size={15} />
+          </button>
+          <button
+            type="button"
+            aria-label="Cancel"
+            onClick={() => setEditingCell(null)}
+            className="w-9 h-9 md:w-auto md:h-auto md:p-0.5 flex items-center justify-center text-muted cursor-pointer"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      );
+    }
+    if (!canEditPrice) return <div className="flex items-center gap-1 select-none">{label}</div>;
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setEditingCell({ branchId: b.id, productId: dish.id });
+          setTempPrice(hasOverride ? String(bp.priceOverride) : '');
+        }}
+        className="cursor-pointer group/price flex items-center gap-1 min-h-9 md:min-h-0"
+        title="Click to override price"
+        aria-label={`Change price at ${b.name}`}
+      >
+        {label}
+        <Edit2 size={11} className="text-muted md:text-muted/0 md:group-hover/price:text-muted transition-opacity" />
+      </button>
+    );
+  };
+
   return (
-    <div className="space-y-4">
-      {/* 1. Filter Toolbar */}
-      <div className="flex flex-col gap-2.5 p-3.5 rounded-[12px] bg-surface border border-border text-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+    <div className="space-y-3 md:space-y-4">
+      {/* 1a. Phones: search and one filter button in a single row */}
+      <div className="md:hidden flex items-center gap-2">
+        <div className="relative flex-1 min-w-0 h-10">
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none" />
+          <input
+            type="search"
+            aria-label="Filter dishes"
+            placeholder="Search dishes..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full h-full pl-9 pr-3 text-xs bg-surface border border-border rounded-[10px] text-text placeholder:text-muted focus:outline-none focus:border-primary"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={() => setIsFilterSheetOpen(true)}
+          aria-label="Filters"
+          className="relative w-10 h-10 shrink-0 rounded-[10px] border border-border bg-surface text-text flex items-center justify-center cursor-pointer"
+        >
+          <SlidersHorizontal size={17} />
+          {(selectedCategoryFilter || statusFilter !== 'all') && (
+            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-primary" aria-hidden="true" />
+          )}
+        </button>
+      </div>
+
+      <Sheet isOpen={isFilterSheetOpen} onClose={() => setIsFilterSheetOpen(false)} title="Filter dishes" size="sm">
+        <div className="space-y-4">
+          <label className="block space-y-1.5">
+            <span className="text-xs font-semibold text-text">Category</span>
+            <select
+              value={selectedCategoryFilter}
+              onChange={(e) => setSelectedCategoryFilter(e.target.value)}
+              className="w-full h-11 px-3 rounded-[10px] border border-border bg-surface-2 text-text font-semibold"
+            >
+              <option value="">All categories</option>
+              {categories.map((c: any) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="space-y-1.5">
+            <span className="block text-xs font-semibold text-text">Show</span>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  ['all', 'All'],
+                  ['out_of_stock', 'Out of stock'],
+                  ['price_overrides', 'Own price'],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={statusFilter === id}
+                  onClick={() => setStatusFilter(id)}
+                  className={cn(
+                    'min-h-11 px-2 rounded-[10px] border text-xs font-semibold cursor-pointer',
+                    statusFilter === id ? 'border-primary bg-primary/10 text-primary' : 'border-border text-text',
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsFilterSheetOpen(false)}
+            className="w-full min-h-11 rounded-[10px] bg-primary text-white text-sm font-bold cursor-pointer"
+          >
+            Show {filteredProducts.length} {filteredProducts.length === 1 ? 'dish' : 'dishes'}
+          </button>
+        </div>
+      </Sheet>
+
+      {/* 1b. Larger screens: Filter Toolbar */}
+      <div className="hidden md:flex flex-col gap-2 md:gap-2.5 p-2.5 md:p-3.5 rounded-[12px] bg-surface border border-border text-xs">
+        <div className="flex items-center gap-2">
           {/* Search */}
-          <div className="relative w-full sm:flex-1 sm:min-w-0 shrink-0 h-9">
+          <div className="relative flex-1 min-w-0 h-10 md:h-9">
             <Search
               size={14}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none"
             />
             <input
-              type="text"
+              type="search"
+              aria-label="Filter dishes"
               placeholder="Filter dishes..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -255,7 +429,7 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
             aria-label="Filter by category"
             value={selectedCategoryFilter}
             onChange={(e) => setSelectedCategoryFilter(e.target.value)}
-            className="h-9 px-3 rounded-[8px] border border-border bg-surface-2 text-text text-xs font-semibold focus:outline-none focus:border-primary cursor-pointer w-full sm:w-[170px]"
+            className="h-10 md:h-9 px-3 rounded-[8px] border border-border bg-surface-2 text-text text-xs font-semibold focus:outline-none focus:border-primary cursor-pointer w-[170px] min-w-0 shrink-0"
           >
             <option value="">All categories</option>
             {categories.map((c: any) => (
@@ -264,81 +438,56 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
               </option>
             ))}
           </select>
-
-          {/* Branch Filter Dropdown */}
-          <select
-            aria-label="Filter by branch"
-            value={selectedBranchFilter}
-            onChange={(e) => setSelectedBranchFilter(e.target.value)}
-            className="h-9 px-3 rounded-[8px] border border-border bg-surface-2 text-text text-xs font-semibold focus:outline-none focus:border-primary cursor-pointer w-full sm:w-[190px]"
-          >
-            <option value="all">All branches ({branches.length})</option>
-            {branches.map((b: any) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
         </div>
 
         {/* Stock Filter Pills */}
         <div className="flex items-center pt-2 border-t border-border/60">
-          <div className="inline-flex items-center p-0.5 rounded-[8px] bg-surface-2 border border-border h-9 overflow-x-auto scrollbar-none max-w-full">
-            <button
-              type="button"
-              onClick={() => setStatusFilter('all')}
-              className={cn(
-                'h-full px-3 rounded-[6px] text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0',
-                statusFilter === 'all'
-                  ? 'bg-surface text-text font-bold shadow-2xs border border-border'
-                  : 'text-muted hover:text-text',
-              )}
-            >
-              All
-            </button>
-            <button
-              type="button"
-              onClick={() => setStatusFilter('out_of_stock')}
-              className={cn(
-                'h-full px-3 rounded-[6px] text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0',
-                statusFilter === 'out_of_stock'
-                  ? 'bg-surface text-text font-bold shadow-2xs border border-border'
-                  : 'text-muted hover:text-text',
-              )}
-            >
-              Out of stock
-            </button>
-            <button
-              type="button"
-              onClick={() => setStatusFilter('price_overrides')}
-              className={cn(
-                'h-full px-3 rounded-[6px] text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0',
-                statusFilter === 'price_overrides'
-                  ? 'bg-surface text-text font-bold shadow-2xs border border-border'
-                  : 'text-muted hover:text-text',
-              )}
-            >
-              Price overrides
-            </button>
+          <div
+            role="group"
+            aria-label="Show"
+            className="inline-flex items-center p-0.5 rounded-[8px] bg-surface-2 border border-border h-9 overflow-x-auto scrollbar-none max-w-full"
+          >
+            {(
+              [
+                ['all', 'All'],
+                ['out_of_stock', 'Out of stock'],
+                ['price_overrides', 'Price overrides'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={statusFilter === id}
+                onClick={() => setStatusFilter(id)}
+                className={cn(
+                  'h-full px-3 rounded-[6px] text-xs font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0',
+                  statusFilter === id
+                    ? 'bg-surface text-text font-bold shadow-2xs border border-border'
+                    : 'text-muted hover:text-text',
+                )}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </div>
       </div>
 
       {/* 2. Bulk Selection Bar (Shown when dishes are selected) */}
       {selectedDishIds.length > 0 && (
-        <div className="flex items-center justify-between p-3 rounded-[10px] bg-primary-soft border border-primary/25 text-xs animate-in fade-in">
-          <div className="flex items-center gap-3 flex-wrap">
+        <div className="sticky top-16 z-20 flex items-start sm:items-center justify-between gap-2 p-2.5 md:p-3 rounded-[10px] bg-primary-soft border border-primary/25 text-xs shadow-xs">
+          <div className="flex items-center gap-2 md:gap-3 flex-wrap">
             <span className="font-bold text-primary-soft-text">
-              {selectedDishIds.length} dishes selected
+              {selectedDishIds.length} selected
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 md:gap-2 flex-wrap">
               {canToggleStock && (
                 <>
                   <button
                     type="button"
                     onClick={() => handleBulkMarkStock(true)}
                     disabled={isBulkActing}
-                    className="px-3 py-1.5 rounded-[6px] bg-primary text-on-primary font-semibold hover:bg-primary-hover transition-colors cursor-pointer shadow-2xs"
+                    className="min-h-9 md:min-h-0 px-3 py-1.5 rounded-[6px] bg-primary text-on-primary font-semibold hover:bg-primary-hover transition-colors cursor-pointer shadow-2xs"
                   >
                     Mark in stock
                   </button>
@@ -346,7 +495,7 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
                     type="button"
                     onClick={() => handleBulkMarkStock(false)}
                     disabled={isBulkActing}
-                    className="px-3 py-1.5 rounded-[6px] bg-surface border border-border text-text font-semibold hover:bg-surface-2 transition-colors cursor-pointer shadow-2xs"
+                    className="min-h-9 md:min-h-0 px-3 py-1.5 rounded-[6px] bg-surface border border-border text-text font-semibold hover:bg-surface-2 transition-colors cursor-pointer shadow-2xs"
                   >
                     Mark out of stock
                   </button>
@@ -357,9 +506,9 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
                   type="button"
                   onClick={() => setBulkPriceModalOpen(true)}
                   disabled={isBulkActing}
-                  className="px-3 py-1.5 rounded-[6px] bg-surface border border-border text-text font-semibold hover:bg-surface-2 transition-colors cursor-pointer shadow-2xs"
+                  className="min-h-9 md:min-h-0 px-3 py-1.5 rounded-[6px] bg-surface border border-border text-text font-semibold hover:bg-surface-2 transition-colors cursor-pointer shadow-2xs"
                 >
-                  Set price override
+                  Set price
                 </button>
               )}
             </div>
@@ -368,24 +517,103 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
           <button
             type="button"
             onClick={() => setSelectedDishIds([])}
-            className="text-xs text-primary hover:underline font-semibold cursor-pointer"
+            className="min-h-9 md:min-h-0 shrink-0 text-xs text-primary hover:underline font-semibold cursor-pointer"
           >
             Clear
           </button>
         </div>
       )}
 
-      {/* 3. High-Fidelity Spreadsheet Matrix Table */}
-      <div className="bg-surface border border-border rounded-[12px] overflow-hidden shadow-xs">
+      {/* 3a. Phones: one compact card per dish */}
+      <div className="md:hidden space-y-1.5">
+        {filteredProducts.length === 0 ? (
+          <div className="p-8 text-center text-muted text-xs bg-surface border border-border rounded-[12px]">
+            <UtensilsCrossed size={22} className="mx-auto mb-2 opacity-40" />
+            No dishes found matching your filters.
+          </div>
+        ) : (
+          filteredProducts.map((dish: any) => {
+            const isChecked = selectedDishIds.includes(dish.id);
+            const imageSrc = getMediaUrl(dish.imageUrl);
+            const branchProductsMap = new Map<string, any>(
+              (dish.branchProducts || []).map((bp: any) => [bp.branchId, bp]),
+            );
+            // With one branch shown, price and switch sit on the dish's own line
+            const single = displayedBranches.length === 1 ? displayedBranches[0] : null;
+            const singleBp = single ? branchProductsMap.get(single.id) : null;
+            const singleAvailable = singleBp ? singleBp.isAvailable : true;
+            return (
+              <div
+                key={dish.id}
+                className={cn(
+                  'rounded-[12px] border bg-surface px-2.5 py-2',
+                  isChecked ? 'border-primary/40 bg-amber-500/5' : 'border-border',
+                )}
+              >
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={isChecked}
+                    onChange={() => handleToggleSelectDish(dish.id)}
+                    aria-label={`Select ${dish.name}`}
+                    className="w-4 h-4 rounded text-primary border-border focus:ring-0 cursor-pointer shrink-0"
+                  />
+                  <span className="w-9 h-9 rounded-[8px] bg-amber-600/90 overflow-hidden shrink-0 flex items-center justify-center text-white font-bold text-xs">
+                    {imageSrc ? (
+                      <img src={imageSrc} alt="" className="w-full h-full object-cover" />
+                    ) : (
+                      dish.name.slice(0, 1).toUpperCase()
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-xs font-bold text-text truncate">{dish.name}</span>
+                    <span className="block text-[11px] text-muted truncate">
+                      {dish.category?.name || 'Uncategorized'}
+                    </span>
+                  </span>
+                  {single && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {renderPrice(dish, single, singleBp, singleAvailable)}
+                      {renderSwitch(dish, single, singleAvailable)}
+                    </div>
+                  )}
+                </div>
+
+                {!single && (
+                  <div className="mt-1.5 divide-y divide-border/60 border-t border-border/60">
+                    {displayedBranches.map((b: any) => {
+                      const bp = branchProductsMap.get(b.id);
+                      const isAvailable = bp ? bp.isAvailable : true;
+                      return (
+                        <div key={b.id} className="flex items-center justify-between gap-2 min-h-10">
+                          <span className="text-xs font-semibold text-text truncate min-w-0">{b.name}</span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {renderPrice(dish, b, bp, isAvailable)}
+                            {renderSwitch(dish, b, isAvailable)}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* 3b. Larger screens: the table, dish column stays visible while scrolling sideways */}
+      <div className="hidden md:block bg-surface border border-border rounded-[12px] overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-surface-2/90 border-b border-border text-muted uppercase tracking-wider text-[11px] font-semibold">
                 {/* Select All Checkbox + DISH */}
-                <th className="py-3 px-4 min-w-[220px]">
+                <th className="py-3 px-4 min-w-[220px] sticky left-0 z-10 bg-surface-2">
                   <div className="flex items-center gap-3">
                     <input
                       type="checkbox"
+                      aria-label="Select all dishes"
                       checked={
                         filteredProducts.length > 0 &&
                         selectedDishIds.length === filteredProducts.length
@@ -439,15 +667,16 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
                     <tr
                       key={dish.id}
                       className={cn(
-                        'hover:bg-surface-2/40 transition-colors',
+                        'group/row hover:bg-surface-2/40 transition-colors',
                         isChecked ? 'bg-amber-500/5' : '',
                       )}
                     >
                       {/* Checkbox + DISH Column */}
-                      <td className="py-2.5 px-4">
+                      <td className="py-2.5 px-4 sticky left-0 z-10 bg-surface">
                         <div className="flex items-center gap-3">
                           <input
                             type="checkbox"
+                            aria-label={`Select ${dish.name}`}
                             checked={isChecked}
                             onChange={() => handleToggleSelectDish(dish.id)}
                             className="w-4 h-4 rounded text-primary border-border focus:ring-0 cursor-pointer shrink-0"
@@ -472,13 +701,6 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
                               <span className="font-bold text-text truncate max-w-[170px] text-xs">
                                 {dish.name}
                               </span>
-                              {/* Veg green icon badge */}
-                              <span
-                                className="w-3.5 h-3.5 border border-emerald-600 rounded-[3px] flex items-center justify-center shrink-0"
-                                title="Vegetarian"
-                              >
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                              </span>
                             </div>
                             <span className="text-[11px] text-muted">
                               Base {formatPrice(dish.basePrice, brandCurrency)}
@@ -498,112 +720,11 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
                       {displayedBranches.map((b: any) => {
                         const bp = branchProductsMap.get(b.id);
                         const isAvailable = bp ? bp.isAvailable : true;
-                        const hasOverride =
-                          bp?.priceOverride !== null && bp?.priceOverride !== undefined;
-                        const effectivePrice = hasOverride ? bp.priceOverride : dish.basePrice;
-
-                        const isEditingThisCell =
-                          editingCell?.branchId === b.id && editingCell?.productId === dish.id;
-
                         return (
-                          <td
-                            key={b.id}
-                            className="py-2.5 px-4 border-l border-border align-middle"
-                          >
+                          <td key={b.id} className="py-2.5 px-4 border-l border-border align-middle">
                             <div className="flex items-center gap-2.5">
-                              {/* Green / Gray Switch matching sample image */}
-                              <button
-                                type="button"
-                                onClick={() => canToggleStock && toggleAvailability({ branchId: b.id, productId: dish.id })}
-                                disabled={!canToggleStock}
-                                className={cn(
-                                  'relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
-                                  canToggleStock ? 'cursor-pointer' : 'cursor-not-allowed opacity-60',
-                                  isAvailable ? 'bg-emerald-600' : 'bg-neutral-300 dark:bg-neutral-700',
-                                )}
-                                title={!canToggleStock ? 'Permission denied to toggle stock' : isAvailable ? 'Mark Sold Out' : 'Mark In Stock'}
-                              >
-                                <span
-                                  className={cn(
-                                    'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-xs ring-0 transition duration-200 ease-in-out',
-                                    isAvailable ? 'translate-x-4' : 'translate-x-0',
-                                  )}
-                                />
-                              </button>
-
-                              {/* Price or Out of Stock label */}
-                              {isAvailable ? (
-                                isEditingThisCell && canEditPrice ? (
-                                  <div className="flex items-center gap-1">
-                                    <input
-                                      type="number"
-                                      step="0.01"
-                                      autoFocus
-                                      value={tempPrice}
-                                      onChange={(e) => setTempPrice(e.target.value)}
-                                      onKeyDown={(e) => {
-                                        if (e.key === 'Enter') handleSavePrice(b.id, dish.id);
-                                        if (e.key === 'Escape') setEditingCell(null);
-                                      }}
-                                      className="w-16 px-1.5 py-0.5 text-xs bg-surface border border-primary rounded font-bold"
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() => handleSavePrice(b.id, dish.id)}
-                                      className="p-0.5 text-emerald-600"
-                                    >
-                                      <Check size={13} />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setEditingCell(null)}
-                                      className="p-0.5 text-muted"
-                                    >
-                                      <X size={13} />
-                                    </button>
-                                  </div>
-                                ) : canEditPrice ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditingCell({ branchId: b.id, productId: dish.id });
-                                      setTempPrice(hasOverride ? String(bp.priceOverride) : '');
-                                    }}
-                                    className="cursor-pointer group/price flex items-center gap-1"
-                                    title="Click to override price"
-                                  >
-                                    {hasOverride ? (
-                                      <span className="px-2 py-0.5 rounded-[5px] bg-primary-soft text-primary-soft-text font-bold text-xs border border-primary/20">
-                                        {formatPrice(effectivePrice, b.currency || brandCurrency)}
-                                      </span>
-                                    ) : (
-                                      <span className="font-bold text-xs text-text">
-                                        {formatPrice(effectivePrice, b.currency || brandCurrency)}
-                                      </span>
-                                    )}
-                                    <Edit2
-                                      size={11}
-                                      className="text-muted/0 group-hover/price:text-muted transition-opacity"
-                                    />
-                                  </button>
-                                ) : (
-                                  <div className="flex items-center gap-1 select-none">
-                                    {hasOverride ? (
-                                      <span className="px-2 py-0.5 rounded-[5px] bg-primary-soft text-primary-soft-text font-bold text-xs border border-primary/20">
-                                        {formatPrice(effectivePrice, b.currency || brandCurrency)}
-                                      </span>
-                                    ) : (
-                                      <span className="font-bold text-xs text-text">
-                                        {formatPrice(effectivePrice, b.currency || brandCurrency)}
-                                      </span>
-                                    )}
-                                  </div>
-                                )
-                              ) : (
-                                <span className="text-xs text-muted/70 italic font-medium">
-                                  Out of stock
-                                </span>
-                              )}
+                              {renderSwitch(dish, b, isAvailable)}
+                              {renderPrice(dish, b, bp, isAvailable)}
                             </div>
                           </td>
                         );
@@ -617,58 +738,48 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
         </div>
       </div>
 
-      {/* Bottom helper note from Sample Image 2 */}
+      {/* Bottom helper note */}
       <p className="text-[11px] text-muted">
-        {products.length} dishes across {branches.length} branches. Switch = available at that
-        branch. An orange price means the branch overrides the base price.
+        {displayedBranches.length === 1 && branches.length > 1
+          ? `${products.length} dishes at ${displayedBranches[0].name}.`
+          : `${products.length} dishes across ${branches.length} ${branches.length === 1 ? 'branch' : 'branches'}.`}{' '}
+        Switch =
+        available at that branch. An orange price means the branch overrides the base price.
       </p>
 
-      {/* Bulk Price Override Modal */}
-      {bulkPriceModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="fixed inset-0 bg-backdrop backdrop-blur-xs"
-            onClick={() => setBulkPriceModalOpen(false)}
-          />
-          <div className="relative w-full max-w-sm bg-surface rounded-[14px] border border-border shadow-2xl p-5 space-y-4 z-10 animate-in fade-in zoom-in-95">
-            <h3 className="text-sm font-bold text-text">
-              Set Price Override for {selectedDishIds.length} Dishes
-            </h3>
-            <p className="text-xs text-muted">
-              Enter the override price for these dishes across the selected branch(es). Leave blank
-              to reset to Base Price.
-            </p>
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-text">Price ({brandCurrency})</label>
-              <input
-                type="number"
-                step="0.01"
-                placeholder="e.g. 180"
-                value={bulkPriceValue}
-                onChange={(e) => setBulkPriceValue(e.target.value)}
-                className="w-full px-3 py-2 text-xs bg-surface-2 border border-border rounded-[8px] focus:outline-none focus:border-primary font-bold text-text"
-              />
-            </div>
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setBulkPriceModalOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                isLoading={isBulkActing}
-                onClick={handleBulkSetPrice}
-              >
-                Apply Override
-              </Button>
-            </div>
+      {/* Bulk Price Override */}
+      <Sheet
+        isOpen={bulkPriceModalOpen}
+        onClose={() => setBulkPriceModalOpen(false)}
+        title={`Set price for ${selectedDishIds.length} ${selectedDishIds.length === 1 ? 'dish' : 'dishes'}`}
+        size="sm"
+        footer={
+          <div className="flex items-center justify-end gap-2">
+            <Button variant="ghost" size="sm" onClick={() => setBulkPriceModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button variant="primary" size="sm" isLoading={isBulkActing} onClick={handleBulkSetPrice}>
+              Apply price
+            </Button>
           </div>
-        </div>
-      )}
+        }
+      >
+        <p className="text-xs text-muted mb-3">
+          This price is used at the selected branch(es). Leave it blank to go back to the base price.
+        </p>
+        <label className="block space-y-1">
+          <span className="text-xs font-semibold text-text">Price ({brandCurrency})</span>
+          <input
+            type="number"
+            inputMode="decimal"
+            step="0.01"
+            placeholder="e.g. 180"
+            value={bulkPriceValue}
+            onChange={(e) => setBulkPriceValue(e.target.value)}
+            className="w-full h-10 px-3 text-xs bg-surface-2 border border-border rounded-[8px] focus:outline-none focus:border-primary font-bold text-text"
+          />
+        </label>
+      </Sheet>
     </div>
   );
 };

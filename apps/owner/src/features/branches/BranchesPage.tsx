@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   Store,
   MapPin,
@@ -9,7 +9,6 @@ import {
   Plus,
   Trash2,
   Pencil,
-  Utensils,
   UtensilsCrossed,
   ExternalLink,
   AlertCircle,
@@ -18,14 +17,13 @@ import {
   Search,
   LayoutList,
   LayoutGrid,
-  X,
-  Building2,
+  MoreHorizontal,
 } from 'lucide-react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
-import { Button, ConfirmModal } from '../../components/ui';
+import { Button, ConfirmModal, Sheet } from '../../components/ui';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { useBranches } from './hooks/useBranches';
-import { useRestaurants } from '../restaurants/hooks/useRestaurants';
-import { useActiveStore } from '../../store/useActiveStore';
+import { useScope } from '../../hooks/useScope';
 import { BranchModal } from './components/BranchModal';
 import { InstagramQRModal } from './components/InstagramQRModal';
 import { TableQrModal } from './components/TableQrModal';
@@ -41,18 +39,22 @@ import type { Branch, CreateBranchInput } from '@instant-qr/shared-types';
 
 export const BranchesPage: React.FC = () => {
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const { activeRestaurantId, setActiveRestaurantId } = useActiveStore();
-  const { restaurants } = useRestaurants();
   const { can, isBranchAllowed } = usePermissions();
-
-  // Selected restaurant filter from URL or fallback to activeRestaurantId
-  const urlRestaurantId = searchParams.get('restaurantId');
-  const selectedRestaurantId = urlRestaurantId !== null ? urlRestaurantId : activeRestaurantId;
+  // Restaurant (and outlet) chosen in the top bar, shared by every page
+  const {
+    restaurants,
+    restaurant: activeRestaurant,
+    branchId: scopeBranchId,
+    hasRestaurantChoice: hasBrandChoice,
+  } = useScope();
 
   // View mode: 'grid' cards vs 'table' spreadsheet
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
+  const isMobile = useIsMobile();
+  // The wide table does not fit a phone, so phones always get cards
+  const effectiveViewMode = isMobile ? 'grid' : viewMode;
   const [searchQuery, setSearchQuery] = useState('');
+  const [actionBranch, setActionBranch] = useState<Branch | null>(null);
 
   // Fetch all branches owned by the user
   const {
@@ -120,10 +122,8 @@ export const BranchesPage: React.FC = () => {
     setTimeout(() => setCopiedSlug(null), 2000);
   };
 
-  // Find active restaurant if filtered
-  const activeRestaurant = restaurants.find((r) => r.id === selectedRestaurantId);
-
-  // Filter branches based on selected concept and allowed branch permissions
+  // Branches of the chosen restaurant the user may see.
+  // An outlet chosen in the top bar is only highlighted: this page manages all of them.
   const brandFilteredBranches = (
     activeRestaurant
       ? allBranches.filter((b) => b.restaurantId === activeRestaurant.id)
@@ -140,16 +140,6 @@ export const BranchesPage: React.FC = () => {
       (b.address && b.address.toLowerCase().includes(q))
     );
   });
-
-  const handleSelectFilter = (restaurantId: string | null) => {
-    if (restaurantId) {
-      setSearchParams({ restaurantId });
-      setActiveRestaurantId(restaurantId);
-    } else {
-      setSearchParams({});
-      setActiveRestaurantId(null);
-    }
-  };
 
   const handleOpenCreateModal = () => {
     setEditingBranch(null);
@@ -185,8 +175,26 @@ export const BranchesPage: React.FC = () => {
       restaurantCount={restaurants.length}
     >
       <div className="space-y-4">
+        {/* Phones: search; Add is the round button at the bottom right */}
+        <div className="md:hidden flex items-center gap-2">
+          <div className="relative flex-1 min-w-0 h-10">
+            <Search
+              size={15}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none"
+            />
+            <input
+              type="search"
+              aria-label="Search branches"
+              placeholder={`Search ${brandFilteredBranches.length} ${brandFilteredBranches.length === 1 ? 'branch' : 'branches'}`}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full h-full pl-9 pr-3 text-xs bg-surface border border-border rounded-[10px] placeholder:text-muted focus:outline-none focus:border-primary text-text"
+            />
+          </div>
+        </div>
+
         {/* Clean Two-Row Header & Filter Toolbar */}
-        <div className="p-3.5 sm:p-4 rounded-[12px] bg-surface border border-border shadow-xs space-y-3">
+        <div className="hidden md:block p-3.5 sm:p-4 rounded-[12px] bg-surface border border-border shadow-xs space-y-3">
           {/* Row 1: Title + Add Branch Button */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -221,44 +229,8 @@ export const BranchesPage: React.FC = () => {
             )}
           </div>
 
-          {/* Row 2: Brand Filter Dropdown + Search & View Switcher */}
-          <div className="pt-3 border-t border-border/60 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-            {/* Brand Filter Dropdown (scales cleanly for 10+ brands) */}
-            {restaurants.length > 0 ? (
-              <div className="flex items-center gap-2 bg-surface-2 border border-border rounded-[8px] px-3 h-9 w-full md:w-[230px] min-w-0">
-                <Utensils size={14} className="text-primary shrink-0" />
-                <span className="text-[11px] font-bold text-muted uppercase shrink-0 leading-none">
-                  Brand:
-                </span>
-                <select
-                  aria-label="Filter by Brand"
-                  value={selectedRestaurantId || 'ALL'}
-                  onChange={(e) =>
-                    handleSelectFilter(e.target.value === 'ALL' ? null : e.target.value)
-                  }
-                  className="bg-transparent border-none text-xs font-semibold text-text focus:outline-none cursor-pointer flex-1 min-w-0 truncate h-full"
-                >
-                  <option value="ALL" className="bg-surface text-text">
-                    All Brands ({allBranches.length})
-                  </option>
-                  {restaurants.map((restaurant) => {
-                    const count = allBranches.filter((b) => b.restaurantId === restaurant.id).length;
-                    return (
-                      <option
-                        key={restaurant.id}
-                        value={restaurant.id}
-                        className="bg-surface text-text"
-                      >
-                        {restaurant.name} ({count})
-                      </option>
-                    );
-                  })}
-                </select>
-              </div>
-            ) : (
-              <div />
-            )}
-
+          {/* Row 2: Search & View Switcher */}
+          <div className="pt-3 border-t border-border/60 flex items-center justify-end gap-2.5">
             {/* Search & View Mode Toggle */}
             <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
               {/* Search Input */}
@@ -375,9 +347,9 @@ export const BranchesPage: React.FC = () => {
               )}
             </div>
           </div>
-        ) : viewMode === 'grid' ? (
+        ) : effectiveViewMode === 'grid' ? (
           /* High-Density Modern Branch Cards */
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 md:gap-4 pb-20 md:pb-0">
             {displayedBranches.map((branch) => {
               const parentConcept =
                 branch.restaurant ||
@@ -391,9 +363,13 @@ export const BranchesPage: React.FC = () => {
               return (
                 <div
                   key={branch.id}
-                  className="bg-surface border border-border rounded-[12px] overflow-hidden flex flex-col justify-between hover:border-primary/40 transition-all hover:shadow-xs group"
+                  aria-current={branch.id === scopeBranchId ? 'true' : undefined}
+                  className={cn(
+                    'bg-surface border rounded-[12px] overflow-hidden flex flex-col justify-between hover:border-primary/40 transition-all hover:shadow-xs group',
+                    branch.id === scopeBranchId ? 'border-primary/50 ring-1 ring-primary/20' : 'border-border',
+                  )}
                 >
-                  <div className="p-4 space-y-3">
+                  <div className="p-3 md:p-4 space-y-2.5 md:space-y-3">
                     {/* Top: Branch Title & Brand Tag */}
                     <div className="flex items-start justify-between gap-2.5">
                       <div className="min-w-0 flex-1">
@@ -401,7 +377,7 @@ export const BranchesPage: React.FC = () => {
                           <h2 className="text-sm font-bold text-text truncate">
                             {branch.name}
                           </h2>
-                          {parentConcept && (
+                          {parentConcept && hasBrandChoice && (
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-primary-soft text-primary-soft-text border border-primary/20 shrink-0 flex items-center gap-1">
                               {conceptLogo && (
                                 <img
@@ -433,10 +409,20 @@ export const BranchesPage: React.FC = () => {
                         </div>
                       </div>
 
-                      {/* Store Icon */}
-                      <div className="w-8 h-8 rounded-[8px] bg-primary-soft text-primary-soft-text flex items-center justify-center shrink-0">
+                      {/* Store Icon (larger screens) */}
+                      <div className="hidden md:flex w-8 h-8 rounded-[8px] bg-primary-soft text-primary-soft-text items-center justify-center shrink-0">
                         <Store size={15} />
                       </div>
+
+                      {/* Phones: edit, delete and more in one menu */}
+                      <button
+                        type="button"
+                        onClick={() => setActionBranch(branch)}
+                        aria-label={`More actions for ${branch.name}`}
+                        className="md:hidden w-9 h-9 -mt-1 -mr-1 rounded-[8px] text-muted hover:text-text hover:bg-surface-2 flex items-center justify-center shrink-0 cursor-pointer"
+                      >
+                        <MoreHorizontal size={18} />
+                      </button>
                     </div>
 
                     {/* Address & Phone */}
@@ -460,7 +446,7 @@ export const BranchesPage: React.FC = () => {
                     </div>
 
                     {/* Storefront Link Box */}
-                    <div className="p-2 rounded-[8px] bg-surface-2 border border-border flex items-center justify-between text-xs gap-2">
+                    <div className="pl-2 pr-0.5 py-0.5 md:p-2 rounded-[8px] bg-surface-2 border border-border flex items-center justify-between text-xs gap-2">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span className="font-mono text-primary font-semibold truncate text-[11px]">
                           {getBranchDisplayPath(branch.slug)}
@@ -472,7 +458,8 @@ export const BranchesPage: React.FC = () => {
                           type="button"
                           onClick={() => handleCopyUrl(branch.slug)}
                           title="Copy Storefront URL"
-                          className="p-1 rounded text-muted hover:text-text hover:bg-surface transition-colors cursor-pointer"
+                          aria-label="Copy storefront link"
+                          className="w-9 h-9 md:w-auto md:h-auto md:p-1 flex items-center justify-center rounded text-muted hover:text-text hover:bg-surface transition-colors cursor-pointer"
                         >
                           {copiedSlug === branch.slug ? (
                             <Check size={13} className="text-success" />
@@ -484,7 +471,8 @@ export const BranchesPage: React.FC = () => {
                           type="button"
                           onClick={() => setQrModalBranch(branch)}
                           title="Preview QR Code"
-                          className="p-1 rounded text-muted hover:text-primary hover:bg-surface transition-colors cursor-pointer"
+                          aria-label="QR code"
+                          className="w-9 h-9 md:w-auto md:h-auto md:p-1 flex items-center justify-center rounded text-muted hover:text-primary hover:bg-surface transition-colors cursor-pointer"
                         >
                           <QrCode size={13} />
                         </button>
@@ -493,7 +481,8 @@ export const BranchesPage: React.FC = () => {
                           target="_blank"
                           rel="noreferrer"
                           title="Open Storefront Menu"
-                          className="p-1 rounded text-muted hover:text-text hover:bg-surface transition-colors cursor-pointer"
+                          aria-label="Open storefront menu"
+                          className="w-9 h-9 md:w-auto md:h-auto md:p-1 flex items-center justify-center rounded text-muted hover:text-text hover:bg-surface transition-colors cursor-pointer"
                         >
                           <ExternalLink size={13} />
                         </a>
@@ -503,11 +492,11 @@ export const BranchesPage: React.FC = () => {
 
                   {/* Card Bottom Actions */}
                   <div className="px-3 sm:px-4 py-2.5 bg-surface-2/60 border-t border-border flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="grid grid-cols-2 md:flex items-center gap-1.5 min-w-0 w-full md:w-auto">
                       <button
                         type="button"
                         onClick={() => navigate(`${ROUTES.MENU}?tab=branch&branchId=${branch.id}`)}
-                        className="px-2 sm:px-2.5 h-7 sm:h-8 rounded-[6px] bg-surface border border-border hover:border-primary/40 text-[11px] sm:text-xs font-semibold text-text flex items-center gap-1 sm:gap-1.5 transition-colors cursor-pointer shadow-2xs whitespace-nowrap shrink-0"
+                        className="justify-center px-2 sm:px-2.5 h-10 md:h-8 rounded-[8px] md:rounded-[6px] bg-surface border border-border hover:border-primary/40 text-[11px] sm:text-xs font-semibold text-text flex items-center gap-1 sm:gap-1.5 transition-colors cursor-pointer shadow-2xs whitespace-nowrap shrink-0"
                       >
                         <UtensilsCrossed size={11} className="text-primary shrink-0 sm:w-3 sm:h-3" />
                         <span>Stock &amp; Menu</span>
@@ -516,7 +505,7 @@ export const BranchesPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setTableQrBranch(branch)}
-                        className="px-2 sm:px-2.5 h-7 sm:h-8 rounded-[6px] bg-primary/10 border border-primary/20 hover:bg-primary/20 text-[11px] sm:text-xs font-bold text-primary flex items-center gap-1 sm:gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                        className="justify-center px-2 sm:px-2.5 h-10 md:h-8 rounded-[8px] md:rounded-[6px] bg-primary/10 border border-primary/20 hover:bg-primary/20 text-[11px] sm:text-xs font-bold text-primary flex items-center gap-1 sm:gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                         title="Download or Print Table QR Codes"
                       >
                         <QrCode size={11} className="shrink-0 sm:w-3 sm:h-3" />
@@ -524,7 +513,7 @@ export const BranchesPage: React.FC = () => {
                       </button>
                     </div>
 
-                    <div className="flex items-center gap-1 ml-auto shrink-0">
+                    <div className="hidden md:flex items-center gap-1 ml-auto shrink-0">
                       {can('branches', 'edit') && (
                         <button
                           type="button"
@@ -574,7 +563,14 @@ export const BranchesPage: React.FC = () => {
                     const conceptLogo = parentConcept ? getMediaUrl(parentConcept.logoUrl) : null;
 
                     return (
-                      <tr key={branch.id} className="hover:bg-surface-2/40 transition-colors group">
+                      <tr
+                        key={branch.id}
+                        aria-current={branch.id === scopeBranchId ? 'true' : undefined}
+                        className={cn(
+                          'hover:bg-surface-2/40 transition-colors group',
+                          branch.id === scopeBranchId && 'bg-primary/5',
+                        )}
+                      >
                         <td className="py-2.5 px-4">
                           <div className="flex items-center gap-2.5">
                             <div className="w-7 h-7 rounded-[6px] bg-primary-soft text-primary-soft-text flex items-center justify-center shrink-0">
@@ -692,6 +688,77 @@ export const BranchesPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Phones: add a branch with the round button at the bottom right */}
+      {can('branches', 'create') && (
+        <button
+          type="button"
+          onClick={handleOpenCreateModal}
+          aria-label="Add branch"
+          className="md:hidden fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 w-14 h-14 rounded-full bg-primary text-white shadow-lg shadow-black/25 flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+        >
+          <Plus size={24} />
+        </button>
+      )}
+
+      {/* Phones: actions for one branch */}
+      <Sheet
+        isOpen={Boolean(actionBranch)}
+        onClose={() => setActionBranch(null)}
+        title={actionBranch?.name || 'Branch'}
+        size="sm"
+      >
+        {actionBranch && (
+          <div className="space-y-1 -mx-1">
+            {[
+              {
+                key: 'copy',
+                icon: <Copy size={17} />,
+                label: copiedSlug === actionBranch.slug ? 'Link copied' : 'Copy storefront link',
+                onClick: () => handleCopyUrl(actionBranch.slug),
+                keepOpen: true,
+              },
+              {
+                key: 'open',
+                icon: <ExternalLink size={17} />,
+                label: 'Open storefront menu',
+                onClick: () => window.open(getBranchStorefrontHref(actionBranch.slug), '_blank', 'noopener'),
+              },
+              can('branches', 'edit') && {
+                key: 'edit',
+                icon: <Pencil size={17} />,
+                label: 'Edit branch',
+                onClick: () => handleOpenEditModal(actionBranch),
+              },
+              can('branches', 'delete') && {
+                key: 'delete',
+                icon: <Trash2 size={17} />,
+                label: 'Delete branch',
+                danger: true,
+                onClick: () => setDeletingBranch(actionBranch),
+              },
+            ]
+              .filter((item): item is Exclude<typeof item, false> => Boolean(item))
+              .map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => {
+                    item.onClick();
+                    if (!('keepOpen' in item && item.keepOpen)) setActionBranch(null);
+                  }}
+                  className={cn(
+                    'w-full min-h-12 px-3 rounded-xl flex items-center gap-3 text-sm font-semibold text-left cursor-pointer',
+                    'danger' in item && item.danger ? 'text-danger hover:bg-danger/10' : 'text-text hover:bg-surface-2',
+                  )}
+                >
+                  <span className="shrink-0">{item.icon}</span>
+                  {item.label}
+                </button>
+              ))}
+          </div>
+        )}
+      </Sheet>
 
       {/* Storefront QR Studio Modal */}
       <InstagramQRModal

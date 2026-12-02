@@ -65,6 +65,7 @@ model User {
   restaurants       Restaurant[]
   staffProfiles     StaffMember[]
   loginHandoffs     LoginHandoff[]
+  pushDevices       PushDevice[]
   deletedUsers      User[]       @relation("UserDeleter")
   deletedByUser     User?        @relation("UserDeleter", fields: [deletedBy], references: [id])
 
@@ -250,6 +251,7 @@ model Order {
   restaurant      Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   branch          Branch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
   items           OrderItem[]
+  pushWatches     OrderPushWatch[]
 
   @@map("orders")
 }
@@ -538,4 +540,34 @@ model LoginHandoff {
   @@index([userId])
   @@index([expiresAt])
   @@map("login_handoffs")
+}
+
+// Browsers of owners and staff that receive "new order" push notifications (Firebase Cloud Messaging)
+model PushDevice {
+  id         String   @id @default(uuid())
+  userId     String
+  token      String   @unique // FCM registration token of one browser
+  userAgent  String?
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_devices")
+}
+
+// A customer's browser waiting for "your order is ready" on one order
+model OrderPushWatch {
+  id        String   @id @default(uuid())
+  orderId   String
+  token     String
+  link      String? // page of the customer app to open when the notification is tapped
+  createdAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, token])
+  @@index([orderId])
+  @@map("order_push_watches")
 }

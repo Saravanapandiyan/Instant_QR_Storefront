@@ -4,6 +4,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Logger,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -15,6 +16,7 @@ import {
 import { OrderStatus, PaymentMethod, PaymentStatus, OrderType } from '@prisma/client';
 import { verifyStorefrontSession } from '../common/crypto/qr-token.util';
 import { OrdersGateway } from './orders.gateway';
+import { PushService } from '../push/push.service';
 
 @Injectable()
 export class OrdersService {
@@ -23,6 +25,7 @@ export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ordersGateway?: OrdersGateway,
+    @Optional() private readonly push?: PushService,
   ) {}
 
   private calculateDistanceMeters(
@@ -275,6 +278,8 @@ export class OrdersService {
     });
 
     this.ordersGateway?.emitOrderCreated(order);
+    // Phones and browsers of the staff, even when the app is closed. Never blocks or fails the order.
+    void this.push?.notifyNewOrder(order).catch(() => undefined);
 
     return {
       message:
@@ -690,6 +695,14 @@ export class OrdersService {
     });
 
     this.ordersGateway?.emitOrderUpdated(updated);
+    // Kitchen hears about accepted orders; the customer hears when it is ready or cancelled
+    if (
+      order.status === OrderStatus.PENDING &&
+      (dto.status === OrderStatus.CONFIRMED || dto.status === OrderStatus.PREPARING)
+    ) {
+      void this.push?.notifyKitchen(updated).catch(() => undefined);
+    }
+    void this.push?.notifyCustomer(updated).catch(() => undefined);
 
     return {
       message: `Order #${updated.orderNumber} status updated to ${dto.status}.`,

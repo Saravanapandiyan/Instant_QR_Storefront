@@ -43,6 +43,19 @@ export const ToastContainer: React.FC = () => {
             </p>
           </div>
 
+          {t.action && (
+            <button
+              type="button"
+              onClick={() => {
+                t.action!.onClick();
+                removeToast(t.id);
+              }}
+              className="shrink-0 self-center min-h-9 px-3 rounded-lg bg-primary/10 text-primary text-xs font-bold cursor-pointer"
+            >
+              {t.action.label}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => removeToast(t.id)}

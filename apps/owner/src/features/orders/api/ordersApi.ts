@@ -93,6 +93,12 @@ export const ordersApi = {
     );
   },
 
+  /** One order by id, whatever its status (used when the list on screen is filtered) */
+  getOrderById: async (orderId: string): Promise<Order> => {
+    const res = await apiClient.get<any>(`${API_ENDPOINTS.ORDERS.BASE}/${orderId}`);
+    return (res?.order ?? res) as Order;
+  },
+
   updateOrderStatus: async (
     orderId: string,
     status: string,

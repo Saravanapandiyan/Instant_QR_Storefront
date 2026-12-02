@@ -21,14 +21,15 @@ import {
   Smartphone,
   Store,
   MapPin,
-  RotateCcw,
+  ChevronRight,
 } from 'lucide-react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { Button, toast } from '../../components/ui';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { useBranches } from '../branches/hooks/useBranches';
 import { useRestaurants } from '../restaurants/hooks/useRestaurants';
 import { useCurrencyStore } from '../../store/useCurrencyStore';
-import { useActiveStore } from '../../store/useActiveStore';
+import { useScope } from '../../hooks/useScope';
 import { useAuthStore } from '../../store/useAuthStore';
 import { usePermissions } from '../../hooks/usePermissions';
 import { InstagramQRModal } from '../branches/components/InstagramQRModal';
@@ -59,7 +60,9 @@ export const DashboardPage: React.FC = () => {
   const [acceptingOrderId, setAcceptingOrderId] = useState<string | null>(null);
   const [printingOrder, setPrintingOrder] = useState<Order | null>(null);
   const { formatPrice } = useCurrencyStore();
-  const { activeRestaurantId, activeBranchId, setActiveRestaurantId, setActiveBranchId } = useActiveStore();
+  // Phones: the newest orders first, only a few, with a link to the full list
+  const isMobile = useIsMobile();
+  const [showAllLive, setShowAllLive] = useState(false);
   const user = useAuthStore((state) => state.user);
   const { can } = usePermissions();
 
@@ -81,40 +84,22 @@ export const DashboardPage: React.FC = () => {
     }
   }, [isBranchesLoading, isRestaurantsLoading, branches.length]);
 
-  // Filter state for viewing data by Restaurant Concept and Branch Outlet
-  const [selectedRestaurantId, setSelectedRestaurantId] = useState<string>(() => activeRestaurantId || 'ALL');
-  const [selectedBranchId, setSelectedBranchId] = useState<string>(() => activeBranchId || 'ALL');
+  // Restaurant and outlet are chosen once in the top bar and shared by every page
+  const {
+    restaurant: scopedRestaurant,
+    restaurantId: selectedRestaurantId,
+    branchId: selectedBranchId,
+    branch: scopedBranch,
+    outlets,
+    setRestaurantId,
+    setBranchId,
+  } = useScope();
 
-  // Available branches for selected restaurant
-  const availableBranchesForFilter = useMemo(() => {
-    if (selectedRestaurantId === 'ALL') {
-      return branches;
-    }
-    return branches.filter((b) => b.restaurantId === selectedRestaurantId);
-  }, [branches, selectedRestaurantId]);
-
-  const handleRestaurantFilterChange = (restId: string) => {
-    setSelectedRestaurantId(restId);
-    setActiveRestaurantId(restId === 'ALL' ? null : restId);
-    setSelectedBranchId('ALL');
-    setActiveBranchId(null);
-  };
-
-  const handleBranchFilterChange = (brId: string) => {
-    setSelectedBranchId(brId);
-    setActiveBranchId(brId === 'ALL' ? null : brId);
-  };
-
-  const filteredBranches = useMemo(() => {
-    let list = branches;
-    if (selectedRestaurantId !== 'ALL') {
-      list = list.filter((b) => b.restaurantId === selectedRestaurantId);
-    }
-    if (selectedBranchId !== 'ALL') {
-      list = list.filter((b) => b.id === selectedBranchId);
-    }
-    return list;
-  }, [branches, selectedRestaurantId, selectedBranchId]);
+  // The outlets shown: the chosen one, or all outlets of the chosen restaurant
+  const filteredBranches = useMemo(
+    () => (scopedBranch ? [scopedBranch] : outlets),
+    [scopedBranch, outlets],
+  );
 
   const restaurantIdsKey = restaurants.map((r) => r.id).sort().join(',');
 
@@ -140,9 +125,7 @@ export const DashboardPage: React.FC = () => {
     if (!menuStats || !Array.isArray(menuStats)) {
       return { totalDishes: 0, totalCategories: 0 };
     }
-    const target = selectedRestaurantId === 'ALL'
-      ? menuStats
-      : menuStats.filter((m) => m.restaurantId === selectedRestaurantId);
+    const target = menuStats.filter((m) => m.restaurantId === selectedRestaurantId);
 
     return {
       totalDishes: target.reduce((sum, m) => sum + m.productsCount, 0),
@@ -199,22 +182,19 @@ export const DashboardPage: React.FC = () => {
   };
 
   const handleGoToBranchMenu = (branch: Branch) => {
-    setActiveRestaurantId(branch.restaurantId);
-    setActiveBranchId(branch.id);
+    setRestaurantId(branch.restaurantId);
+    setBranchId(branch.id);
     navigate(`${ROUTES.MENU}?restaurantId=${branch.restaurantId}&branchId=${branch.id}`);
   };
 
   const handleGoToBranchOrders = (branch: Branch) => {
-    setActiveRestaurantId(branch.restaurantId);
-    setActiveBranchId(branch.id);
+    setRestaurantId(branch.restaurantId);
+    setBranchId(branch.id);
     navigate(`${ROUTES.ORDERS}?restaurantId=${branch.restaurantId}&branchId=${branch.id}`);
   };
 
   const filteredOrders = useMemo(() => {
-    let list = allOrders;
-    if (selectedRestaurantId !== 'ALL') {
-      list = list.filter((o) => o.restaurantId === selectedRestaurantId);
-    }
+    let list = allOrders.filter((o) => o.restaurantId === selectedRestaurantId);
     if (selectedBranchId !== 'ALL') {
       list = list.filter((o) => o.branchId === selectedBranchId);
     }
@@ -375,152 +355,17 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
-  return (
-    <DashboardLayout
-      branchCount={branches.length}
-      restaurantCount={restaurants.length}
-    >
-      <div className="space-y-6">
-        {/* Clean, Compact Dashboard Header */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          <div className="min-w-0">
-            <h1 className="text-xl sm:text-2xl font-semibold text-text tracking-tight">
-              Overview
-            </h1>
-            <p className="text-xs sm:text-sm text-muted">
-              Manage your branches, digital QR table stands, and orders.
-            </p>
-          </div>
-          <div className="flex flex-wrap md:flex-nowrap items-center gap-2.5 w-full md:w-auto shrink-0">
-            {/* Prepaid Credits Balance Button */}
-            <button
-              type="button"
-              onClick={() => navigate(ROUTES.BILLING)}
-              className="flex-1 sm:flex-initial flex items-center justify-between sm:justify-start gap-2 px-3.5 py-2 rounded-xl border border-border bg-surface text-text hover:bg-surface-2 transition-all cursor-pointer shadow-2xs whitespace-nowrap"
-              title="View Prepaid Credit Balance & Recharge"
-            >
-              <span className="flex items-center gap-1.5">
-                <Coins className="w-4 h-4 text-primary shrink-0" />
-                <span className="text-xs font-black">
-                  {typeof restaurants[0]?.creditBalance === 'number'
-                    ? `${restaurants[0].creditBalance} Credits`
-                    : 'Credits'}
-                </span>
-              </span>
-              <span className="text-[10px] text-primary font-bold hover:underline">
-                Recharge &rarr;
-              </span>
-            </button>
-
-            {branches.length === 0 && (
-              <button
-                type="button"
-                onClick={() => setIsQuickSetupOpen(true)}
-                className="flex-1 sm:flex-initial justify-center px-4 py-2 rounded-xl bg-primary text-white font-bold text-xs shadow-md hover:bg-primary/90 transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-              >
-                5-Min Setup (AI) &rarr;
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Restaurant Concept & Branch Outlet Selection Filter Toolbar */}
-        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 p-3 bg-surface border border-border rounded-2xl shadow-2xs">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-1 lg:items-center gap-2.5 w-full min-w-0">
-            {/* Restaurant Concept Dropdown */}
-            <div className="flex items-center gap-1.5 bg-surface-2 border border-border rounded-xl px-3 py-2 shadow-2xs w-full lg:flex-1 lg:max-w-[320px] min-w-0">
-              <UtensilsCrossed className="w-3.5 h-3.5 text-primary shrink-0" />
-              <span className="text-[11px] font-bold text-muted uppercase whitespace-nowrap shrink-0">
-                Concept:
-              </span>
-              <select
-                aria-label="Filter by Restaurant Concept"
-                value={selectedRestaurantId}
-                onChange={(e) => handleRestaurantFilterChange(e.target.value)}
-                className="bg-transparent text-xs font-bold text-text focus:outline-none cursor-pointer w-full min-w-0 truncate"
-              >
-                <option value="ALL" className="bg-surface text-text">
-                  All Restaurant Concepts ({restaurants.length})
-                </option>
-                {restaurants.map((r) => (
-                  <option key={r.id} value={r.id} className="bg-surface text-text">
-                    {r.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Branch Outlet Dropdown */}
-            <div className="flex items-center gap-1.5 bg-surface-2 border border-border rounded-xl px-3 py-2 shadow-2xs w-full lg:flex-1 lg:max-w-[320px] min-w-0">
-              <Store className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-              <span className="text-[11px] font-bold text-muted uppercase whitespace-nowrap shrink-0">
-                Outlet:
-              </span>
-              <select
-                aria-label="Filter by Branch Outlet"
-                value={selectedBranchId}
-                onChange={(e) => handleBranchFilterChange(e.target.value)}
-                className="bg-transparent text-xs font-bold text-text focus:outline-none cursor-pointer w-full min-w-0 truncate"
-              >
-                <option value="ALL" className="bg-surface text-text">
-                  All Outlets & Branches ({availableBranchesForFilter.length})
-                </option>
-                {availableBranchesForFilter.map((b) => (
-                  <option key={b.id} value={b.id} className="bg-surface text-text">
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Active Filter Clear button */}
-          {(selectedRestaurantId !== 'ALL' || selectedBranchId !== 'ALL') && (
-            <button
-              type="button"
-              onClick={() => handleRestaurantFilterChange('ALL')}
-              className="text-[11px] font-bold text-primary hover:underline cursor-pointer self-end lg:self-auto flex items-center gap-1 shrink-0 whitespace-nowrap"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>Reset to All Concepts</span>
-            </button>
-          )}
-        </div>
-
-        {/* 5-Minute Setup Action Banner */}
-        {branches.length === 0 && (
-          <div className="p-5 rounded-2xl bg-gradient-to-r from-primary/15 via-primary/5 to-surface border border-primary/25 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
-            <div className="flex items-center gap-3.5">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm sm:text-base font-bold text-text">Launch Storefront in 5 Minutes (AI-Powered)</h3>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 border border-emerald-500/20">
-                    100 Free Credits Included
-                  </span>
-                </div>
-                <p className="text-xs text-muted mt-0.5">
-                  Upload your paper menu photo &mdash; Smart AI extracts dishes, auto-generates descriptions, and pairs appetizing food photos!
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsQuickSetupOpen(true)}
-              className="px-5 py-2.5 rounded-xl bg-primary text-white font-bold text-xs shadow-md hover:bg-primary/90 transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-            >
-              Start 5-Min Setup &rarr;
-            </button>
-          </div>
-        )}
-
+  // Stat cards, shown above the orders on larger screens and below them on phones
+  const statsBlock = (
+    <>
         {/* Stats Row: 4 primary metrics */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 md:gap-3.5">
           {/* Card 1: Total branches */}
-          <div className="p-4 rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(28,25,23,0.04)] dark:shadow-none">
-            <span className="text-xs font-medium text-muted uppercase tracking-wider">
+          <div className="p-3 md:p-4 rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(28,25,23,0.04)] dark:shadow-none min-w-0">
+            <span className="text-[11px] md:text-xs font-medium text-muted uppercase tracking-normal md:tracking-wider">
               Total branches
             </span>
-            <div className="text-[28px] font-bold text-text leading-tight my-1">
+            <div className="text-[22px] md:text-[28px] font-bold text-text leading-tight my-1 truncate">
               {isBranchesLoading ? (
                 <div className="h-7 w-12 bg-surface-2 rounded-[4px] animate-pulse my-1" />
               ) : (
@@ -533,11 +378,11 @@ export const DashboardPage: React.FC = () => {
           </div>
 
           {/* Card 2: Digital Menu */}
-          <div className="p-4 rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(28,25,23,0.04)] dark:shadow-none">
-            <span className="text-xs font-medium text-muted uppercase tracking-wider">
+          <div className="p-3 md:p-4 rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(28,25,23,0.04)] dark:shadow-none min-w-0">
+            <span className="text-[11px] md:text-xs font-medium text-muted uppercase tracking-normal md:tracking-wider">
               Digital Menu
             </span>
-            <div className="text-[28px] font-bold text-text leading-tight my-1">
+            <div className="text-[22px] md:text-[28px] font-bold text-text leading-tight my-1 truncate">
               {isMenuLoading ? (
                 <div className="h-7 w-20 bg-surface-2 rounded-[4px] animate-pulse my-1" />
               ) : (
@@ -560,10 +405,10 @@ export const DashboardPage: React.FC = () => {
               canViewOrders ? 'cursor-pointer hover:border-primary/40 transition-colors' : ''
             }`}
           >
-            <span className="text-xs font-medium text-muted uppercase tracking-wider">
+            <span className="text-[11px] md:text-xs font-medium text-muted uppercase tracking-normal md:tracking-wider">
               Total orders
             </span>
-            <div className="text-[28px] font-bold text-text leading-tight my-1">
+            <div className="text-[22px] md:text-[28px] font-bold text-text leading-tight my-1 truncate">
               {isOrdersLoading && canViewOrders ? (
                 <div className="h-7 w-12 bg-surface-2 rounded-[4px] animate-pulse my-1" />
               ) : canViewOrders ? (
@@ -580,11 +425,11 @@ export const DashboardPage: React.FC = () => {
           </div>
 
           {/* Card 4: Gross revenue */}
-          <div className="p-4 rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(28,25,23,0.04)] dark:shadow-none">
-            <span className="text-xs font-medium text-muted uppercase tracking-wider">
+          <div className="p-3 md:p-4 rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(28,25,23,0.04)] dark:shadow-none min-w-0">
+            <span className="text-[11px] md:text-xs font-medium text-muted uppercase tracking-normal md:tracking-wider">
               Gross revenue
             </span>
-            <div className="text-[28px] font-bold text-text leading-tight my-1">
+            <div className="text-[22px] md:text-[28px] font-bold text-text leading-tight my-1 truncate">
               {isOrdersLoading && can('overview', 'viewSales') ? (
                 <div className="h-7 w-20 bg-surface-2 rounded-[4px] animate-pulse my-1" />
               ) : can('overview', 'viewSales') ? (
@@ -602,9 +447,9 @@ export const DashboardPage: React.FC = () => {
         </div>
 
         {/* Channels & Payment Breakdown Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 md:gap-4">
           {/* Card 5: Dine-in Orders */}
-          <div className="p-4 rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(28,25,23,0.04)] dark:shadow-none">
+          <div className="p-3 md:p-4 rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(28,25,23,0.04)] dark:shadow-none min-w-0">
             <div className="flex items-center justify-between text-muted">
               <span className="text-xs font-medium uppercase tracking-wider">Dine-in orders</span>
               <div className="w-7 h-7 rounded-lg bg-primary-soft text-primary-soft-text flex items-center justify-center">
@@ -624,7 +469,7 @@ export const DashboardPage: React.FC = () => {
           </div>
 
           {/* Card 7: Cash on Counter */}
-          <div className="p-4 rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(28,25,23,0.04)] dark:shadow-none">
+          <div className="p-3 md:p-4 rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(28,25,23,0.04)] dark:shadow-none min-w-0">
             <div className="flex items-center justify-between text-muted">
               <span className="text-xs font-medium uppercase tracking-wider">Cash on counter</span>
               <div className="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-600 flex items-center justify-center">
@@ -644,7 +489,7 @@ export const DashboardPage: React.FC = () => {
           </div>
 
           {/* Card 8: Online / UPI Payments */}
-          <div className="p-4 rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(28,25,23,0.04)] dark:shadow-none">
+          <div className="p-3 md:p-4 rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(28,25,23,0.04)] dark:shadow-none min-w-0">
             <div className="flex items-center justify-between text-muted">
               <span className="text-xs font-medium uppercase tracking-wider">Online & UPI payments</span>
               <div className="w-7 h-7 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
@@ -663,11 +508,169 @@ export const DashboardPage: React.FC = () => {
             </div>
           </div>
         </div>
+    </>
+  );
+
+  // The same restaurant the top banner uses for its credit warning
+  const creditRestaurant = scopedRestaurant || restaurants[0];
+
+  return (
+    <DashboardLayout
+      branchCount={branches.length}
+      restaurantCount={restaurants.length}
+    >
+      {/* On phones the live orders come first; on larger screens the order is unchanged */}
+      <div className="flex flex-col gap-4 md:gap-6">
+        {/* Clean, Compact Dashboard Header */}
+        {/* Phones: hidden, the title and the restaurant/outlet choice are in the top bar */}
+        <div className="order-1 hidden md:flex flex-row md:items-center md:justify-between gap-2 md:gap-4">
+          <div className="hidden md:block min-w-0">
+            <h1 className="text-xl sm:text-2xl font-semibold text-text tracking-tight">
+              Overview
+            </h1>
+            <p className="text-xs sm:text-sm text-muted">
+              Manage your branches, digital QR table stands, and orders.
+            </p>
+          </div>
+          <div className="hidden md:flex flex-wrap md:flex-nowrap items-center gap-2.5 md:w-auto shrink-0">
+            {/* Prepaid Credits Balance Button */}
+            <button
+              type="button"
+              onClick={() => navigate(ROUTES.BILLING)}
+              className="h-10 md:h-auto flex items-center justify-between sm:justify-start gap-2 px-3 md:px-3.5 py-2 rounded-xl border border-border bg-surface text-text hover:bg-surface-2 transition-all cursor-pointer shadow-2xs whitespace-nowrap"
+              title="View Prepaid Credit Balance & Recharge"
+            >
+              <span className="flex items-center gap-1.5">
+                <Coins className="w-4 h-4 text-primary shrink-0" />
+                <span className="text-xs font-black">
+                  {typeof creditRestaurant?.creditBalance === 'number'
+                    ? `${creditRestaurant.creditBalance} Credits`
+                    : 'Credits'}
+                </span>
+              </span>
+              <span className="hidden sm:inline text-[10px] text-primary font-bold hover:underline">
+                Recharge &rarr;
+              </span>
+            </button>
+
+            {branches.length === 0 && (
+              <button
+                type="button"
+                onClick={() => setIsQuickSetupOpen(true)}
+                className="flex-1 sm:flex-initial justify-center px-4 py-2 rounded-xl bg-primary text-white font-bold text-xs shadow-md hover:bg-primary/90 transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+              >
+                5-Min Setup (AI) &rarr;
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* 5-Minute Setup Action Banner */}
+        {branches.length === 0 && (
+          <div className="order-3 p-4 md:p-5 rounded-2xl bg-gradient-to-r from-primary/15 via-primary/5 to-surface border border-primary/25 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 md:gap-4 shadow-sm">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="min-w-0">
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 whitespace-nowrap mb-1.5">
+                  100 free credits included
+                </span>
+                <h3 className="text-sm sm:text-base font-bold text-text">
+                  <span className="md:hidden">Set up your storefront in minutes</span>
+                  <span className="hidden md:inline">Launch Storefront in 5 Minutes (AI-Powered)</span>
+                </h3>
+                <p className="text-xs text-muted mt-0.5">
+                  <span className="md:hidden">Snap your menu; AI adds the dishes, descriptions and photos.</span>
+                  <span className="hidden md:inline">
+                    Upload your paper menu photo &mdash; Smart AI extracts dishes, auto-generates descriptions, and pairs appetizing food photos!
+                  </span>
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsQuickSetupOpen(true)}
+              className="min-h-11 md:min-h-0 justify-center px-5 py-2.5 rounded-xl bg-primary text-white font-bold text-xs shadow-md hover:bg-primary/90 transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              Start quick setup &rarr;
+            </button>
+          </div>
+        )}
+
+        {/* Larger screens: the stats above the orders, as before */}
+        <div className="order-5 md:order-4 hidden md:block space-y-6">
+{statsBlock}
+        </div>
 
         {/* Responsive Layout: 2:1 when setup checklist is active, Full-Width once setup steps complete */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        <div className="order-4 md:order-6 grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
           {/* Main Content: Live Orders & Branches */}
           <div className={allStepsComplete ? 'lg:col-span-3 space-y-6' : 'lg:col-span-2 space-y-6'}>
+            {/* Phones: today's figures first, then the live orders */}
+            <div className="md:hidden space-y-3">
+              <div className="rounded-2xl border border-border bg-surface p-3">
+                <div className="flex items-center justify-between gap-2 mb-2.5">
+                  <h2 className="text-sm font-bold text-text">Today</h2>
+                  <button
+                    type="button"
+                    onClick={() => navigate(ROUTES.BILLING)}
+                    className="h-8 px-2.5 rounded-lg border border-border bg-surface-2 flex items-center gap-1.5 text-xs font-bold text-text cursor-pointer"
+                    aria-label="Credits balance, open plans and credits"
+                  >
+                    <Coins className="w-3.5 h-3.5 text-primary" />
+                    {typeof creditRestaurant?.creditBalance === 'number' ? `${creditRestaurant.creditBalance} credits` : 'Credits'}
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { label: 'Orders', value: String(todayOrdersCount), icon: ShoppingBag, tone: 'bg-primary/10 text-primary' },
+                    { label: 'In progress', value: String(todayActiveQueueCount), icon: ChefHat, tone: 'bg-orange-500/10 text-orange-600' },
+                    { label: 'Sales', value: formatPrice(todayVolume), icon: Coins, tone: 'bg-amber-500/10 text-amber-600' },
+                    { label: 'Dine-in orders', value: String(todayDineInCount), icon: Utensils, tone: 'bg-sky-500/10 text-sky-600' },
+                    { label: 'Cash collected', value: formatPrice(todayCashCollected), icon: Banknote, tone: 'bg-emerald-500/10 text-emerald-600' },
+                    { label: 'UPI / online', value: formatPrice(todayOnlineCollected), icon: Smartphone, tone: 'bg-indigo-500/10 text-indigo-500' },
+                  ].map((tile) => {
+                    const Icon = tile.icon;
+                    return (
+                      <div key={tile.label} className="rounded-xl bg-surface-2 p-2.5 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${tile.tone}`}>
+                            <Icon size={14} />
+                          </span>
+                          <span className="text-[11px] text-muted leading-tight">{tile.label}</span>
+                        </div>
+                        {/* The number gets the full width of the tile, so it is never cut off */}
+                        <div className="mt-1.5 text-[17px] font-bold text-text leading-tight tabular-nums break-all">{tile.value}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="rounded-2xl border border-border bg-surface divide-y divide-border overflow-hidden">
+                {[
+                  { label: 'Menu', detail: `${totalDishes} ${totalDishes === 1 ? 'dish' : 'dishes'} · ${totalCategories} ${totalCategories === 1 ? 'category' : 'categories'}`, icon: UtensilsCrossed, to: ROUTES.MENU },
+                  { label: 'Branches', detail: `${activeBranchesCount} of ${filteredBranches.length} active`, icon: Store, to: ROUTES.BRANCHES },
+                ].map((row) => {
+                  const Icon = row.icon;
+                  return (
+                    <button
+                      key={row.label}
+                      type="button"
+                      onClick={() => navigate(row.to)}
+                      className="w-full flex items-center gap-3 px-3 min-h-14 text-left cursor-pointer hover:bg-surface-2"
+                    >
+                      <span className="w-9 h-9 rounded-lg bg-surface-2 text-primary flex items-center justify-center shrink-0">
+                        <Icon size={18} />
+                      </span>
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-sm font-semibold text-text">{row.label}</span>
+                        <span className="block text-xs text-muted truncate">{row.detail}</span>
+                      </span>
+                      <ChevronRight size={18} className="text-muted shrink-0" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* 1) Live Orders Card (Today Only) */}
             <div className="p-5 rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(28,25,23,0.04)] dark:shadow-none">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
@@ -705,7 +708,12 @@ export const DashboardPage: React.FC = () => {
                 </div>
               ) : liveFeedOrders.length > 0 && canViewOrders ? (
                 <div className="space-y-2.5">
-                  {liveFeedOrders.map((order) => {
+                  {(isMobile && !showAllLive
+                    ? [...liveFeedOrders]
+                        .sort((a, b) => Number(['COMPLETED', 'CANCELLED'].includes(a.status)) - Number(['COMPLETED', 'CANCELLED'].includes(b.status)))
+                        .slice(0, 3)
+                    : liveFeedOrders
+                  ).map((order) => {
                     const itemSummary = order.items
                       .slice(0, 2)
                       .map((it) => `${it.quantity}× ${it.productName}`)
@@ -797,6 +805,15 @@ export const DashboardPage: React.FC = () => {
                       </div>
                     );
                   })}
+                  {isMobile && !showAllLive && liveFeedOrders.length > 3 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllLive(true)}
+                      className="w-full min-h-11 rounded-xl border border-border bg-surface-2 text-sm font-semibold text-primary cursor-pointer"
+                    >
+                      Show all {liveFeedOrders.length} orders today
+                    </button>
+                  )}
                 </div>
               ) : (
                 /* Empty state: when no orders exist today */
@@ -844,7 +861,7 @@ export const DashboardPage: React.FC = () => {
             <div className="space-y-3.5">
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-semibold text-text tracking-tight">
-                  Your branches {selectedRestaurantId !== 'ALL' || selectedBranchId !== 'ALL' ? `(${filteredBranches.length})` : ''}
+                  Your branches {restaurants.length > 1 || selectedBranchId !== 'ALL' ? `(${filteredBranches.length})` : ''}
                 </h2>
                 <button
                   type="button"

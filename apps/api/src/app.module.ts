@@ -17,6 +17,7 @@ import { PacksModule } from './packs/packs.module';
 import { CreditsModule } from './credits/credits.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { HelpModule } from './help/help.module';
+import { PushModule } from './push/push.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { HelpModule } from './help/help.module';
     CreditsModule,
     AnalyticsModule,
     HelpModule,
+    PushModule,
   ],
   controllers: [AppController],
   providers: [AppService],

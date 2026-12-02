@@ -14,9 +14,9 @@ export declare class JwtStrategy extends JwtStrategy_base {
     validate(payload: JwtPayload): Promise<{
         staffProfiles: ({
             restaurant: {
-                id: string;
-                slug: string;
                 name: string;
+                slug: string;
+                id: string;
             };
         } & {
             id: string;
@@ -30,8 +30,8 @@ export declare class JwtStrategy extends JwtStrategy_base {
             permissions: import("@prisma/client/runtime/library").JsonValue;
             pinCode: string | null;
         })[];
-        id: string;
         name: string;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;

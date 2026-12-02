@@ -114,25 +114,25 @@ export declare class AiService {
         categoryId?: string;
     }): Promise<void>;
     updateProductTranslation(productId: string, langCode: string, name: string, description?: string): Promise<{
-        id: string;
-        name: string;
         description: string | null;
+        name: string;
+        id: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        imageUrl: string | null;
+        translations: import("@prisma/client/runtime/library").JsonValue | null;
         categoryId: string;
         basePrice: import("@prisma/client/runtime/library").Decimal;
+        imageUrl: string | null;
         imageCredit: import("@prisma/client/runtime/library").JsonValue | null;
-        translations: import("@prisma/client/runtime/library").JsonValue | null;
     }>;
     updateCategoryTranslation(categoryId: string, langCode: string, name: string, description?: string): Promise<{
-        id: string;
-        name: string;
         description: string | null;
+        name: string;
+        id: string;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -140,7 +140,7 @@ export declare class AiService {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        translations: import("@prisma/client/runtime/library").JsonValue | null;
         sortOrder: number;
+        translations: import("@prisma/client/runtime/library").JsonValue | null;
     }>;
 }

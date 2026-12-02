@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Plus,
+  Palette,
 } from 'lucide-react';
 import { branchesApi } from '../../branches/api/branchesApi';
 import type { Branch, RestaurantTable } from '@instant-qr/shared-types';
@@ -86,6 +87,14 @@ export const TableLiveView: React.FC<TableLiveViewProps> = ({
     return () => clearInterval(timer);
   }, []);
 
+  // The top-bar refresh (and new orders) reload the floor plan too
+  useEffect(() => {
+    const reload = () => void fetchTables(false);
+    window.addEventListener('instadine:orders_updated', reload);
+    return () => window.removeEventListener('instadine:orders_updated', reload);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [branch.id]);
+
   const sections = Array.from(new Set(tables.map((t) => t.section || 'Main Room')));
 
   const filteredTables = tables.filter((t) => {
@@ -107,19 +116,46 @@ export const TableLiveView: React.FC<TableLiveViewProps> = ({
   };
 
   return (
-    <div className="space-y-5 animate-in fade-in duration-150">
+    <div className="space-y-2.5 sm:space-y-5 animate-in fade-in duration-150">
+      {/* Phones: branch name and icon actions on one line (refresh is in the top bar) */}
+      <div className="sm:hidden flex items-center gap-2 py-1.5 pr-1.5 pl-3 rounded-xl bg-surface border border-border shadow-xs">
+        <h2 className="flex-1 min-w-0 text-sm font-bold text-text truncate">{branch.name}</h2>
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedTableForStudio(null);
+            setIsStudioOpen(true);
+          }}
+          aria-label="QR Studio: design the QR stand"
+          title="QR Studio"
+          className="w-9 h-9 shrink-0 rounded-lg border border-primary/30 bg-primary/10 text-primary flex items-center justify-center cursor-pointer"
+        >
+          <Palette className="w-[18px] h-[18px]" />
+        </button>
+        <button
+          type="button"
+          onClick={() => setIsQrModalOpen(true)}
+          aria-label="Tables: set up tables and print QR codes"
+          title="Tables"
+          className="w-9 h-9 shrink-0 rounded-lg bg-primary text-on-primary flex items-center justify-center cursor-pointer"
+        >
+          <QrCode className="w-[18px] h-[18px]" />
+        </button>
+      </div>
+
       {/* Floor Plan Header & KPI Stats */}
-      <div className="p-4 sm:p-5 rounded-2xl bg-surface border border-border shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+      <div className="hidden sm:flex p-3 sm:p-5 rounded-2xl bg-surface border border-border shadow-xs flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base sm:text-lg font-bold text-text">
-              Floor Plan & Table Orders
+            <h2 className="text-sm sm:text-lg font-bold text-text">
+              <span className="sm:hidden">{branch.name}</span>
+              <span className="hidden sm:inline">Floor Plan & Table Orders</span>
             </h2>
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 whitespace-nowrap shrink-0">
+            <span className="hidden sm:inline px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 whitespace-nowrap shrink-0">
               LIVE FLOOR
             </span>
           </div>
-          <p className="text-xs text-muted mt-0.5">
+          <p className="hidden sm:block text-xs text-muted mt-0.5">
             Real-time table occupancy & open orders for <span className="font-semibold text-text">{branch.name}</span>
           </p>
         </div>
@@ -159,43 +195,46 @@ export const TableLiveView: React.FC<TableLiveViewProps> = ({
       </div>
 
       {/* KPI Stats Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-        <div className="p-4 rounded-2xl bg-surface border border-border flex items-center justify-between">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3 text-xs">
+        <div className="p-2.5 sm:p-4 rounded-2xl bg-surface border border-border flex items-center justify-between">
           <div>
             <span className="text-[11px] font-bold text-muted uppercase tracking-wider">
-              Total Tables
+              <span className="sm:hidden">Tables</span>
+              <span className="hidden sm:inline">Total Tables</span>
             </span>
-            <p className="text-2xl font-black text-text mt-0.5">{tables.length}</p>
+            <p className="text-xl sm:text-2xl font-black text-text mt-0.5">{tables.length}</p>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-surface-2 text-muted flex items-center justify-center font-bold">
+          <div className="hidden sm:flex w-10 h-10 rounded-xl bg-surface-2 text-muted items-center justify-center font-bold">
             <Layers className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-surface border border-amber-500/30 bg-amber-500/5 flex items-center justify-between">
+        <div className="p-2.5 sm:p-4 rounded-2xl bg-surface border border-amber-500/30 bg-amber-500/5 flex items-center justify-between">
           <div>
             <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wider">
-              Occupied (Open Orders)
+              <span className="sm:hidden">Occupied</span>
+              <span className="hidden sm:inline">Occupied (Open Orders)</span>
             </span>
-            <p className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-0.5">
+            <p className="text-xl sm:text-2xl font-black text-amber-600 dark:text-amber-400 mt-0.5">
               {occupiedTables.length}
             </p>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center font-bold">
+          <div className="hidden sm:flex w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 items-center justify-center font-bold">
             <ShoppingBag className="w-5 h-5" />
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-surface border border-emerald-500/30 bg-emerald-500/5 flex items-center justify-between">
+        <div className="p-2.5 sm:p-4 rounded-2xl bg-surface border border-emerald-500/30 bg-emerald-500/5 flex items-center justify-between">
           <div>
             <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
-              Available / Vacant
+              <span className="sm:hidden">Free</span>
+              <span className="hidden sm:inline">Available / Vacant</span>
             </span>
-            <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
+            <p className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
               {availableTables.length}
             </p>
           </div>
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
+          <div className="hidden sm:flex w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 items-center justify-center font-bold">
             <CheckCircle2 className="w-5 h-5" />
           </div>
         </div>
@@ -206,7 +245,7 @@ export const TableLiveView: React.FC<TableLiveViewProps> = ({
         <div className="flex items-center gap-2.5">
           <label
             htmlFor="floor-section-filter"
-            className="text-xs font-bold text-muted uppercase tracking-wider whitespace-nowrap shrink-0"
+            className="hidden sm:block text-xs font-bold text-muted uppercase tracking-wider whitespace-nowrap shrink-0"
           >
             Filter Section:
           </label>
@@ -214,7 +253,8 @@ export const TableLiveView: React.FC<TableLiveViewProps> = ({
             id="floor-section-filter"
             value={filterSection}
             onChange={(e) => setFilterSection(e.target.value)}
-            className="flex-1 sm:flex-none sm:min-w-[200px] px-3 py-2 rounded-xl border border-border bg-surface text-text text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+            aria-label="Filter tables by area"
+            className="flex-1 sm:flex-none sm:min-w-[200px] h-9 sm:h-auto px-3 py-1.5 rounded-xl border border-border bg-surface text-text text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
           >
             <option value="ALL">All Areas ({tables.length})</option>
             {sections.map((sec) => (
@@ -244,7 +284,7 @@ export const TableLiveView: React.FC<TableLiveViewProps> = ({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4">
           {filteredTables.map((table) => {
             const hasOrder = Boolean(table.activeOrder);
             const ord = table.activeOrder;
@@ -252,7 +292,7 @@ export const TableLiveView: React.FC<TableLiveViewProps> = ({
             return (
               <div
                 key={table.id}
-                className={`p-4 rounded-3xl border transition-all flex flex-col justify-between ${
+                className={`p-3 sm:p-4 rounded-2xl sm:rounded-3xl border transition-all flex flex-col justify-between ${hasOrder ? 'col-span-2 sm:col-span-1' : ''} ${
                   hasOrder
                     ? 'border-amber-500/50 bg-amber-500/5 shadow-md shadow-amber-500/5 ring-1 ring-amber-500/20'
                     : 'border-border bg-surface hover:border-border-2 shadow-xs'
@@ -260,10 +300,10 @@ export const TableLiveView: React.FC<TableLiveViewProps> = ({
               >
                 {/* Table Header Row */}
                 <div>
-                  <div className="flex items-center justify-between gap-2.5 mb-2.5">
+                  <div className="flex items-start sm:items-center justify-between gap-1.5 sm:gap-2.5 mb-1.5 sm:mb-2.5">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <div
-                        className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold shrink-0 ${
+                        className={`hidden sm:flex w-9 h-9 rounded-xl items-center justify-center font-bold shrink-0 ${
                           hasOrder
                             ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30'
                             : 'bg-surface-2 text-muted border border-border'
@@ -272,7 +312,7 @@ export const TableLiveView: React.FC<TableLiveViewProps> = ({
                         <UtensilsCrossed className="w-4 h-4" />
                       </div>
                       <div className="min-w-0">
-                        <h4 className="text-sm font-black text-text leading-tight truncate">
+                        <h4 className="text-base sm:text-sm font-black text-text leading-tight truncate" title={table.tableNumber}>
                           {table.tableNumber}
                         </h4>
                         <p className="text-[10px] text-muted font-medium truncate mt-0.5">
@@ -284,11 +324,13 @@ export const TableLiveView: React.FC<TableLiveViewProps> = ({
                     {hasOrder ? (
                       <span className="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500 text-white whitespace-nowrap shadow-2xs">
                         <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-                        <span>Open Order</span>
+                        <span className="sm:hidden">Open</span>
+                        <span className="hidden sm:inline">Open Order</span>
                       </span>
                     ) : (
-                      <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 whitespace-nowrap">
-                        Available
+                      <span className="shrink-0 inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 whitespace-nowrap">
+                        <span className="sm:hidden">Free</span>
+                        <span className="hidden sm:inline">Available</span>
                       </span>
                     )}
                   </div>
@@ -342,9 +384,9 @@ export const TableLiveView: React.FC<TableLiveViewProps> = ({
                       </div>
                     </div>
                   ) : (
-                    <div className="my-6 text-center text-xs text-muted">
+                    <div className="my-2 sm:my-6 text-center text-xs text-muted">
                       <p className="font-medium opacity-75">No open orders</p>
-                      <p className="text-[11px] opacity-60">Ready for incoming guests</p>
+                      <p className="hidden sm:block text-[11px] opacity-60">Ready for incoming guests</p>
                     </div>
                   )}
                 </div>
@@ -355,7 +397,7 @@ export const TableLiveView: React.FC<TableLiveViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectOrder(ord.id)}
-                      className="w-full py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-on-primary text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-transform active:scale-95 cursor-pointer"
+                      className="w-full min-h-11 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-on-primary text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs transition-transform active:scale-95 cursor-pointer"
                     >
                       <span>View Order Ticket</span>
                       <ChevronRight className="w-3.5 h-3.5" />

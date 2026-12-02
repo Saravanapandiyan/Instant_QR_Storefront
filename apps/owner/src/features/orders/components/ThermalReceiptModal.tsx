@@ -130,13 +130,16 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
       {/* =========================================================================
           SCREEN MODAL: High-fidelity thermal paper preview with size toggle
           ========================================================================= */}
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
+      <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center p-0 md:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
         <div
-          className="relative w-full max-w-lg bg-surface border border-border rounded-2xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Print Thermal Receipt"
+          className="relative w-full md:max-w-lg bg-surface border border-border rounded-t-2xl md:rounded-2xl shadow-2xl flex flex-col max-h-[92dvh] overflow-hidden"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}
-          <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-surface-2/60">
+          <div className="shrink-0 flex items-center justify-between gap-2 px-5 py-4 border-b border-border bg-surface-2/60">
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
                 <Receipt className="w-5 h-5" />
@@ -154,7 +157,8 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-xl text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer"
+              aria-label="Close"
+              className="w-10 h-10 -mr-2 md:mr-0 md:w-auto md:h-auto shrink-0 flex items-center justify-center p-2 rounded-xl text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer"
               title="Close (Esc)"
             >
               <X className="w-5 h-5" />
@@ -162,7 +166,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
           </div>
 
           {/* Size Selector Toolbar */}
-          <div className="px-5 py-3 border-b border-border bg-surface flex flex-wrap items-center justify-between gap-3">
+          <div className="shrink-0 px-5 py-3 border-b border-border bg-surface flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs font-semibold text-muted">
               Thermal Paper Width:
             </div>
@@ -171,7 +175,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
               <button
                 type="button"
                 onClick={() => handleSelectSize('80mm')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                className={`min-h-10 md:min-h-0 px-3 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                   paperSize === '80mm'
                     ? 'bg-primary text-on-primary shadow-xs'
                     : 'text-muted hover:text-text'
@@ -184,7 +188,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
               <button
                 type="button"
                 onClick={() => handleSelectSize('58mm')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                className={`min-h-10 md:min-h-0 px-3 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
                   paperSize === '58mm'
                     ? 'bg-primary text-on-primary shadow-xs'
                     : 'text-muted hover:text-text'
@@ -199,7 +203,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
           {/* Scrollable Receipt Preview Canvas */}
           <div
             ref={scrollContainerRef}
-            className="flex-1 overflow-y-auto p-4 sm:p-6 bg-neutral-900/10 dark:bg-black/40 flex justify-center items-start"
+            className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 bg-neutral-900/10 dark:bg-black/40 flex justify-center items-start"
           >
             {/* Realistic Thermal Paper Container */}
             <div
@@ -228,16 +232,16 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
           </div>
 
           {/* Footer Actions */}
-          <div className="flex items-center justify-between px-5 py-3.5 border-t border-border bg-surface">
-            <span className="text-xs text-muted">
+          <div className="shrink-0 flex items-center justify-between px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:py-3.5 border-t border-border bg-surface">
+            <span className="hidden md:inline text-xs text-muted">
               Auto-saved for next prints
             </span>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-1 md:flex-none">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-text hover:bg-surface-2 transition-colors cursor-pointer"
+                className="min-h-11 md:min-h-0 px-4 py-2 rounded-xl text-xs font-bold text-text hover:bg-surface-2 transition-colors cursor-pointer"
               >
                 Cancel
               </button>
@@ -245,7 +249,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
               <button
                 type="button"
                 onClick={handlePrint}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-primary hover:bg-primary-hover text-on-primary shadow-xs flex items-center gap-2 transition-all cursor-pointer active:scale-95"
+                className="min-h-11 md:min-h-0 flex-1 md:flex-none justify-center px-4 py-2 rounded-xl text-xs font-bold bg-primary hover:bg-primary-hover text-on-primary shadow-xs flex items-center gap-2 transition-all cursor-pointer active:scale-95"
               >
                 <Printer className="w-4 h-4" />
                 <span>Print Receipt ({paperSize})</span>

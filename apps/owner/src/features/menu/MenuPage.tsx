@@ -8,15 +8,16 @@ import {
   Pencil,
   Trash2,
   MoreHorizontal,
-  Store,
   Globe,
   Loader2,
+  FileUp,
+  ImagePlus,
+  FolderPlus,
 } from 'lucide-react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
-import { Button, ConfirmModal, toast } from '../../components/ui';
-import { useRestaurants } from '../restaurants/hooks/useRestaurants';
+import { Button, ConfirmModal, Sheet, toast, useToastStore } from '../../components/ui';
 import { useBranches } from '../branches/hooks/useBranches';
-import { useActiveStore } from '../../store/useActiveStore';
+import { useScope } from '../../hooks/useScope';
 import { useCurrencyStore } from '../../store/useCurrencyStore';
 import { SUPPORTED_CURRENCIES } from '../../config/currencies.config';
 import { useMenu } from './hooks/useMenu';
@@ -26,7 +27,7 @@ import { DishModal } from './components/DishModal';
 import { BranchMatrixTable } from './components/BranchMatrixTable';
 import { AiMenuImportModal } from './components/AiMenuImportModal';
 import { AiPhotoToolbar } from '../ai-images/AiPhotoToolbar';
-import { useAiImageJobs } from '../ai-images/hooks';
+import { useAiImageJobs, useAiImageOptions } from '../ai-images/hooks';
 import { PhotoViewer } from '../ai-images/DishThumb';
 import { TranslateMenuModal } from './components/TranslateMenuModal';
 import { getMediaUrl, cn } from '../../lib/utils';
@@ -38,8 +39,6 @@ export const MenuPage: React.FC = () => {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { activeRestaurantId, setActiveRestaurantId } = useActiveStore();
-  const { restaurants } = useRestaurants();
   const { branches } = useBranches();
   const { currentCurrency, formatPrice } = useCurrencyStore();
   const { can, isOwner } = usePermissions();
@@ -50,22 +49,45 @@ export const MenuPage: React.FC = () => {
     tabParam === 'branch' ? 'branch' : 'catalog',
   );
 
-  // Active Restaurant
-  const urlRestaurantId = searchParams.get('restaurantId');
-  const targetRestaurantId =
-    urlRestaurantId || activeRestaurantId || (restaurants.length > 0 ? restaurants[0].id : '');
+  // Other pages link here with ?restaurantId= (and sometimes &branchId=):
+  // apply them once to the shared top-bar choice, then drop them from the URL
+  const {
+    restaurants,
+    restaurant: activeRestaurant,
+    restaurantId: effectiveRestaurantId,
+    isLoading: isScopeLoading,
+    setRestaurantId,
+    setBranchId,
+  } = useScope();
+  useEffect(() => {
+    const rId = searchParams.get('restaurantId');
+    const bId = searchParams.get('branchId');
+    if (!rId && !bId) return;
+    if (isScopeLoading) return;
+    const linkedBranch = bId && bId !== 'ALL' ? branches.find((b) => b.id === bId) : undefined;
+    const targetRestaurantId = rId || linkedBranch?.restaurantId;
+    if (targetRestaurantId && restaurants.some((r) => r.id === targetRestaurantId)) {
+      setRestaurantId(targetRestaurantId);
+    }
+    if (bId) setBranchId(bId);
+    const next = new URLSearchParams(searchParams);
+    next.delete('restaurantId');
+    next.delete('branchId');
+    setSearchParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, isScopeLoading]);
 
-  const activeRestaurant =
-    restaurants.find((r) => r.id === targetRestaurantId) || restaurants[0];
-  const effectiveRestaurantId = activeRestaurant?.id || '';
   // Dishes whose AI photo is still being made show a spinner on their picture
   const aiJobs = useAiImageJobs(effectiveRestaurantId, Boolean(effectiveRestaurantId));
   const aiPending = new Set(aiJobs?.pendingProductIds || []);
+  const aiOptions = useAiImageOptions(effectiveRestaurantId, Boolean(effectiveRestaurantId));
+  // Phones: AI tools, import and translate sit behind one "More" button
+  const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const [aiPickerSignal, setAiPickerSignal] = useState(0);
   const [viewingPhoto, setViewingPhoto] = useState<{ name: string; src: string; dish: Product } | null>(null);
 
   // Local State
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedPreviewDishId, setSelectedPreviewDishId] = useState<string | null>(null);
   const [defaultAddCategoryId, setDefaultAddCategoryId] = useState<string | undefined>(undefined);
   const [openActionDishId, setOpenActionDishId] = useState<string | null>(null);
 
@@ -111,22 +133,14 @@ export const MenuPage: React.FC = () => {
   // Master product toggle across branches
   const { toggleMasterProductAvailability } = useRestaurantMatrix(effectiveRestaurantId);
 
-  // Select initial preview dish if none selected
+  // A new restaurant starts with an empty search
   useEffect(() => {
-    if (products.length > 0 && !selectedPreviewDishId) {
-      setSelectedPreviewDishId(products[0].id);
-    }
-  }, [products, selectedPreviewDishId]);
-
-  const handleSelectRestaurant = (restaurantId: string) => {
-    setSearchParams({ restaurantId, tab: viewMode });
-    setActiveRestaurantId(restaurantId);
     setSearchQuery('');
-  };
+  }, [effectiveRestaurantId]);
 
   const handleSwitchMode = (mode: 'catalog' | 'branch') => {
     setViewMode(mode);
-    setSearchParams({ tab: mode, restaurantId: effectiveRestaurantId });
+    setSearchParams({ tab: mode });
     if (mode === 'catalog') {
       refetchProducts();
     }
@@ -244,65 +258,17 @@ export const MenuPage: React.FC = () => {
       branchCount={branches.length}
       restaurantCount={restaurants.length}
     >
-      <div className="space-y-4">
-        {/* Top Header matching Sample Image 1 & 2 */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-text">
-              Digital Menu
-            </h1>
-            <p className="text-xs sm:text-sm text-muted mt-0.5">
-              Manage dishes and what each branch sells.
-            </p>
-          </div>
-
-          {/* Brand Switcher Pills Container */}
-          {restaurants.length > 0 && (
-            <div className="flex items-center gap-1.5 p-1 rounded-xl bg-surface-2/80 border border-border shadow-2xs">
-              {restaurants.map((restaurant) => {
-                const isSelected = activeRestaurant?.id === restaurant.id;
-                const currency = restaurant.defaultCurrency || 'INR';
-
-                return (
-                  <button
-                    key={restaurant.id}
-                    type="button"
-                    onClick={() => handleSelectRestaurant(restaurant.id)}
-                    className={cn(
-                      'px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 cursor-pointer transition-all select-none',
-                      isSelected
-                        ? 'bg-surface text-text font-bold shadow-xs border border-border dark:bg-zinc-800 dark:text-white dark:border-zinc-700'
-                        : 'text-muted hover:text-text hover:bg-surface/50 border border-transparent',
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'w-2 h-2 rounded-full shrink-0 transition-colors',
-                        isSelected
-                          ? 'bg-emerald-500 ring-2 ring-emerald-500/20'
-                          : 'bg-muted/40',
-                      )}
-                    />
-                    <span>{restaurant.name}</span>
-                    <span
-                      className={cn(
-                        'text-[11px] font-mono px-1.5 py-0.5 rounded transition-colors',
-                        isSelected
-                          ? 'bg-primary/15 text-primary font-bold'
-                          : 'text-muted',
-                      )}
-                    >
-                      ₹ {currency}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+      <div className="space-y-3 md:space-y-4">
+        {/* Title: larger screens only, phones show it in the top bar */}
+        <div className="hidden md:block">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-text">Digital Menu</h1>
+          <p className="text-xs sm:text-sm text-muted mt-0.5">
+            Manage dishes and what each branch sells.
+          </p>
         </div>
 
         {/* Tab Switcher with Underline Indicator */}
-        <div className="flex items-center gap-6 border-b border-border text-sm font-semibold pt-1 overflow-x-auto scrollbar-none whitespace-nowrap">
+        <div className="flex items-center gap-6 border-b border-border text-sm font-semibold md:pt-1 overflow-x-auto scrollbar-none whitespace-nowrap">
           <button
             type="button"
             onClick={() => handleSwitchMode('catalog')}
@@ -313,7 +279,8 @@ export const MenuPage: React.FC = () => {
                 : 'text-muted hover:text-text',
             )}
           >
-            <span>Master Catalog</span>
+            <span className="md:hidden">Dishes</span>
+            <span className="hidden md:inline">Master Catalog</span>
           </button>
 
           <button
@@ -326,7 +293,8 @@ export const MenuPage: React.FC = () => {
                 : 'text-muted hover:text-text',
             )}
           >
-            <span>Branch Availability</span>
+            <span className="md:hidden">By branch</span>
+            <span className="hidden md:inline">Branch Availability</span>
             {restaurantBranches.length > 0 && (
               <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-primary/15 text-primary font-bold">
                 {restaurantBranches.length}
@@ -337,19 +305,20 @@ export const MenuPage: React.FC = () => {
 
         {/* TAB 1: MASTER CATALOG VIEW */}
         {viewMode === 'catalog' && (
-          <div className="space-y-4">
+          <div className="space-y-4 pb-20 md:pb-0">
             {/* Filter & Actions Bar */}
-            <div className="flex flex-col gap-3 p-3.5 rounded-[12px] bg-surface border border-border">
+            <div className="flex flex-col gap-2 md:gap-3 p-2.5 md:p-3.5 rounded-[12px] bg-surface border border-border">
               {/* Row 1: Search & Primary Actions */}
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+              <div className="flex items-center justify-between gap-2 md:gap-2.5">
                 {/* Search */}
-                <div className="relative w-full md:flex-1 md:max-w-[260px] lg:max-w-[300px] h-9">
+                <div className="relative flex-1 min-w-0 md:max-w-[260px] lg:max-w-[300px] h-10 md:h-9">
                   <Search
                     size={15}
                     className="absolute left-3 top-1/2 -translate-y-1/2 text-muted pointer-events-none"
                   />
                   <input
-                    type="text"
+                    type="search"
+                    aria-label="Search dishes"
                     placeholder="Search dishes..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
@@ -357,8 +326,19 @@ export const MenuPage: React.FC = () => {
                   />
                 </div>
 
+                {(can('menu', 'create') || can('menu', 'edit')) && (
+                  <button
+                    type="button"
+                    onClick={() => setIsMoreOpen(true)}
+                    aria-label="More menu tools"
+                    className="md:hidden w-10 h-10 shrink-0 rounded-[8px] border border-border bg-surface-2 text-text flex items-center justify-center cursor-pointer"
+                  >
+                    <MoreHorizontal size={18} />
+                  </button>
+                )}
+
                 {can('menu', 'create') && (
-                  <div className="flex flex-wrap items-center gap-2 w-full md:w-auto md:justify-end shrink-0">
+                  <div className="hidden md:flex flex-wrap items-center gap-2 md:w-auto md:justify-end shrink-0">
                     <button
                       type="button"
                       onClick={() => setIsAiImportModalOpen(true)}
@@ -388,16 +368,24 @@ export const MenuPage: React.FC = () => {
               </div>
 
               {can('menu', 'edit') && (
-                <AiPhotoToolbar restaurantId={effectiveRestaurantId} products={products} />
+                <AiPhotoToolbar
+                  restaurantId={effectiveRestaurantId}
+                  products={products}
+                  openSignal={aiPickerSignal}
+                  hideGenerateOnPhone
+                />
               )}
 
               {/* Row 2: Stock Counter Pills */}
-              <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-border/60">
+              <div
+                aria-label="Filter by stock"
+                className="flex items-center gap-1.5 pt-2 md:pt-2.5 border-t border-border/60 overflow-x-auto scrollbar-none"
+              >
                 <button
                   type="button"
                   onClick={() => setStockFilter('all')}
                   className={cn(
-                    'px-2.5 py-1 rounded-[6px] text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0',
+                    'px-2.5 py-1 min-h-8 md:min-h-0 rounded-[6px] text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap shrink-0',
                     stockFilter === 'all'
                       ? 'bg-surface-2 border border-border text-text font-bold shadow-2xs'
                       : 'text-muted hover:text-text border border-transparent',
@@ -409,7 +397,7 @@ export const MenuPage: React.FC = () => {
                   type="button"
                   onClick={() => setStockFilter('available')}
                   className={cn(
-                    'px-2.5 py-1 rounded-[6px] text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0',
+                    'px-2.5 py-1 min-h-8 md:min-h-0 rounded-[6px] text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0',
                     stockFilter === 'available'
                       ? 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-700 dark:text-emerald-400 shadow-2xs'
                       : 'bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/15',
@@ -421,7 +409,7 @@ export const MenuPage: React.FC = () => {
                   type="button"
                   onClick={() => setStockFilter('sold_out')}
                   className={cn(
-                    'px-2.5 py-1 rounded-[6px] text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0',
+                    'px-2.5 py-1 min-h-8 md:min-h-0 rounded-[6px] text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap shrink-0',
                     stockFilter === 'sold_out'
                       ? 'bg-red-500/20 border border-red-500/40 text-red-600 dark:text-red-400 shadow-2xs'
                       : 'bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 hover:bg-red-500/15',
@@ -476,19 +464,20 @@ export const MenuPage: React.FC = () => {
                   return (
                     <div key={cat.id} className="space-y-2">
                       {/* Category Section Header */}
-                      <div className="flex items-center justify-between px-1 group/cathead">
-                        <div className="flex items-center gap-2">
-                          <h3 className="text-xs font-bold uppercase tracking-wider text-muted">
+                      <div className="flex items-center justify-between gap-2 px-1 group/cathead">
+                        <div className="flex items-center gap-1 md:gap-2 min-w-0">
+                          <h3 className="text-xs font-bold uppercase tracking-wider text-muted truncate">
                             {cat.name} · {catProducts.length}
                           </h3>
                           {/* Hover Edit & Delete Category */}
-                          <div className="hidden group-hover/cathead:flex items-center gap-1">
+                          <div className="flex md:hidden md:group-hover/cathead:flex md:group-focus-within/cathead:flex items-center gap-0.5 md:gap-1 shrink-0">
                             {can('menu', 'edit') && (
                               <button
                                 type="button"
                                 onClick={() => handleOpenEditCategory(cat)}
-                                className="p-1 rounded text-muted hover:text-primary transition-colors cursor-pointer"
+                                className="w-8 h-8 md:w-auto md:h-auto md:p-1 flex items-center justify-center rounded text-muted hover:text-primary transition-colors cursor-pointer"
                                 title="Edit Category"
+                                aria-label={`Edit category ${cat.name}`}
                               >
                                 <Pencil size={11} />
                               </button>
@@ -497,8 +486,9 @@ export const MenuPage: React.FC = () => {
                               <button
                                 type="button"
                                 onClick={() => setDeletingCategory(cat)}
-                                className="p-1 rounded text-muted hover:text-danger transition-colors cursor-pointer"
+                                className="w-8 h-8 md:w-auto md:h-auto md:p-1 flex items-center justify-center rounded text-muted hover:text-danger transition-colors cursor-pointer"
                                 title="Delete Category"
+                                aria-label={`Delete category ${cat.name}`}
                               >
                                 <Trash2 size={11} />
                               </button>
@@ -510,9 +500,11 @@ export const MenuPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => handleOpenNewDish(cat.id)}
-                            className="text-xs font-semibold text-[#c2410c] dark:text-orange-400 hover:underline cursor-pointer"
+                            className="shrink-0 min-h-8 text-xs font-semibold text-[#c2410c] dark:text-orange-400 hover:underline cursor-pointer"
+                            aria-label={`Add dish to ${cat.name}`}
                           >
-                            + Add to {cat.name}
+                            <span className="md:hidden">+ Add</span>
+                            <span className="hidden md:inline">+ Add to {cat.name}</span>
                           </button>
                         )}
                       </div>
@@ -534,7 +526,6 @@ export const MenuPage: React.FC = () => {
                       ) : (
                         <div className="space-y-2">
                           {catProducts.map((dish) => {
-                            const isSelected = selectedPreviewDishId === dish.id;
                             const imageSrc = getMediaUrl(dish.imageUrl);
 
                             // Compute branch stock dots
@@ -558,10 +549,26 @@ export const MenuPage: React.FC = () => {
                               if (!can('menu', 'toggleStock')) return;
                               const branchIds = restaurantBranches.map((b) => b.id);
                               if (branchIds.length === 0) return;
-                              await toggleMasterProductAvailability({
-                                productId: dish.id,
-                                isAvailable: !isAvailableMaster,
-                                branchIds,
+                              const next = !isAvailableMaster;
+                              const setStock = (isAvailable: boolean) =>
+                                toggleMasterProductAvailability({ productId: dish.id, isAvailable, branchIds, silent: true });
+                              try {
+                                await setStock(next);
+                              } catch {
+                                return; // the stock hook already shows the error
+                              }
+                              // A tap while scrolling is easy to make, so offer to take it back
+                              useToastStore.getState().addToast({
+                                type: 'success',
+                                title: next ? 'Available' : 'Sold out',
+                                message: `${dish.name} is ${next ? 'available again' : 'marked sold out'}.`,
+                                duration: 6000,
+                                action: {
+                                  label: 'Undo',
+                                  onClick: () => {
+                                    setStock(!next).catch(() => undefined);
+                                  },
+                                },
                               });
                             };
 
@@ -569,7 +576,6 @@ export const MenuPage: React.FC = () => {
                               <div
                                 key={dish.id}
                                 onClick={() => {
-                                  setSelectedPreviewDishId(dish.id);
                                   // Clicking the row switches the dish between available and sold out.
                                   // The photo, the switch and the menu button stop the click themselves.
                                   void toggleAvailability();
@@ -582,14 +588,12 @@ export const MenuPage: React.FC = () => {
                                     : undefined
                                 }
                                 className={cn(
-                                  'p-3 rounded-[12px] bg-surface border transition-all cursor-pointer flex items-center justify-between gap-3 shadow-2xs group',
-                                  isSelected
-                                    ? 'border-l-4 border-l-[#c2410c] border-border shadow-xs'
-                                    : 'border-border hover:border-border/80 hover:bg-surface-2/40',
+                                  'p-2.5 md:p-3 rounded-[12px] bg-surface border border-border hover:border-border/80 hover:bg-surface-2/40 transition-all cursor-pointer flex items-center justify-between gap-2 md:gap-3 shadow-2xs group',
+                                  !isAvailableMaster && 'opacity-70',
                                 )}
                               >
                                 {/* Left: Food thumbnail + Name + Description */}
-                                <div className="flex items-center gap-3 min-w-0 flex-1">
+                                <div className="flex items-center gap-2.5 md:gap-3 min-w-0 flex-1">
                                   <button
                                     type="button"
                                     title={
@@ -632,13 +636,6 @@ export const MenuPage: React.FC = () => {
                                       <h4 className="text-xs font-bold text-text truncate">
                                         {dish.name}
                                       </h4>
-                                      {/* Veg green indicator badge */}
-                                      <span
-                                        className="w-3.5 h-3.5 border border-emerald-600 rounded-[3px] flex items-center justify-center shrink-0"
-                                        title="Vegetarian"
-                                      >
-                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                                      </span>
                                     </div>
                                     {dish.description && (
                                       <p className="text-[11px] text-muted truncate max-w-md mt-0.5">
@@ -650,7 +647,7 @@ export const MenuPage: React.FC = () => {
 
                                 {/* Right: Branch Dots + Price + Switch + Menu */}
                                 <div
-                                  className="flex items-center gap-4 shrink-0"
+                                  className="flex items-center gap-1.5 md:gap-4 shrink-0"
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   {/* Branch Dots Indicator matching Sample Image 1 */}
@@ -693,8 +690,11 @@ export const MenuPage: React.FC = () => {
                                       e.stopPropagation();
                                       await toggleAvailability();
                                     }}
+                                    role="switch"
+                                    aria-checked={isAvailableMaster}
+                                    aria-label={`${dish.name} available`}
                                     className={cn(
-                                      'relative inline-flex h-5 w-9 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
+                                      'relative inline-flex h-6 w-11 md:h-5 md:w-9 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
                                       can('menu', 'toggleStock') ? 'cursor-pointer' : 'cursor-not-allowed opacity-60',
                                       isAvailableMaster ? 'bg-emerald-600' : 'bg-neutral-300 dark:bg-neutral-700',
                                     )}
@@ -708,8 +708,8 @@ export const MenuPage: React.FC = () => {
                                   >
                                     <span
                                       className={cn(
-                                        'pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-xs ring-0 transition duration-200 ease-in-out',
-                                        isAvailableMaster ? 'translate-x-4' : 'translate-x-0',
+                                        'pointer-events-none inline-block h-5 w-5 md:h-4 md:w-4 transform rounded-full bg-white shadow-xs ring-0 transition duration-200 ease-in-out',
+                                        isAvailableMaster ? 'translate-x-5 md:translate-x-4' : 'translate-x-0',
                                       )}
                                     />
                                   </button>
@@ -724,8 +724,9 @@ export const MenuPage: React.FC = () => {
                                             openActionDishId === dish.id ? null : dish.id,
                                           )
                                         }
-                                        className="p-1 rounded-[6px] text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer"
+                                        className="w-9 h-9 md:w-auto md:h-auto md:p-1 flex items-center justify-center rounded-[6px] text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer"
                                         title="Dish Actions"
+                                        aria-label={`Actions for ${dish.name}`}
                                       >
                                         <MoreHorizontal size={15} />
                                       </button>
@@ -740,7 +741,7 @@ export const MenuPage: React.FC = () => {
                                                 setOpenActionDishId(null);
                                                 handleOpenEditDish(dish);
                                               }}
-                                              className="w-full text-left px-3 py-1.5 hover:bg-surface-2 flex items-center gap-2 text-text cursor-pointer"
+                                              className="w-full text-left px-3 py-2.5 md:py-1.5 hover:bg-surface-2 flex items-center gap-2 text-text cursor-pointer"
                                             >
                                               <Pencil size={12} />
                                               <span>Edit Dish</span>
@@ -753,7 +754,7 @@ export const MenuPage: React.FC = () => {
                                                 setOpenActionDishId(null);
                                                 setDeletingDish(dish);
                                               }}
-                                              className="w-full text-left px-3 py-1.5 hover:bg-danger/10 text-danger flex items-center gap-2 cursor-pointer"
+                                              className="w-full text-left px-3 py-2.5 md:py-1.5 hover:bg-danger/10 text-danger flex items-center gap-2 cursor-pointer"
                                             >
                                               <Trash2 size={12} />
                                               <span>Delete Dish</span>
@@ -777,7 +778,7 @@ export const MenuPage: React.FC = () => {
 
             {/* Bottom explanatory note matching Sample Image 1 */}
             {restaurantBranches.length > 0 && (
-              <p className="text-[11px] text-muted pt-2">
+              <p className="hidden sm:block text-[11px] text-muted pt-2">
                 The dots on each row show{' '}
                 <span className="font-semibold text-text">
                   {restaurantBranches.map((b) => b.name).join(', ')}
@@ -798,6 +799,73 @@ export const MenuPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Phones: Add Dish as a round button at the bottom right */}
+      {viewMode === 'catalog' && can('menu', 'create') && (
+        <button
+          type="button"
+          onClick={() => handleOpenNewDish()}
+          aria-label="Add dish"
+          className="md:hidden fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 w-14 h-14 rounded-full bg-primary text-white shadow-lg shadow-black/25 flex items-center justify-center cursor-pointer active:scale-95 transition-transform"
+        >
+          <Plus size={24} />
+        </button>
+      )}
+
+      <Sheet isOpen={isMoreOpen} onClose={() => setIsMoreOpen(false)} title="Menu tools" size="sm">
+        <div className="space-y-1 -mx-1">
+          {[
+            can('menu', 'create') && {
+              key: 'category',
+              icon: <FolderPlus size={18} />,
+              label: 'Add category',
+              hint: 'Group dishes, for example Starters',
+              onClick: handleOpenNewCategory,
+            },
+            can('menu', 'create') && {
+              key: 'import',
+              icon: <FileUp size={18} />,
+              label: 'AI Menu Import',
+              hint: 'Add dishes from a photo or PDF of your menu',
+              onClick: () => setIsAiImportModalOpen(true),
+            },
+            can('menu', 'create') && {
+              key: 'translate',
+              icon: <Globe size={18} />,
+              label: 'Translate Menu',
+              hint: 'Show your menu in other languages',
+              onClick: () => setIsTranslateModalOpen(true),
+            },
+            can('menu', 'edit') && aiOptions?.enabled && {
+              key: 'photos',
+              icon: <ImagePlus size={18} />,
+              label: 'Generate AI photos',
+              hint: 'Make photos for dishes without one',
+              onClick: () => setAiPickerSignal((n) => n + 1),
+            },
+          ]
+            .filter((item): item is Exclude<typeof item, false | undefined | null> => Boolean(item))
+            .map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => {
+                  setIsMoreOpen(false);
+                  item.onClick();
+                }}
+                className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-left hover:bg-surface-2 cursor-pointer"
+              >
+                <span className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                  {item.icon}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-text">{item.label}</span>
+                  <span className="block text-xs text-muted">{item.hint}</span>
+                </span>
+              </button>
+            ))}
+        </div>
+      </Sheet>
 
       {/* Category Modal */}
       <CategoryModal

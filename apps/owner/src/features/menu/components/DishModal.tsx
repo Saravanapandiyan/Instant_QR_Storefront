@@ -387,7 +387,7 @@ export const DishModal: React.FC<DishModalProps> = ({
     SUPPORTED_CURRENCIES.find((c) => c.code === brandCurrencyCode) || currentCurrency;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
+    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center p-0 md:p-4">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-backdrop backdrop-blur-xs transition-opacity animate-in fade-in"
@@ -396,7 +396,12 @@ export const DishModal: React.FC<DishModalProps> = ({
       />
 
       {/* Modal Dialog Card */}
-      <div className="relative w-full max-w-2xl bg-surface rounded-[14px] border border-border shadow-2xl overflow-hidden z-10 animate-in fade-in zoom-in-95 flex flex-col max-h-[92vh]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={isEditing ? 'Edit Dish Item' : 'New Dish Item'}
+        className="relative w-full md:max-w-2xl bg-surface rounded-t-2xl md:rounded-[14px] border border-border shadow-2xl overflow-hidden z-10 animate-in fade-in zoom-in-95 flex flex-col max-h-[92dvh]"
+      >
         {/* Header */}
         <div className="flex items-start sm:items-center justify-between gap-2 px-4 sm:px-6 py-3.5 sm:py-4 border-b border-border bg-surface shrink-0">
           <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
@@ -430,14 +435,15 @@ export const DishModal: React.FC<DishModalProps> = ({
             onClick={onClose}
             disabled={isSubmitting}
             aria-label="Close modal"
-            className="p-1.5 rounded-[8px] text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer shrink-0"
+            className="w-10 h-10 -mr-1.5 md:mr-0 md:w-auto md:h-auto flex items-center justify-center p-1.5 rounded-[8px] text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer shrink-0"
           >
             <X size={18} />
           </button>
         </div>
 
         {/* Scrollable Form Body */}
-        <form onSubmit={handleSubmit(onFormSubmit)} className="p-6 space-y-5 overflow-y-auto flex-1" noValidate>
+        <form onSubmit={handleSubmit(onFormSubmit)} className="flex-1 min-h-0 flex flex-col" noValidate>
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 md:p-6 md:pb-5 space-y-5">
           {serverError && (
             <div className="p-3.5 rounded-[10px] bg-danger/10 border border-danger/25 text-danger text-xs flex items-center gap-2.5">
               <AlertCircle size={16} className="shrink-0" />
@@ -590,9 +596,9 @@ export const DishModal: React.FC<DishModalProps> = ({
                   onClick={() => setIsPickerOpen(true)}
                   disabled={!dishName.trim()}
                   title={dishName.trim() ? undefined : 'Enter the dish name first'}
-                  className="text-[11px] text-primary hover:underline font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:no-underline"
+                  className="min-h-9 md:min-h-0 text-xs md:text-[11px] text-primary hover:underline font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50 disabled:no-underline"
                 >
-                  Generate image
+                  Choose photo
                 </button>
               </div>
               {(aiPending || wantsAi) && (
@@ -820,14 +826,17 @@ export const DishModal: React.FC<DishModalProps> = ({
             </div>
           )}
 
-          {/* Footer Actions */}
-          <div className="pt-4 flex items-center justify-end gap-2.5 border-t border-border sticky bottom-0 bg-surface">
+          </div>
+
+          {/* Footer Actions (pinned below the scrolling body) */}
+          <div className="shrink-0 flex items-center justify-end gap-2.5 border-t border-border bg-surface px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:mx-6 md:px-0 md:pt-4 md:pb-6">
             <Button
               type="button"
               variant="ghost"
               size="md"
               disabled={isSubmitting}
               onClick={onClose}
+              className="h-11 md:h-10"
             >
               Cancel
             </Button>
@@ -837,7 +846,7 @@ export const DishModal: React.FC<DishModalProps> = ({
               size="md"
               isLoading={isSubmitting}
               icon={<ArrowRight size={15} />}
-              className="whitespace-nowrap shrink-0"
+              className="whitespace-nowrap shrink-0 h-11 md:h-10 flex-1 md:flex-none"
             >
               {isEditing ? 'Save Changes' : 'Add Dish'}
             </Button>

@@ -4,11 +4,50 @@ export declare class BranchProductsService {
     private readonly prisma;
     constructor(prisma: PrismaService);
     getRestaurantMatrix(restaurantId: string, ownerId: string): Promise<{
-        branches: {
-            id: string;
-            slug: string;
+        products: ({
+            category: {
+                description: string | null;
+                name: string;
+                id: string;
+                isActive: boolean;
+                createdAt: Date;
+                updatedAt: Date;
+                isDeleted: boolean;
+                deletedAt: Date | null;
+                deletedBy: string | null;
+                restaurantId: string;
+                sortOrder: number;
+                translations: import("@prisma/client/runtime/library").JsonValue | null;
+            };
+            branchProducts: {
+                id: string;
+                branchId: string;
+                productId: string;
+                isAvailable: boolean;
+                priceOverride: import("@prisma/client/runtime/library").Decimal | null;
+                isEnabled: boolean;
+            }[];
+        } & {
+            description: string | null;
             name: string;
+            id: string;
+            createdAt: Date;
+            updatedAt: Date;
+            isDeleted: boolean;
+            deletedAt: Date | null;
+            deletedBy: string | null;
+            restaurantId: string;
+            translations: import("@prisma/client/runtime/library").JsonValue | null;
+            categoryId: string;
+            basePrice: import("@prisma/client/runtime/library").Decimal;
+            imageUrl: string | null;
+            imageCredit: import("@prisma/client/runtime/library").JsonValue | null;
+        })[];
+        branches: {
+            name: string;
+            slug: string;
             logoUrl: string | null;
+            id: string;
             isActive: boolean;
             createdAt: Date;
             updatedAt: Date;
@@ -26,68 +65,29 @@ export declare class BranchProductsService {
             currency: string;
         }[];
         categories: {
-            id: string;
-            name: string;
             description: string | null;
+            name: string;
+            id: string;
             isActive: boolean;
             createdAt: Date;
             updatedAt: Date;
             isDeleted: boolean;
             deletedAt: Date | null;
             deletedBy: string | null;
-            sortOrder: number;
             restaurantId: string;
+            sortOrder: number;
             translations: import("@prisma/client/runtime/library").JsonValue | null;
         }[];
-        products: ({
-            category: {
-                id: string;
-                name: string;
-                description: string | null;
-                isActive: boolean;
-                createdAt: Date;
-                updatedAt: Date;
-                isDeleted: boolean;
-                deletedAt: Date | null;
-                deletedBy: string | null;
-                sortOrder: number;
-                restaurantId: string;
-                translations: import("@prisma/client/runtime/library").JsonValue | null;
-            };
-            branchProducts: {
-                id: string;
-                branchId: string;
-                productId: string;
-                isAvailable: boolean;
-                priceOverride: import("@prisma/client/runtime/library").Decimal | null;
-                isEnabled: boolean;
-            }[];
-        } & {
-            id: string;
-            name: string;
-            description: string | null;
-            createdAt: Date;
-            updatedAt: Date;
-            isDeleted: boolean;
-            deletedAt: Date | null;
-            deletedBy: string | null;
-            restaurantId: string;
-            translations: import("@prisma/client/runtime/library").JsonValue | null;
-            categoryId: string;
-            basePrice: import("@prisma/client/runtime/library").Decimal;
-            imageUrl: string | null;
-            imageCredit: import("@prisma/client/runtime/library").JsonValue | null;
-        })[];
     } & {
-        id: string;
-        slug: string;
-        ownerId: string;
-        name: string;
         description: string | null;
+        name: string;
+        slug: string;
         logoUrl: string | null;
         defaultCurrency: string;
-        creditBalance: number;
         themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
+        id: string;
+        ownerId: string;
+        creditBalance: number;
         paymentConfig: import("@prisma/client/runtime/library").JsonValue | null;
         isActive: boolean;
         createdAt: Date;
@@ -139,17 +139,17 @@ export declare class BranchProductsService {
         };
         isCrossCurrency: boolean;
         categories: {
-            id: string;
-            name: string;
             description: string | null;
+            name: string;
+            id: string;
             isActive: boolean;
             createdAt: Date;
             updatedAt: Date;
             isDeleted: boolean;
             deletedAt: Date | null;
             deletedBy: string | null;
-            sortOrder: number;
             restaurantId: string;
+            sortOrder: number;
             translations: import("@prisma/client/runtime/library").JsonValue | null;
         }[];
         items: {

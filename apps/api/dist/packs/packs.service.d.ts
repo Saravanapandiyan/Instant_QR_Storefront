@@ -5,8 +5,8 @@ export declare class PacksService {
     private readonly prisma;
     constructor(prisma: PrismaService);
     findAll(activeOnly?: boolean): Promise<{
-        id: string;
         name: string;
+        id: string;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -20,8 +20,8 @@ export declare class PacksService {
         featuresJson: import("@prisma/client/runtime/library").JsonValue | null;
     }[]>;
     findById(id: string): Promise<{
-        id: string;
         name: string;
+        id: string;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -35,8 +35,8 @@ export declare class PacksService {
         featuresJson: import("@prisma/client/runtime/library").JsonValue | null;
     }>;
     findByCode(code: string): Promise<{
-        id: string;
         name: string;
+        id: string;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -50,8 +50,8 @@ export declare class PacksService {
         featuresJson: import("@prisma/client/runtime/library").JsonValue | null;
     }>;
     create(dto: CreatePackDto): Promise<{
-        id: string;
         name: string;
+        id: string;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -65,8 +65,8 @@ export declare class PacksService {
         featuresJson: import("@prisma/client/runtime/library").JsonValue | null;
     }>;
     update(id: string, dto: UpdatePackDto): Promise<{
-        id: string;
         name: string;
+        id: string;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -80,8 +80,8 @@ export declare class PacksService {
         featuresJson: import("@prisma/client/runtime/library").JsonValue | null;
     }>;
     remove(id: string): Promise<{
-        id: string;
         name: string;
+        id: string;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;

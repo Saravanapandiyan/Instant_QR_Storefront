@@ -105,12 +105,21 @@ export function isSoundMuted(): boolean {
   return localStorage.getItem(STORAGE_MUTE_KEY) === 'true';
 }
 
+const mutedListeners = new Set<(muted: boolean) => void>();
+
+/** Called whenever sound is muted or unmuted anywhere, so every toggle on screen agrees */
+export function onSoundMutedChange(listener: (muted: boolean) => void): () => void {
+  mutedListeners.add(listener);
+  return () => mutedListeners.delete(listener);
+}
+
 export function setSoundMuted(muted: boolean): void {
   if (typeof window === 'undefined') return;
   localStorage.setItem(STORAGE_MUTE_KEY, muted ? 'true' : 'false');
   if (muted) {
     stopContinuousAlarm();
   }
+  mutedListeners.forEach((listener) => listener(muted));
 }
 
 export function playOrderChimeOnce(): void {

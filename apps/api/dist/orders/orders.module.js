@@ -12,12 +12,13 @@ const orders_controller_1 = require("./orders.controller");
 const orders_service_1 = require("./orders.service");
 const orders_gateway_1 = require("./orders.gateway");
 const prisma_module_1 = require("../prisma/prisma.module");
+const push_module_1 = require("../push/push.module");
 let OrdersModule = class OrdersModule {
 };
 exports.OrdersModule = OrdersModule;
 exports.OrdersModule = OrdersModule = __decorate([
     (0, common_1.Module)({
-        imports: [prisma_module_1.PrismaModule],
+        imports: [prisma_module_1.PrismaModule, push_module_1.PushModule],
         controllers: [orders_controller_1.OrdersController],
         providers: [orders_service_1.OrdersService, orders_gateway_1.OrdersGateway],
         exports: [orders_service_1.OrdersService, orders_gateway_1.OrdersGateway],

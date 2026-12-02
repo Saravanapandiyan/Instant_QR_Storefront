@@ -7,3 +7,5 @@ export * from './modal/ConfirmModal';
 export * from './toast/useToastStore';
 export * from './toast/ToastContainer';
 export * from './date-picker/DatePicker';
+export * from './sheet/Sheet';
+export * from './tabs/SegmentedTabs';

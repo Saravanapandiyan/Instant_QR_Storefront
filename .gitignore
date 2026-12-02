@@ -29,3 +29,7 @@ yarn-debug.log*
 test/
 apps/api/uploads/
 db/
+
+# Firebase / Google service account keys (secrets, never commit)
+*firebase-adminsdk*.json
+firebase-admin*.json

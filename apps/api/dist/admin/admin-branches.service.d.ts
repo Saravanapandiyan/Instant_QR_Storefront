@@ -48,11 +48,11 @@ export declare class AdminBranchesService {
             isActive: boolean;
             restaurantId: string;
             restaurant: {
-                id: string;
-                slug: string;
                 name: string;
+                slug: string;
                 logoUrl: string | null;
                 defaultCurrency: string;
+                id: string;
             };
             tablesCount: number;
             ordersCount: number;
@@ -63,11 +63,11 @@ export declare class AdminBranchesService {
     }>;
     getBranchById(id: string): Promise<{
         restaurant: {
-            id: string;
-            slug: string;
             name: string;
+            slug: string;
             logoUrl: string | null;
             defaultCurrency: string;
+            id: string;
         };
         _count: {
             orders: number;
@@ -85,10 +85,10 @@ export declare class AdminBranchesService {
             capacity: number;
         }[];
     } & {
-        id: string;
-        slug: string;
         name: string;
+        slug: string;
         logoUrl: string | null;
+        id: string;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -107,11 +107,11 @@ export declare class AdminBranchesService {
     }>;
     createBranch(dto: CreateAdminBranchDto): Promise<{
         restaurant: {
-            id: string;
-            slug: string;
             name: string;
+            slug: string;
             logoUrl: string | null;
             defaultCurrency: string;
+            id: string;
         };
         _count: {
             orders: number;
@@ -129,10 +129,10 @@ export declare class AdminBranchesService {
             capacity: number;
         }[];
     } & {
-        id: string;
-        slug: string;
         name: string;
+        slug: string;
         logoUrl: string | null;
+        id: string;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -151,11 +151,11 @@ export declare class AdminBranchesService {
     }>;
     updateBranch(id: string, dto: UpdateAdminBranchDto): Promise<{
         restaurant: {
-            id: string;
-            slug: string;
             name: string;
+            slug: string;
             logoUrl: string | null;
             defaultCurrency: string;
+            id: string;
         };
         _count: {
             orders: number;
@@ -173,10 +173,10 @@ export declare class AdminBranchesService {
             capacity: number;
         }[];
     } & {
-        id: string;
-        slug: string;
         name: string;
+        slug: string;
         logoUrl: string | null;
+        id: string;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;

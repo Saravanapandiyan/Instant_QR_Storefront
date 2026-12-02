@@ -259,24 +259,30 @@ export const TranslateMenuModal: React.FC<TranslateMenuModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
-      <div className="relative w-full max-w-3xl rounded-2xl sm:rounded-3xl bg-surface border border-border shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center p-0 md:p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Multilingual Menu Engine"
+        className="relative w-full md:max-w-3xl rounded-t-2xl md:rounded-3xl bg-surface border border-border shadow-2xl overflow-hidden flex flex-col max-h-[92dvh]"
+      >
         {/* Header */}
-        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-border flex items-start sm:items-center justify-between gap-2 bg-surface-2/50 shrink-0">
+        <div className="px-4 sm:px-6 py-2 sm:py-4 border-b border-border flex items-center justify-between gap-2 bg-surface-2/50 shrink-0">
           <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-primary/10 border border-primary/20 text-primary flex items-center justify-center font-bold shrink-0">
+            <div className="hidden sm:flex w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-primary/10 border border-primary/20 text-primary items-center justify-center font-bold shrink-0">
               <Globe className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <h2 className="text-sm sm:text-lg font-bold text-text">
-                  Multilingual Menu Engine
+                <h2 className="text-base sm:text-lg font-bold text-text">
+                  <span className="sm:hidden">Translate menu</span>
+                  <span className="hidden sm:inline">Multilingual Menu Engine</span>
                 </h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary border border-primary/20 whitespace-nowrap shrink-0">
+                <span className="hidden sm:inline px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/10 text-primary border border-primary/20 whitespace-nowrap shrink-0">
                   AI FLASH
                 </span>
               </div>
-              <p className="text-[11px] sm:text-xs text-muted leading-snug mt-0.5">
+              <p className="hidden sm:block text-[11px] sm:text-xs text-muted leading-snug mt-0.5">
                 1-click instant menu localization for regional customer storefronts
               </p>
             </div>
@@ -286,7 +292,7 @@ export const TranslateMenuModal: React.FC<TranslateMenuModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="p-1.5 sm:p-2 rounded-xl text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer shrink-0"
+            className="w-10 h-10 -mr-1.5 md:mr-0 md:w-auto md:h-auto flex items-center justify-center p-1.5 sm:p-2 rounded-xl text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -322,7 +328,7 @@ export const TranslateMenuModal: React.FC<TranslateMenuModalProps> = ({
         </div>
 
         {/* Body Content */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 sm:space-y-6">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-5 sm:space-y-6">
           {activeTab === 'translate' ? (
             <div className="space-y-6">
               {/* Info Banner */}
@@ -765,45 +771,32 @@ export const TranslateMenuModal: React.FC<TranslateMenuModalProps> = ({
           )}
         </div>
 
-        {/* Footer */}
-        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-t border-border bg-surface-2/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
-          <p className="text-[11px] sm:text-xs text-muted leading-snug">
-            {activeTab === 'translate'
-              ? 'Translating replaces or updates regional texts in the database.'
-              : 'Overrides are immediately visible on customer QR scans.'}
-          </p>
-
-          <div className="flex items-center justify-end gap-2 w-full sm:w-auto shrink-0">
+        {/* Footer: only when there is an action; the X in the header closes */}
+        {activeTab === 'translate' && (
+          <div className="px-4 sm:px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:py-4 border-t border-border bg-surface-2/40 flex items-center justify-between gap-3 shrink-0">
+            <p className="hidden md:block text-xs text-muted leading-snug">
+              Translating replaces or updates regional texts in the database.
+            </p>
             <button
               type="button"
-              onClick={onClose}
-              className="px-3.5 sm:px-4 py-2 rounded-xl border border-border bg-surface text-xs font-bold text-muted hover:text-text cursor-pointer whitespace-nowrap shrink-0"
+              onClick={handleRunTranslation}
+              disabled={isTranslating || selectedLangs.length === 0}
+              className="min-h-11 md:min-h-0 w-full md:w-auto px-4 sm:px-5 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold flex items-center justify-center gap-2 shadow-sm hover:opacity-90 cursor-pointer disabled:opacity-50 transition-all whitespace-nowrap shrink-0"
             >
-              Close
+              {isTranslating ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  <span>Translating...</span>
+                </>
+              ) : (
+                <>
+                  <span className="sm:hidden">Translate ({selectedLangs.length})</span>
+                  <span className="hidden sm:inline">Translate ({selectedLangs.length} Languages)</span>
+                </>
+              )}
             </button>
-
-            {activeTab === 'translate' && (
-              <button
-                type="button"
-                onClick={handleRunTranslation}
-                disabled={isTranslating || selectedLangs.length === 0}
-                className="flex-1 sm:flex-none px-4 sm:px-5 py-2 rounded-xl bg-primary text-on-primary text-xs font-bold flex items-center justify-center gap-2 shadow-sm hover:opacity-90 cursor-pointer disabled:opacity-50 transition-all whitespace-nowrap shrink-0"
-              >
-                {isTranslating ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                    <span>Translating...</span>
-                  </>
-                ) : (
-                  <>
-                                        <span className="sm:hidden">Translate ({selectedLangs.length})</span>
-                    <span className="hidden sm:inline">Translate ({selectedLangs.length} Languages)</span>
-                  </>
-                )}
-              </button>
-            )}
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

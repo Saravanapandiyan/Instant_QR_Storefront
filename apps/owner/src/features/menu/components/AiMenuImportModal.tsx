@@ -218,10 +218,15 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
   const totalDishes = categories.reduce((acc, c) => acc + c.items.length, 0);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/60 backdrop-blur-sm overflow-y-auto">
-      <div className="relative w-full max-w-3xl bg-surface border border-border rounded-2xl shadow-2xl overflow-hidden my-auto flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center p-0 md:p-6 bg-black/60 backdrop-blur-sm md:overflow-y-auto">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="AI Menu Import"
+        className="relative w-full md:max-w-3xl bg-surface border border-border rounded-t-2xl md:rounded-2xl shadow-2xl overflow-hidden md:my-auto flex flex-col max-h-[92dvh] md:max-h-[90vh]"
+      >
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-border bg-surface-2 flex items-center justify-between">
+        <div className="shrink-0 p-4 sm:p-5 border-b border-border bg-surface-2 flex items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <div>
               <h2 className="text-base sm:text-lg font-bold text-text">AI Menu Import</h2>
@@ -233,14 +238,15 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="text-muted hover:text-text p-1.5 rounded-lg hover:bg-surface cursor-pointer"
+            aria-label="Close"
+            className="w-10 h-10 -mr-1.5 md:mr-0 md:w-auto md:h-auto shrink-0 flex items-center justify-center text-muted hover:text-text p-1.5 rounded-lg hover:bg-surface cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-5">
+        <div className="p-4 sm:p-6 overflow-y-auto flex-1 min-h-0 space-y-5">
           {/* Concept Selector */}
           <div>
             <label className="block text-xs font-semibold text-text uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
@@ -503,8 +509,8 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 border-t border-border bg-surface-2 flex items-center justify-between">
-          <Button variant="ghost" size="sm" onClick={onClose}>
+        <div className="shrink-0 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:p-4 border-t border-border bg-surface-2 flex items-center justify-between gap-2 sm:gap-0">
+          <Button variant="ghost" size="sm" onClick={onClose} className="h-11 md:h-8">
             Cancel
           </Button>
 
@@ -520,6 +526,7 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
             size="sm"
             disabled={isSaving || importCount === 0}
             onClick={handleSaveToMenu}
+            className="h-11 md:h-8 flex-1 sm:flex-none"
             icon={isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
           >
             {isSaving ? 'Importing Dishes...' : `Import ${importCount} Dishes to Concept`}
@@ -529,9 +536,14 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
 
       {/* Edit Dish Modal */}
       {editingDish && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-surface border border-border rounded-2xl shadow-2xl max-w-md w-full overflow-hidden p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-border pb-3">
+        <div className="fixed inset-0 z-[60] flex items-end md:items-center justify-center p-0 md:p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Edit Dish Details"
+            className="bg-surface border border-border rounded-t-2xl md:rounded-2xl shadow-2xl md:max-w-md w-full overflow-hidden flex flex-col max-h-[92dvh] md:max-h-[90dvh] md:p-5 md:space-y-4"
+          >
+            <div className="shrink-0 flex items-center justify-between border-b border-border px-5 pt-4 pb-3 md:px-0 md:pt-0">
               <div className="flex items-center gap-2">
                 <div className="w-7 h-7 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
                   <Pencil className="w-3.5 h-3.5" />
@@ -541,13 +553,14 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
               <button
                 type="button"
                 onClick={() => setEditingDish(null)}
-                className="text-muted hover:text-text p-1"
+                aria-label="Close"
+                className="w-10 h-10 -mr-2 md:mr-0 md:w-auto md:h-auto flex items-center justify-center text-muted hover:text-text p-1"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="space-y-3">
+            <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 md:p-0 space-y-3">
               <div className="grid grid-cols-3 gap-2.5">
                 <div className="col-span-2">
                   <label className="block text-[10px] font-bold uppercase tracking-wider text-muted mb-1">
@@ -687,18 +700,18 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-border">
+            <div className="shrink-0 flex items-center justify-end gap-2 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-0 md:pb-0 md:pt-2 border-t border-border">
               <button
                 type="button"
                 onClick={() => setEditingDish(null)}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold text-muted hover:text-text hover:bg-surface-2"
+                className="min-h-11 md:min-h-0 px-3 py-1.5 rounded-lg text-xs font-semibold text-muted hover:text-text hover:bg-surface-2"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleSaveEditedDish}
-                className="px-4 py-1.5 rounded-lg bg-primary text-white text-xs font-bold shadow hover:bg-primary/90 flex items-center gap-1"
+                className="min-h-11 md:min-h-0 flex-1 md:flex-none justify-center px-4 py-1.5 rounded-lg bg-primary text-white text-xs font-bold shadow hover:bg-primary/90 flex items-center gap-1"
               >
                 <Check className="w-3 h-3" /> Save Changes
               </button>

@@ -45,8 +45,8 @@ const InstallGuideModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
  * Android) it does; everywhere else (Safari on Mac, iPhone and iPad, Firefox) it shows the steps.
  */
 export const InstallAppButton: React.FC<{
-  /** "header" is a compact icon button; "card" is the full-width button of the welcome page */
-  variant: 'header' | 'card';
+  /** "header" is a compact icon button; "card" is the full-width button of the welcome page; "menu" is a row in the side menu */
+  variant: 'header' | 'card' | 'menu' | 'icon';
   label?: string;
 }> = ({ variant, label }) => {
   const { appName } = useBrandStore();
@@ -85,6 +85,25 @@ export const InstallAppButton: React.FC<{
           <Download className="w-4 h-4" />
           <span>{label || `Install ${appName} App`}</span>
         </Button>
+      ) : variant === 'icon' ? (
+        <button
+          type="button"
+          onClick={install}
+          aria-label={`Install the ${appName} app`}
+          title="Install app"
+          className="w-10 h-10 rounded-xl border border-border bg-surface text-primary hover:bg-surface-2 flex items-center justify-center transition-colors cursor-pointer"
+        >
+          <Download size={18} />
+        </button>
+      ) : variant === 'menu' ? (
+        <button
+          type="button"
+          onClick={install}
+          className="w-full flex items-center gap-3 px-3 min-h-11 rounded-[8px] text-sm font-medium text-text hover:bg-surface-2 transition-colors cursor-pointer text-left"
+        >
+          <Download size={18} className="text-primary shrink-0" />
+          <span>Install the app</span>
+        </button>
       ) : (
         <button
           type="button"

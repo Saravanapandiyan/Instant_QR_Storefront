@@ -8,30 +8,30 @@ export declare class OrdersController {
         order: {
             restaurant: {
                 name: string;
-                id: string;
                 slug: string;
                 defaultCurrency: string;
                 themeConfig: import("@prisma/client/runtime/library").JsonValue;
+                id: string;
                 paymentConfig: import("@prisma/client/runtime/library").JsonValue;
             };
             branch: {
                 name: string;
-                id: string;
                 slug: string;
-                phone: string | null;
+                id: string;
                 address: string | null;
+                phone: string | null;
                 currency: string;
             };
             items: ({
                 product: {
                     name: string;
                     id: string;
-                    imageUrl: string | null;
                     translations: import("@prisma/client/runtime/library").JsonValue;
+                    imageUrl: string | null;
                 };
             } & {
-                orderId: string;
                 id: string;
+                orderId: string;
                 productId: string;
                 productName: string;
                 quantity: number;
@@ -40,18 +40,18 @@ export declare class OrdersController {
                 notes: string | null;
             })[];
         } & {
-            restaurantId: string;
-            branchId: string;
             id: string;
-            status: import("@prisma/client").$Enums.OrderStatus;
             createdAt: Date;
             updatedAt: Date;
-            orderNumber: number;
+            restaurantId: string;
             tableNumber: string | null;
+            branchId: string;
+            orderNumber: number;
             customerName: string;
             customerPhone: string;
             orderNotes: string | null;
             orderType: import("@prisma/client").$Enums.OrderType;
+            status: import("@prisma/client").$Enums.OrderStatus;
             paymentMethod: import("@prisma/client").$Enums.PaymentMethod;
             paymentStatus: import("@prisma/client").$Enums.PaymentStatus;
             subtotal: import("@prisma/client/runtime/library").Decimal;
@@ -71,13 +71,13 @@ export declare class OrdersController {
         branchId: string | null;
         orders: {
             id: string;
-            status: import("@prisma/client").$Enums.OrderStatus;
             createdAt: Date;
             updatedAt: Date;
-            orderNumber: number;
             tableNumber: string | null;
+            orderNumber: number;
             customerName: string;
             orderType: import("@prisma/client").$Enums.OrderType;
+            status: import("@prisma/client").$Enums.OrderStatus;
             prepTimeMinutes: number | null;
             prepStartedAt: Date | null;
             estimatedReadyAt: Date | null;
@@ -86,31 +86,31 @@ export declare class OrdersController {
     getOrderById(id: string): Promise<{
         restaurant: {
             name: string;
-            id: string;
             slug: string;
             logoUrl: string | null;
             defaultCurrency: string;
             themeConfig: import("@prisma/client/runtime/library").JsonValue;
+            id: string;
             paymentConfig: import("@prisma/client/runtime/library").JsonValue;
         };
         branch: {
             name: string;
-            id: string;
             slug: string;
-            phone: string | null;
+            id: string;
             address: string | null;
+            phone: string | null;
             currency: string;
         };
         items: ({
             product: {
                 name: string;
                 id: string;
-                imageUrl: string | null;
                 translations: import("@prisma/client/runtime/library").JsonValue;
+                imageUrl: string | null;
             };
         } & {
-            orderId: string;
             id: string;
+            orderId: string;
             productId: string;
             productName: string;
             quantity: number;
@@ -119,18 +119,18 @@ export declare class OrdersController {
             notes: string | null;
         })[];
     } & {
-        restaurantId: string;
-        branchId: string;
         id: string;
-        status: import("@prisma/client").$Enums.OrderStatus;
         createdAt: Date;
         updatedAt: Date;
-        orderNumber: number;
+        restaurantId: string;
         tableNumber: string | null;
+        branchId: string;
+        orderNumber: number;
         customerName: string;
         customerPhone: string;
         orderNotes: string | null;
         orderType: import("@prisma/client").$Enums.OrderType;
+        status: import("@prisma/client").$Enums.OrderStatus;
         paymentMethod: import("@prisma/client").$Enums.PaymentMethod;
         paymentStatus: import("@prisma/client").$Enums.PaymentStatus;
         subtotal: import("@prisma/client/runtime/library").Decimal;
@@ -154,8 +154,8 @@ export declare class OrdersController {
         orders: ({
             branch: {
                 name: string;
-                id: string;
                 slug: string;
+                id: string;
             };
             items: ({
                 product: {
@@ -164,8 +164,8 @@ export declare class OrdersController {
                     imageUrl: string | null;
                 };
             } & {
-                orderId: string;
                 id: string;
+                orderId: string;
                 productId: string;
                 productName: string;
                 quantity: number;
@@ -174,18 +174,18 @@ export declare class OrdersController {
                 notes: string | null;
             })[];
         } & {
-            restaurantId: string;
-            branchId: string;
             id: string;
-            status: import("@prisma/client").$Enums.OrderStatus;
             createdAt: Date;
             updatedAt: Date;
-            orderNumber: number;
+            restaurantId: string;
             tableNumber: string | null;
+            branchId: string;
+            orderNumber: number;
             customerName: string;
             customerPhone: string;
             orderNotes: string | null;
             orderType: import("@prisma/client").$Enums.OrderType;
+            status: import("@prisma/client").$Enums.OrderStatus;
             paymentMethod: import("@prisma/client").$Enums.PaymentMethod;
             paymentStatus: import("@prisma/client").$Enums.PaymentStatus;
             subtotal: import("@prisma/client/runtime/library").Decimal;
@@ -203,18 +203,18 @@ export declare class OrdersController {
         order: {
             restaurant: {
                 name: string;
-                id: string;
                 slug: string;
                 logoUrl: string | null;
                 defaultCurrency: string;
+                id: string;
                 creditBalance: number;
             };
             branch: {
                 name: string;
-                id: string;
                 slug: string;
-                phone: string | null;
+                id: string;
                 address: string | null;
+                phone: string | null;
                 currency: string;
             };
             items: ({
@@ -224,8 +224,8 @@ export declare class OrdersController {
                     imageUrl: string | null;
                 };
             } & {
-                orderId: string;
                 id: string;
+                orderId: string;
                 productId: string;
                 productName: string;
                 quantity: number;
@@ -234,18 +234,18 @@ export declare class OrdersController {
                 notes: string | null;
             })[];
         } & {
-            restaurantId: string;
-            branchId: string;
             id: string;
-            status: import("@prisma/client").$Enums.OrderStatus;
             createdAt: Date;
             updatedAt: Date;
-            orderNumber: number;
+            restaurantId: string;
             tableNumber: string | null;
+            branchId: string;
+            orderNumber: number;
             customerName: string;
             customerPhone: string;
             orderNotes: string | null;
             orderType: import("@prisma/client").$Enums.OrderType;
+            status: import("@prisma/client").$Enums.OrderStatus;
             paymentMethod: import("@prisma/client").$Enums.PaymentMethod;
             paymentStatus: import("@prisma/client").$Enums.PaymentStatus;
             subtotal: import("@prisma/client/runtime/library").Decimal;
@@ -269,12 +269,12 @@ export declare class OrdersController {
                 product: {
                     name: string;
                     id: string;
-                    imageUrl: string | null;
                     translations: import("@prisma/client/runtime/library").JsonValue;
+                    imageUrl: string | null;
                 };
             } & {
-                orderId: string;
                 id: string;
+                orderId: string;
                 productId: string;
                 productName: string;
                 quantity: number;
@@ -283,18 +283,18 @@ export declare class OrdersController {
                 notes: string | null;
             })[];
         } & {
-            restaurantId: string;
-            branchId: string;
             id: string;
-            status: import("@prisma/client").$Enums.OrderStatus;
             createdAt: Date;
             updatedAt: Date;
-            orderNumber: number;
+            restaurantId: string;
             tableNumber: string | null;
+            branchId: string;
+            orderNumber: number;
             customerName: string;
             customerPhone: string;
             orderNotes: string | null;
             orderType: import("@prisma/client").$Enums.OrderType;
+            status: import("@prisma/client").$Enums.OrderStatus;
             paymentMethod: import("@prisma/client").$Enums.PaymentMethod;
             paymentStatus: import("@prisma/client").$Enums.PaymentStatus;
             subtotal: import("@prisma/client/runtime/library").Decimal;

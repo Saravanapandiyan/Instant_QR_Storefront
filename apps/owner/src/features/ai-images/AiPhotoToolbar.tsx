@@ -1,16 +1,20 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Loader2, RefreshCw, X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { aiImagesApi, type QueueResult } from './aiImagesApi';
 import { aiImageLimit, describeAiLimits, useAiImageJobs, useAiImageOptions } from './hooks';
-import { toast } from '../../components/ui';
+import { Sheet, toast } from '../../components/ui';
 import type { Product } from '../menu/api/menu-api';
 
 /** Menu page: AI photo status, generation for saved dishes and retry */
-export const AiPhotoToolbar: React.FC<{ restaurantId: string; products: Product[] }> = ({
-  restaurantId,
-  products,
-}) => {
+export const AiPhotoToolbar: React.FC<{
+  restaurantId: string;
+  products: Product[];
+  /** Raise this number to open the dish picker from elsewhere (the phone menu) */
+  openSignal?: number;
+  /** On phones the Generate button lives in the page's menu instead */
+  hideGenerateOnPhone?: boolean;
+}> = ({ restaurantId, products, openSignal = 0, hideGenerateOnPhone }) => {
   const queryClient = useQueryClient();
   const options = useAiImageOptions(restaurantId, Boolean(restaurantId));
   const jobs = useAiImageJobs(restaurantId);
@@ -21,6 +25,24 @@ export const AiPhotoToolbar: React.FC<{ restaurantId: string; products: Product[
 
   const pending = jobs?.pendingProductIds || [];
   const retryable = jobs?.retryableProductIds || [];
+
+  const openPicker = () => {
+    const limitNow = aiImageLimit(options);
+    setRequestKey(`${Date.now()}-${Math.random().toString(36).slice(2)}`);
+    setSelected(
+      products
+        .filter((p) => !pending.includes(p.id) && !p.imageUrl)
+        .slice(0, limitNow)
+        .map((p) => p.id),
+    );
+  };
+
+  useEffect(() => {
+    if (openSignal > 0 && options?.enabled) openPicker();
+    // Only a new signal opens the picker
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openSignal]);
+
   if (!restaurantId || (!options?.enabled && !pending.length)) return null;
 
   const limit = aiImageLimit(options);
@@ -62,8 +84,15 @@ export const AiPhotoToolbar: React.FC<{ restaurantId: string; products: Product[
   const button =
     'h-8 px-3 rounded-[8px] border text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50';
 
+  const showGenerate = Boolean(options?.enabled);
+  const hasPhoneContent = pending.length > 0 || (showGenerate && retryable.length > 0);
+
   return (
-    <div className="flex flex-wrap items-center gap-2 py-2">
+    <div
+      className={`flex-wrap items-center gap-2 py-1 md:py-2 ${
+        hideGenerateOnPhone && !hasPhoneContent ? 'hidden md:flex' : 'flex'
+      }`}
+    >
       {pending.length > 0 && (
         <span className="text-xs font-semibold text-primary flex items-center gap-1.5">
           <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -83,11 +112,8 @@ export const AiPhotoToolbar: React.FC<{ restaurantId: string; products: Product[
       {options?.enabled && (
         <button
           type="button"
-          onClick={() => {
-            setRequestKey(`${Date.now()}-${Math.random().toString(36).slice(2)}`);
-            setSelected(available.filter((p) => !p.imageUrl).slice(0, limit).map((p) => p.id));
-          }}
-          className={`${button} border-primary/30 bg-primary/10 text-primary`}
+          onClick={openPicker}
+          className={`${button} border-primary/30 bg-primary/10 text-primary ${hideGenerateOnPhone ? 'hidden md:flex' : ''}`}
         >
           Generate AI photos
         </button>
@@ -103,28 +129,41 @@ export const AiPhotoToolbar: React.FC<{ restaurantId: string; products: Product[
         </button>
       )}
 
-      {selected && options && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70">
-          <div className="w-full max-w-md max-h-[85vh] flex flex-col bg-surface border border-border rounded-2xl shadow-2xl">
-            <div className="flex items-center justify-between p-4 border-b border-border">
-              <div>
-                <h3 className="text-sm font-bold text-text">Generate AI photos</h3>
-                <p className="text-[11px] text-muted">{describeAiLimits(options)}</p>
-              </div>
-              <button type="button" onClick={() => setSelected(null)} aria-label="Close" className="p-1 text-muted cursor-pointer">
-                <X className="w-4 h-4" />
+      {options && (
+        <Sheet
+          isOpen={Boolean(selected)}
+          onClose={() => setSelected(null)}
+          title="Generate AI photos"
+          footer={
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-muted">Added automatically, within 24 hours.</span>
+              <button
+                type="button"
+                disabled={isBusy || !selected?.length}
+                onClick={() => selected && run(() => aiImagesApi.queue(restaurantId, selected, requestKey))}
+                className={`${button} h-10 md:h-8 border-primary bg-primary text-white shrink-0`}
+              >
+                Generate {selected?.length || 0} / {limit}
               </button>
             </div>
-            <div className="overflow-y-auto p-3 space-y-1">
-              {available.length === 0 && <p className="text-xs text-muted">No dishes available.</p>}
-              {[...available]
+          }
+        >
+          <p className="text-[11px] text-muted mb-2">{describeAiLimits(options)}</p>
+          <div className="space-y-1">
+            {available.length === 0 && <p className="text-xs text-muted">No dishes available.</p>}
+            {selected &&
+              [...available]
                 .sort((a, b) => Number(Boolean(a.imageUrl)) - Number(Boolean(b.imageUrl)))
                 .map((p) => {
                   const checked = selected.includes(p.id);
                   return (
-                    <label key={p.id} className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-surface-2 text-xs text-text cursor-pointer">
+                    <label
+                      key={p.id}
+                      className="flex items-center gap-3 px-2 py-2.5 md:py-1.5 rounded-lg hover:bg-surface-2 text-sm md:text-xs text-text cursor-pointer"
+                    >
                       <input
                         type="checkbox"
+                        className="w-4 h-4 shrink-0"
                         checked={checked}
                         disabled={!checked && selected.length >= limit}
                         onChange={() =>
@@ -132,24 +171,12 @@ export const AiPhotoToolbar: React.FC<{ restaurantId: string; products: Product[
                         }
                       />
                       <span className="flex-1 truncate">{p.name}</span>
-                      <span className="text-[10px] text-muted">{p.imageUrl ? 'has photo' : 'no photo'}</span>
+                      <span className="text-[10px] text-muted shrink-0">{p.imageUrl ? 'has photo' : 'no photo'}</span>
                     </label>
                   );
                 })}
-            </div>
-            <div className="flex items-center justify-between gap-2 p-4 border-t border-border">
-              <span className="text-[11px] text-muted">Added automatically, within 24 hours.</span>
-              <button
-                type="button"
-                disabled={isBusy || selected.length === 0}
-                onClick={() => run(() => aiImagesApi.queue(restaurantId, selected, requestKey))}
-                className={`${button} border-primary bg-primary text-white`}
-              >
-                Generate {selected.length} / {limit}
-              </button>
-            </div>
           </div>
-        </div>
+        </Sheet>
       )}
     </div>
   );

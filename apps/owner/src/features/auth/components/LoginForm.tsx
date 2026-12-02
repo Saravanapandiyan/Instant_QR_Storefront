@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { Button, Input, AppLogo, ThemeToggle } from '../../../components/ui';
+import { InstallAppButton } from '../../../components/common/InstallAppButton';
 import { authApi } from '../api/authApi';
 import { useAuthStore } from '../../../store/useAuthStore';
 import { useBrandStore } from '../../../store/useBrandStore';
@@ -65,7 +66,7 @@ export const LoginForm: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen w-full flex bg-bg text-text transition-colors">
+    <div className="min-h-[100dvh] w-full flex bg-bg text-text transition-colors">
       {/* LEFT PANEL: Solid primary background on desktop */}
       <div className="hidden lg:flex lg:w-1/2 relative flex-col justify-between p-12 bg-primary text-on-primary overflow-hidden">
         {/* Large faint QR decoration (~12% opacity) */}
@@ -117,20 +118,21 @@ export const LoginForm: React.FC = () => {
         </div>
       </div>
 
-      {/* RIGHT PANEL: bg color, max-width 400px form, vertically centered */}
-      <div className="w-full lg:w-1/2 flex flex-col justify-between p-6 sm:p-10 relative bg-bg min-h-screen">
+      {/* RIGHT PANEL: bg color, max-width 400px form. Phones: top-aligned so the form stays put when the keyboard opens; md+: vertically centered */}
+      <div className="w-full lg:w-1/2 flex flex-col justify-start md:justify-between px-4 py-4 sm:p-10 relative bg-bg min-h-[100dvh] min-w-0">
         {/* Top bar with mobile logo & theme toggle */}
         <div className="flex items-center justify-between w-full">
           <div className="lg:hidden">
             <AppLogo size="md" />
           </div>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-2">
+            <InstallAppButton variant="icon" />
             <ThemeToggle />
           </div>
         </div>
 
         {/* Centered Form Area (max-width 400px) */}
-        <div className="w-full max-w-[400px] mx-auto my-auto py-8">
+        <div className="w-full max-w-[400px] mx-auto md:my-auto pt-8 pb-8 md:py-8">
           <div className="mb-6">
             <h1 className="text-[28px] font-semibold text-text tracking-tight">
               Welcome back
@@ -170,7 +172,7 @@ export const LoginForm: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowForgotModal(true)}
-                  className="text-xs font-medium text-primary hover:underline cursor-pointer"
+                  className="py-2 -my-2 text-xs font-medium text-primary hover:underline cursor-pointer"
                 >
                   Forgot password?
                 </button>
@@ -180,7 +182,7 @@ export const LoginForm: React.FC = () => {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="text-muted hover:text-text transition-colors cursor-pointer"
+                  className="w-10 h-10 -mr-2 flex items-center justify-center text-muted hover:text-text transition-colors cursor-pointer"
                 >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
@@ -189,7 +191,7 @@ export const LoginForm: React.FC = () => {
             />
 
             <p className="text-[11px] text-muted -mt-2 leading-relaxed">
-              💡 You can sign in using your account password or your 4-digit POS / Kitchen PIN.
+              You can sign in using your account password or your 4-digit POS / Kitchen PIN.
             </p>
 
             <div className="pt-1">
@@ -217,16 +219,10 @@ export const LoginForm: React.FC = () => {
               </Link>
             </p>
           </div>
-
-          {/* Secured with JWT authentication line */}
-          <div className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-muted">
-            <ShieldCheck size={13} />
-            <span>Secured with JWT authentication</span>
-          </div>
         </div>
 
         {/* Mobile footer line */}
-        <div className="text-center text-xs text-muted lg:hidden">
+        <div className="mt-auto md:mt-0 text-center text-xs text-muted lg:hidden">
           © {new Date().getFullYear()} {appName}
         </div>
       </div>

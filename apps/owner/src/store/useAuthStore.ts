@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import type { User, AuthResponse } from '@instant-qr/shared-types';
 import { queryClient } from '../lib/queryClient';
 import { useActiveStore } from './useActiveStore';
+import { forgetStaffPush } from '../hooks/useStaffPush';
 
 interface AuthState {
   user: User | null;
@@ -15,7 +16,7 @@ interface AuthState {
 
 export const useAuthStore = create<AuthState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       user: null,
       token: null,
       isAuthenticated: false,
@@ -41,6 +42,8 @@ export const useAuthStore = create<AuthState>()(
         }),
 
       logout: () => {
+        // This browser should stop getting the signed-out person's order alerts
+        forgetStaffPush(get().token);
         // Wipe all cached data for previous session completely
         try {
           queryClient.clear();

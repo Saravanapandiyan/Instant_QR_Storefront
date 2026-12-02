@@ -21,6 +21,8 @@ import { useThemeStore } from '../../store/useThemeStore';
 import { ProfileModal } from './ProfileModal';
 import { MobileLoginModal } from './MobileLoginModal';
 import { InstallAppButton } from '../common/InstallAppButton';
+import { ScopePicker } from './ScopePicker';
+import { PushToggle } from './PushToggle';
 import { ROUTES } from '../../constants/routes';
 
 interface HeaderProps {
@@ -65,7 +67,7 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
       case ROUTES.BRANCHES:
         return 'Branches';
       case ROUTES.MENU:
-        return 'Menu Catalog';
+        return 'Digital Menu';
       case ROUTES.ORDERS:
         return 'Live Orders';
       case ROUTES.KDS:
@@ -78,9 +80,15 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
         return 'Staff & Roles';
       case ROUTES.PAYMENTS:
         return 'Payment Settings';
+      case ROUTES.QUICK_SETUP:
+        return 'Quick Setup';
+      case ROUTES.HELP:
+        return 'Help & Guides';
       case ROUTES.DASHBOARD:
+        return 'Overview';
       default:
-        return 'Dashboard';
+        if (location.pathname.endsWith('/theme')) return 'Storefront Theme';
+        return 'Overview';
     }
   };
 
@@ -98,20 +106,21 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
     <>
       <header className="sticky top-0 z-30 w-full bg-surface/95 backdrop-blur-md border-b border-border transition-colors">
         {/* Main Header Bar */}
-        <div className="h-16 w-full flex items-center justify-between px-4 sm:px-6">
+        <div className="h-14 lg:h-16 w-full flex items-center justify-between px-2 sm:px-6">
           {/* Left: Desktop Breadcrumbs OR Mobile Logo + Hamburger */}
           <div className="flex items-center gap-3 min-w-0">
             {/* Mobile View: Hamburger Button + Logo Title */}
-            <div className="flex lg:hidden items-center gap-2.5">
+            {/* Phones: menu button and the page title (the logo is in the menu) */}
+            <div className="flex lg:hidden items-center gap-1 min-w-0">
               <button
                 type="button"
                 onClick={onMenuClick}
                 aria-label="Open navigation menu"
-                className="p-1.5 rounded-[8px] text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer"
+                className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer"
               >
-                <Menu size={20} />
+                <Menu size={22} />
               </button>
-              <AppLogo size="sm" showTitle />
+              <h1 className="text-base font-bold text-text truncate">{getRouteLabel()}</h1>
             </div>
 
             {/* Desktop View: Dynamic Breadcrumb */}
@@ -125,12 +134,26 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
               <ChevronRight size={13} className="text-muted/60" />
               <span className="text-text font-semibold">{getRouteLabel()}</span>
             </div>
+
+            {/* Desktop: restaurant and outlet for every page (only when there is a choice) */}
+            <div className="hidden lg:block ml-4">
+              <ScopePicker variant="inline" />
+            </div>
           </div>
 
           {/* Right Controls */}
-          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0 relative" ref={popoverRef}>
-            {/* Install the app: on every screen size, until it is installed */}
-            <InstallAppButton variant="header" />
+          <div className="flex items-center gap-0.5 lg:gap-3 shrink-0 relative" ref={popoverRef}>
+            {/* Larger screens: install from the top bar. Phones find it in the menu. */}
+            <div className="hidden lg:block">
+              <InstallAppButton variant="header" />
+            </div>
+
+            {/* Phones and tablets: restaurant/outlet and notifications. Sound and the account are in the menu;
+                pulling the page down refreshes it. */}
+            <div className="lg:hidden flex items-center">
+              <ScopePicker variant="icon" />
+              <NotificationsBell />
+            </div>
 
             {/* Desktop Only: Theme Toggle & Notifications */}
             <div className="hidden lg:flex items-center gap-2">
@@ -153,7 +176,7 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
             <button
               type="button"
               onClick={() => setIsUserMenuOpen(!isUserMenuOpen)}
-              className="flex items-center gap-2.5 p-1 sm:px-2.5 sm:py-1.5 rounded-[8px] border border-border bg-surface hover:bg-surface-2 text-text transition-all cursor-pointer focus:outline-none focus:border-primary"
+              className="hidden lg:flex items-center gap-2.5 p-1 sm:px-2.5 sm:py-1.5 rounded-[8px] border border-border bg-surface hover:bg-surface-2 text-text transition-all cursor-pointer focus:outline-none focus:border-primary"
               aria-expanded={isUserMenuOpen}
               aria-label="User account menu"
             >
@@ -252,6 +275,10 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
 
                 {/* Account Actions */}
                 <div className="p-2 space-y-1">
+                  <PushToggle
+                    compact
+                    className="px-3 py-2 rounded-[8px] text-xs font-medium text-text hover:bg-surface-2 transition-colors"
+                  />
                   <button
                     type="button"
                     onClick={() => {
@@ -281,17 +308,6 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
           </div>
         </div>
 
-        {/* Mobile-Only Sub-Row: Breadcrumb under Logo & Title */}
-        <div className="lg:hidden px-4 py-2 border-t border-border/60 bg-surface-2/30 flex items-center gap-1.5 text-xs font-medium text-muted">
-          <span
-            className="hover:text-text cursor-pointer transition-colors"
-            onClick={() => navigate(ROUTES.DASHBOARD)}
-          >
-            Console
-          </span>
-          <ChevronRight size={12} className="text-muted/60" />
-          <span className="text-text font-semibold">{getRouteLabel()}</span>
-        </div>
       </header>
 
       <MobileLoginModal isOpen={isMobileLoginOpen} onClose={() => setIsMobileLoginOpen(false)} />

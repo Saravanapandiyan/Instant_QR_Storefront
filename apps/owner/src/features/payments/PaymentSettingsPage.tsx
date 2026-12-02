@@ -4,7 +4,6 @@ import {
   QrCode,
   Smartphone,
   ShieldCheck,
-  Building2,
   Save,
   Lock,
   Receipt,
@@ -14,7 +13,7 @@ import {
 import { QRCodeSVG } from 'qrcode.react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { Button, toast } from '../../components/ui';
-import { useRestaurants } from '../restaurants/hooks/useRestaurants';
+import { useScope } from '../../hooks/useScope';
 import { useBranches } from '../branches/hooks/useBranches';
 import { usePermissions } from '../../hooks/usePermissions';
 import { paymentsApi } from './api/paymentsApi';
@@ -35,7 +34,7 @@ const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
   ariaLabel,
 }) => (
   <label
-    className={`relative inline-flex items-center shrink-0 ${
+    className={`relative inline-flex items-center justify-center shrink-0 min-w-11 min-h-11 md:min-w-0 md:min-h-0 ${
       canManage ? 'cursor-pointer' : 'cursor-not-allowed opacity-60'
     }`}
   >
@@ -47,17 +46,22 @@ const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
       onChange={(e) => canManage && onChange(e.target.checked)}
       disabled={disabled}
     />
-    <div className="w-10 h-5.5 bg-border peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-[18px] peer-checked:after:border-surface after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-surface after:border-border after:border after:rounded-full after:h-4.5 after:w-4.5 after:transition-all peer-checked:bg-primary" />
+    <div className="relative w-11 h-6 md:w-10 md:h-5.5 bg-border peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-[20px] md:peer-checked:after:translate-x-[18px] peer-checked:after:border-surface after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-surface after:border-border after:border after:rounded-full after:h-5 after:w-5 md:after:h-4.5 md:after:w-4.5 after:transition-all peer-checked:bg-primary" />
   </label>
 );
 
 export const PaymentSettingsPage: React.FC = () => {
-  const { restaurants } = useRestaurants();
+  // Payment settings belong to the restaurant chosen in the top bar
+  const {
+    restaurants,
+    restaurant: selectedRestaurant,
+    restaurantId: selectedRestaurantId,
+    hasRestaurantChoice,
+  } = useScope();
   const { branches } = useBranches();
   const { can, isOwner } = usePermissions();
   const canManagePayments = isOwner || can('payments', 'manage');
 
-  const [selectedRestaurantId, setSelectedRestaurantId] = useState<string>('');
   const [enableCash, setEnableCash] = useState<boolean>(true);
   const [enableUpi, setEnableUpi] = useState<boolean>(false);
   const [upiId, setUpiId] = useState<string>('');
@@ -67,13 +71,6 @@ export const PaymentSettingsPage: React.FC = () => {
   const [gstNumber, setGstNumber] = useState<string>('');
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [isLoadingSettings, setIsLoadingSettings] = useState<boolean>(false);
-
-  // Auto-select first restaurant
-  useEffect(() => {
-    if (restaurants.length > 0 && !selectedRestaurantId) {
-      setSelectedRestaurantId(restaurants[0].id);
-    }
-  }, [restaurants, selectedRestaurantId]);
 
   // Fetch settings when restaurant changes
   useEffect(() => {
@@ -116,7 +113,6 @@ export const PaymentSettingsPage: React.FC = () => {
     };
   }, [selectedRestaurantId]);
 
-  const selectedRestaurant = restaurants.find((r) => r.id === selectedRestaurantId);
   const controlsDisabled = !canManagePayments || isLoadingSettings || isSaving;
 
   const handleSave = async () => {
@@ -149,9 +145,9 @@ export const PaymentSettingsPage: React.FC = () => {
       branchCount={branches.length}
       restaurantCount={restaurants.length}
     >
-      <div className="space-y-6 max-w-4xl mx-auto pb-12">
-        {/* Page Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
+      <div className={`space-y-4 md:space-y-6 max-w-4xl mx-auto md:pb-12 ${canManagePayments ? 'pb-28' : 'pb-12'}`}>
+        {/* Page Header (tablet / desktop) */}
+        <div className="hidden md:flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-4">
           <div className="min-w-0">
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-text flex items-center gap-2">
               <CreditCard className="w-5 h-5 sm:w-6 sm:h-6 text-primary shrink-0" />
@@ -163,23 +159,8 @@ export const PaymentSettingsPage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {restaurants.length > 1 ? (
-              <div className="relative">
-                <Building2 className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <select
-                  aria-label="Select Restaurant"
-                  className="bg-surface border border-border text-text rounded-xl pl-8 pr-8 py-2 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
-                  value={selectedRestaurantId}
-                  onChange={(e) => setSelectedRestaurantId(e.target.value)}
-                >
-                  {restaurants.map((rest) => (
-                    <option key={rest.id} value={rest.id} className="bg-surface text-text">
-                      {rest.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : selectedRestaurant ? (
+            {/* One restaurant: the top bar has no picker, so name it here */}
+            {!hasRestaurantChoice && selectedRestaurant ? (
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-surface border border-border text-xs">
                 <span className="w-2 h-2 rounded-full bg-success animate-pulse shrink-0" />
                 <span className="font-semibold text-text truncate max-w-[180px]">
@@ -343,7 +324,7 @@ export const PaymentSettingsPage: React.FC = () => {
                         value={upiId}
                         onChange={(e) => setUpiId(e.target.value)}
                         disabled={!canManagePayments || isSaving}
-                        className="w-full px-3 py-2 text-sm bg-surface-2/60 border border-border rounded-xl text-text placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary font-mono"
+                        className="w-full min-h-10 md:min-h-0 px-3 py-2 text-sm bg-surface-2/60 border border-border rounded-xl text-text placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary font-mono"
                       />
                     </div>
 
@@ -357,7 +338,7 @@ export const PaymentSettingsPage: React.FC = () => {
                         value={upiName}
                         onChange={(e) => setUpiName(e.target.value)}
                         disabled={!canManagePayments || isSaving}
-                        className="w-full px-3 py-2 text-sm bg-surface-2/60 border border-border rounded-xl text-text placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary"
+                        className="w-full min-h-10 md:min-h-0 px-3 py-2 text-sm bg-surface-2/60 border border-border rounded-xl text-text placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary"
                       />
                     </div>
                   </div>
@@ -445,7 +426,7 @@ export const PaymentSettingsPage: React.FC = () => {
                           value={taxRate}
                           onChange={(e) => canManagePayments && setTaxRate(Number(e.target.value))}
                           disabled={controlsDisabled}
-                          className={`w-full bg-surface-2/60 border border-border rounded-xl px-3.5 py-2 pr-8 text-sm text-text font-semibold focus:outline-none focus:ring-1 focus:ring-primary ${
+                          className={`w-full min-h-10 md:min-h-0 bg-surface-2/60 border border-border rounded-xl px-3.5 py-2 pr-8 text-sm text-text font-semibold focus:outline-none focus:ring-1 focus:ring-primary ${
                             !canManagePayments ? 'opacity-60 cursor-not-allowed' : ''
                           }`}
                           placeholder="5"
@@ -453,14 +434,14 @@ export const PaymentSettingsPage: React.FC = () => {
                         <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-muted font-bold">%</span>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                      <div className="flex flex-wrap items-center gap-2 md:gap-1.5 mt-2">
                         {[0, 5, 12, 18].map((rate) => (
                           <button
                             key={rate}
                             type="button"
                             onClick={() => canManagePayments && setTaxRate(rate)}
                             disabled={controlsDisabled}
-                            className={`px-2.5 py-0.5 text-[11px] rounded-lg font-medium border transition-colors ${
+                            className={`min-h-9 min-w-11 md:min-h-0 md:min-w-0 px-3 md:px-2.5 py-0.5 text-xs md:text-[11px] rounded-lg font-medium border transition-colors ${
                               taxRate === rate
                                 ? 'bg-primary text-white border-primary'
                                 : 'bg-surface border-border text-muted hover:text-text'
@@ -483,7 +464,7 @@ export const PaymentSettingsPage: React.FC = () => {
                         disabled={controlsDisabled}
                         placeholder="e.g. 33AAAAA0000A1Z5"
                         maxLength={20}
-                        className={`w-full bg-surface-2/60 border border-border rounded-xl px-3.5 py-2 text-sm text-text font-medium uppercase tracking-wide focus:outline-none focus:ring-1 focus:ring-primary ${
+                        className={`w-full min-h-10 md:min-h-0 bg-surface-2/60 border border-border rounded-xl px-3.5 py-2 text-sm text-text font-medium uppercase tracking-wide focus:outline-none focus:ring-1 focus:ring-primary ${
                           !canManagePayments ? 'opacity-60 cursor-not-allowed' : ''
                         }`}
                       />
@@ -497,28 +478,32 @@ export const PaymentSettingsPage: React.FC = () => {
             </section>
         </div>
 
-        {/* Sync Notice & Mobile Save Button */}
+        {/* Sync Notice */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-border/60">
           <div className="text-xs text-muted flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4 text-success shrink-0" />
             <span>Changes sync immediately to your live QR menus.</span>
           </div>
-          {canManagePayments && (
-            <Button
-              type="button"
-              variant="primary"
-              size="md"
-              onClick={handleSave}
-              isLoading={isSaving}
-              disabled={isLoadingSettings || isSaving}
-              icon={<Save className="w-4 h-4" />}
-              className="sm:hidden w-full justify-center"
-            >
-              Save Changes
-            </Button>
-          )}
         </div>
       </div>
+
+      {/* Phones: Save stays reachable at the bottom of the screen */}
+      {canManagePayments && selectedRestaurantId && (
+        <div className="md:hidden fixed inset-x-0 bottom-0 z-30 bg-surface/95 backdrop-blur-md border-t border-border px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <Button
+            type="button"
+            variant="primary"
+            size="md"
+            onClick={handleSave}
+            isLoading={isSaving}
+            disabled={isLoadingSettings || isSaving}
+            icon={<Save className="w-4 h-4" />}
+            className="w-full min-h-11 justify-center"
+          >
+            Save Changes
+          </Button>
+        </div>
+      )}
     </DashboardLayout>
   );
 };

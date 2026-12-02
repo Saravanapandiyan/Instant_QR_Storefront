@@ -418,11 +418,16 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
 
   return (
     <QrBrandingProvider qrColor={qrColor} logoUrl={logoUrl} cardVars={selectedTheme === 'custom' ? currentTheme.cardVars : null}>
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-backdrop backdrop-blur-md overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center p-0 md:p-4 bg-backdrop backdrop-blur-md md:overflow-y-auto">
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
 
       {/* Main Container */}
-      <div className="relative w-full max-w-5xl bg-surface border border-border rounded-2xl shadow-2xl z-10 flex flex-col lg:flex-row overflow-hidden my-4 sm:my-6 animate-in fade-in zoom-in-95 max-h-[92vh]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Storefront QR Studio"
+        className="relative w-full md:max-w-5xl bg-surface border border-border rounded-t-2xl md:rounded-2xl shadow-2xl z-10 flex flex-col lg:flex-row overflow-hidden md:my-6 animate-in fade-in zoom-in-95 max-h-[92dvh] md:max-h-[92vh]"
+      >
         {/* Mobile Header & Tab Switcher (< lg) */}
         <div className="lg:hidden border-b border-border bg-surface shrink-0">
           <div className="flex items-center justify-between px-4 py-3">
@@ -436,7 +441,7 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close modal"
-              className="p-1.5 rounded-lg text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer shrink-0"
+              className="w-10 h-10 -mr-2 md:mr-0 md:w-auto md:h-auto flex items-center justify-center p-1.5 rounded-lg text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer shrink-0"
             >
               <X size={18} />
             </button>
@@ -446,7 +451,7 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
               <button
                 type="button"
                 onClick={() => setMobileTab('customize')}
-                className={`py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                className={`py-2.5 md:py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
                   mobileTab === 'customize'
                     ? 'bg-surface text-text shadow-2xs'
                     : 'text-muted hover:text-text'
@@ -457,7 +462,7 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
               <button
                 type="button"
                 onClick={() => setMobileTab('preview')}
-                className={`py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
+                className={`py-2.5 md:py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${
                   mobileTab === 'preview'
                     ? 'bg-surface text-text shadow-2xs'
                     : 'text-muted hover:text-text'
@@ -486,8 +491,8 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
               </div>
             </div>
 
-            {/* Branch & Brand Info Pill */}
-            <div className="p-3 rounded-xl bg-surface-2 border border-border flex items-center justify-between gap-3">
+            {/* Branch & Brand Info Pill (the phone header already names the branch) */}
+            <div className="hidden md:flex p-3 rounded-xl bg-surface-2 border border-border items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <div className="w-8 h-8 rounded-lg bg-surface border border-border flex items-center justify-center font-bold text-xs text-text shrink-0 overflow-hidden">
                   {logoUrl ? (
@@ -693,7 +698,7 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
                       key={themeKey}
                       type="button"
                       onClick={() => handleSelectTheme(themeKey)}
-                      className={`flex items-center gap-2 p-2 rounded-xl border text-xs font-medium transition-all cursor-pointer text-left ${
+                      className={`flex items-center gap-2 p-2 min-h-11 md:min-h-0 rounded-xl border text-xs font-medium transition-all cursor-pointer text-left ${
                         isSelected
                           ? 'border-primary ring-2 ring-primary/20 bg-surface-2 font-bold text-text'
                           : 'border-border hover:border-text/30 bg-surface text-muted'
@@ -704,7 +709,7 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
                       ) : (
                         <span className={`w-3.5 h-3.5 rounded-full bg-gradient-to-br ${cfg.bgGradient} shrink-0`} />
                       )}
-                      <span className="truncate text-xs">{cfg.name}</span>
+                      <span className="text-xs leading-tight md:truncate">{cfg.name}</span>
                     </button>
                   );
                 })}
@@ -731,7 +736,7 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
                 <button
                   type="button"
                   onClick={() => handleSelectCenterIcon('logo')}
-                  className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
+                  className={`min-h-10 md:min-h-0 px-3 py-1.5 rounded-lg border text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
                     centerIcon === 'logo'
                       ? 'border-primary bg-primary/10 text-primary font-bold'
                       : 'border-border hover:border-text/30 bg-surface text-muted'
@@ -751,7 +756,7 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
                     key={item.id}
                     type="button"
                     onClick={() => handleSelectCenterIcon(item.id as CenterIconType)}
-                    className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
+                    className={`min-h-10 md:min-h-0 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-all cursor-pointer flex items-center gap-1.5 ${
                       centerIcon === item.id
                         ? 'border-primary bg-primary/10 text-primary font-bold'
                         : 'border-border hover:border-text/30 bg-surface text-muted'
@@ -771,8 +776,8 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
             </div>
 
 
-            {/* 6. Customer URL Preview Box */}
-            <div className="space-y-1.5">
+            {/* 6. Customer URL Preview Box (phones: copy and open are in the footer) */}
+            <div className="hidden md:block space-y-1.5">
               <label className="text-xs font-bold text-text">Customer Storefront Link</label>
               <div className="flex items-center gap-2 p-2.5 rounded-xl bg-surface-2 border border-border">
                 <code className="text-[11px] font-mono text-primary truncate flex-1 font-semibold">
@@ -791,8 +796,9 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
           </div>
 
           {/* Action Buttons: Multi-format download & Preview */}
-          <div className="pt-5 border-t border-border mt-5 flex flex-col gap-2">
-            <div className="flex flex-col sm:flex-row items-center gap-2">
+          <div className="pt-4 md:pt-5 border-t border-border mt-4 md:mt-5 flex flex-col gap-2">
+            {/* md+: inline action row. Phones: pinned footer at the bottom of the panel. */}
+            <div className="hidden md:flex flex-col sm:flex-row items-center gap-2">
               <Button
                 type="button"
                 variant="primary"
@@ -827,13 +833,32 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
             </div>
 
             {/* Pure QR exports */}
-            <div className="flex items-center justify-between text-xs text-muted pt-1">
+            <div className="md:hidden space-y-1.5">
+              <span className="block text-xs font-bold text-text">QR code only (no stand)</span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadPurePng}
+                  className="min-h-11 rounded-xl border border-border bg-surface text-xs font-semibold text-text flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <FileDown size={14} /> PNG image
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadPureSvg}
+                  className="min-h-11 rounded-xl border border-border bg-surface text-xs font-semibold text-text flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <FileDown size={14} /> SVG (for printers)
+                </button>
+              </div>
+            </div>
+            <div className="hidden md:flex items-center justify-between text-xs text-muted pt-1">
               <span>Pure QR Export:</span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={handleDownloadPureSvg}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+                  className="min-h-10 md:min-h-0 inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline cursor-pointer"
                 >
                   <FileDown size={12} />
                   <span>Vector (.SVG)</span>
@@ -842,7 +867,7 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
                 <button
                   type="button"
                   onClick={handleDownloadPurePng}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+                  className="min-h-10 md:min-h-0 inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline cursor-pointer"
                 >
                   <FileDown size={12} />
                   <span>Image (.PNG)</span>
@@ -856,7 +881,7 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
         <div
           className={`${
             mobileTab === 'preview' ? 'flex' : 'hidden'
-          } lg:flex p-4 sm:p-6 lg:p-8 bg-surface-2/70 flex-1 lg:flex-none flex-col items-center justify-start lg:justify-center lg:min-w-[440px] relative overflow-y-auto`}
+          } lg:flex p-4 sm:p-6 lg:p-8 bg-surface-2/70 flex-1 min-h-0 lg:flex-none flex-col items-center justify-start lg:justify-center lg:min-w-[440px] relative overflow-y-auto [&>*]:shrink-0`}
         >
           <button
             type="button"
@@ -1082,6 +1107,42 @@ export const InstagramQRModal: React.FC<InstagramQRModalProps> = ({
               ? 'Fine dining gold-foil format for luxury restaurants & lounges.'
               : 'Signature branded storefront stand format.'}
           </div>
+        </div>
+
+        {/* Phone: main actions pinned at the bottom (visible on both tabs) */}
+        <div className="md:hidden shrink-0 flex items-center gap-2 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-border bg-surface">
+          <Button
+            type="button"
+            variant="primary"
+            size="md"
+            className="flex-1 min-w-0 h-11 px-3 cursor-pointer font-bold"
+            icon={<Download size={15} />}
+            onClick={handleDownloadStand}
+            isLoading={isDownloading}
+          >
+            <span className="truncate">Download stand</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="md"
+            className="h-11 w-11 px-0 shrink-0 cursor-pointer"
+            aria-label={isCopied ? 'Copied' : 'Copy Link'}
+            title={isCopied ? 'Copied' : 'Copy Link'}
+            onClick={handleCopyLink}
+          >
+            {isCopied ? <Check size={16} className="text-success" /> : <Copy size={16} />}
+          </Button>
+          <a
+            href={customerUrl}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Open Customer Storefront"
+            title="Open Customer Storefront"
+            className="h-11 w-11 shrink-0 inline-flex items-center justify-center rounded-xl bg-surface-2 hover:bg-border text-text transition-colors border border-border"
+          >
+            <ExternalLink size={16} />
+          </a>
         </div>
       </div>
     </div>

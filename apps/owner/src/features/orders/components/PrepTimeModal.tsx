@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { ChefHat, Clock, X, Banknote, Smartphone, CheckCircle2 } from 'lucide-react';
-import { Button } from '../../../components/ui';
+import React, { useState, useRef, useCallback } from 'react';
+import { ChefHat, Clock, Banknote, Smartphone, CheckCircle2 } from 'lucide-react';
+import { Button, Sheet } from '../../../components/ui';
 import type { Order } from '../api/ordersApi';
 import { useCurrencyStore } from '../../../store/useCurrencyStore';
 
@@ -25,6 +25,11 @@ export const PrepTimeModal: React.FC<PrepTimeModalProps> = ({
   const [selectedMinutes, setSelectedMinutes] = useState<number>(15);
   const [customMinutes, setCustomMinutes] = useState<string>('');
   const [isCustom, setIsCustom] = useState<boolean>(false);
+  // Stable close handler for Sheet (it refocuses its panel when onClose changes,
+  // which would steal focus from the custom minutes input on every keystroke).
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const handleSheetClose = useCallback(() => closeRef.current(), []);
   if (!isOpen || !order) return null;
 
   const isUpi = order.paymentMethod === 'UPI';
@@ -51,35 +56,46 @@ export const PrepTimeModal: React.FC<PrepTimeModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-      <div
-        className="relative w-full max-w-md bg-surface border border-border rounded-3xl shadow-2xl overflow-hidden p-6 space-y-4"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center font-bold">
-              <ChefHat className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="font-bold text-base text-text">
-                Accept Order #{order.orderNumber}
-              </h3>
-              <p className="text-xs text-muted">
-                {order.orderType === 'DINE_IN' && <>Table {order.tableNumber || '-'} &bull; </>}
-                {order.customerName} &bull; <span className="font-bold text-text">{formatPrice(order.totalAmount)}</span>
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
+    <Sheet
+      isOpen={isOpen}
+      onClose={handleSheetClose}
+      title={`Accept Order #${order.orderNumber}`}
+      size="md"
+      footer={
+        <div className="flex items-center justify-end gap-2.5">
+          <Button
+            variant="outline"
+            size="sm"
             onClick={onClose}
-            className="p-1.5 rounded-full text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer"
+            disabled={isSubmitting}
+            className="h-11 md:h-8"
           >
-            <X className="w-5 h-5" />
-          </button>
+            Cancel
+          </Button>
+
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={handleSubmit}
+            isLoading={isSubmitting}
+            className="flex items-center gap-1.5 shadow-xs h-11 md:h-8 flex-1 md:flex-none"
+          >
+            <ChefHat className="w-4 h-4" />
+            <span>Accept & Send to Kitchen ({isCustom ? customMinutes || '15' : selectedMinutes}m)</span>
+          </Button>
+        </div>
+      }
+    >
+      <div className="space-y-4">
+        {/* Order summary */}
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center font-bold shrink-0">
+            <ChefHat className="w-5 h-5" />
+          </div>
+          <p className="text-xs text-muted">
+            {order.orderType === 'DINE_IN' && <>Table {order.tableNumber || '-'} &bull; </>}
+            {order.customerName} &bull; <span className="font-bold text-text">{formatPrice(order.totalAmount)}</span>
+          </p>
         </div>
 
         {/* Payment Verification Selector */}
@@ -128,7 +144,7 @@ export const PrepTimeModal: React.FC<PrepTimeModalProps> = ({
                   key={mins}
                   type="button"
                   onClick={() => handleSelectPreset(mins)}
-                  className={`py-2 px-1 rounded-xl text-xs font-bold transition-all text-center border cursor-pointer ${
+                  className={`py-2 px-1 min-h-10 md:min-h-0 rounded-xl text-xs font-bold transition-all text-center border cursor-pointer ${
                     isSelected
                       ? 'bg-primary text-on-primary border-primary shadow-xs'
                       : 'bg-surface-2 border-border text-text hover:bg-border'
@@ -144,7 +160,7 @@ export const PrepTimeModal: React.FC<PrepTimeModalProps> = ({
           <div className="pt-0.5">
             <div
               onClick={() => setIsCustom(true)}
-              className={`flex items-center gap-2 p-2 rounded-xl border transition-colors cursor-pointer ${
+              className={`flex items-center gap-2 p-2 min-h-11 md:min-h-0 rounded-xl border transition-colors cursor-pointer ${
                 isCustom
                   ? 'border-primary ring-1 ring-primary/20 bg-surface'
                   : 'border-border bg-surface-2 text-muted hover:text-text'
@@ -173,24 +189,7 @@ export const PrepTimeModal: React.FC<PrepTimeModalProps> = ({
           </div>
         </div>
 
-        {/* Actions */}
-        <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border">
-          <Button variant="outline" size="sm" onClick={onClose} disabled={isSubmitting}>
-            Cancel
-          </Button>
-
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={handleSubmit}
-            isLoading={isSubmitting}
-            className="flex items-center gap-1.5 shadow-xs"
-          >
-            <ChefHat className="w-4 h-4" />
-            <span>Accept & Send to Kitchen ({isCustom ? customMinutes || '15' : selectedMinutes}m)</span>
-          </Button>
-        </div>
       </div>
-    </div>
+    </Sheet>
   );
 };

@@ -1,3 +1,4 @@
+import { useSoundMuted } from '../../hooks/useSoundMuted';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { getOwnerSocket } from '../../lib/socket';
@@ -10,8 +11,6 @@ import {
   ShoppingBag,
   Phone,
   RotateCw,
-  Building2,
-  Store,
   DollarSign,
   AlertTriangle,
   User,
@@ -32,12 +31,14 @@ import {
   VolumeX,
   Flame,
   Layers,
+  ChevronDown,
 } from 'lucide-react';
 import { getMediaUrl } from '../../lib/utils';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
-import { Button, DatePicker } from '../../components/ui';
-import { useRestaurants } from '../restaurants/hooks/useRestaurants';
+import { Button, DatePicker, SegmentedTabs, Sheet } from '../../components/ui';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import { useBranches } from '../branches/hooks/useBranches';
+import { useScope } from '../../hooks/useScope';
 import { ordersApi } from './api/ordersApi';
 import type { Order, OrdersListResponse } from './api/ordersApi';
 import { toast } from '../../components/ui';
@@ -50,7 +51,6 @@ import {
   startContinuousAlarm,
   stopContinuousAlarm,
   playOrderChimeOnce,
-  isSoundMuted,
   setSoundMuted,
 } from '../../lib/audioAlert';
 
@@ -110,19 +110,36 @@ function getDateRangeParams(
   return result;
 }
 
+const DATE_PRESETS: { id: DatePreset; label: string }[] = [
+  { id: 'TODAY', label: 'Today' },
+  { id: 'YESTERDAY', label: 'Yesterday' },
+  { id: 'THIS_WEEK', label: 'This Week' },
+  { id: 'THIS_MONTH', label: 'This Month' },
+  { id: 'CUSTOM', label: 'Custom Range' },
+  { id: 'ALL', label: 'All Time' },
+];
+
 export const OrdersPage: React.FC = () => {
-  const [searchParams] = useSearchParams();
-  const { restaurants } = useRestaurants();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { branches } = useBranches();
   const { formatPrice } = useCurrencyStore();
-  const { can, isBranchAllowed } = usePermissions();
+  const { can } = usePermissions();
+  // Restaurant and outlet are chosen once in the top bar and shared by every page
+  const {
+    restaurants,
+    restaurantId: selectedRestaurantId,
+    branchId: selectedBranchId,
+    branch: scopedBranch,
+    outlets,
+    isLoading: isScopeLoading,
+    setRestaurantId,
+    setBranchId,
+  } = useScope();
 
-  const initialRestaurantParam = searchParams.get('restaurantId') || '';
-  const initialBranchParam = searchParams.get('branchId') || 'ALL';
   const todayYMD = useMemo(() => formatLocalYMD(new Date()), []);
 
-  const [selectedRestaurantId, setSelectedRestaurantId] = useState<string>(initialRestaurantParam);
-  const [selectedBranchId, setSelectedBranchId] = useState<string>(initialBranchParam);
+  // Floor plan outlet when the top bar shows all outlets (only used inside the table view)
+  const [tableOutletId, setTableOutletId] = useState<string>('');
   // Default tab is New Orders (PENDING) and default date filter is Today
   const [activeTab, setActiveTab] = useState<string>('PENDING');
   const [datePreset, setDatePreset] = useState<DatePreset>('TODAY');
@@ -134,6 +151,10 @@ export const OrdersPage: React.FC = () => {
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
   const [mainView, setMainView] = useState<'orders' | 'tables'>('orders');
+  // Phones: filters live in a sheet and the dense table view is not offered
+  const isMobile = useIsMobile();
+  const [isFilterOpen, setIsFilterOpen] = useState<boolean>(false);
+  const effectiveViewMode = isMobile ? 'grid' : viewMode;
 
   const [data, setData] = useState<OrdersListResponse>({
     counts: { all: 0, pending: 0, preparing: 0, ready: 0, completed: 0, cancelled: 0 },
@@ -145,6 +166,13 @@ export const OrdersPage: React.FC = () => {
   const [cancelReason, setCancelReason] = useState<string>('Out of ingredients');
   const [customReason, setCustomReason] = useState<string>('');
   const [isSubmittingAction, setIsSubmittingAction] = useState<boolean>(false);
+  // Stable close handler: Sheet refocuses its panel whenever onClose changes,
+  // so an inline arrow would steal focus from the reason textarea on each keystroke.
+  const isSubmittingActionRef = useRef(isSubmittingAction);
+  isSubmittingActionRef.current = isSubmittingAction;
+  const closeCancelSheet = useCallback(() => {
+    if (!isSubmittingActionRef.current) setCancellingOrder(null);
+  }, []);
 
   // Modal for thermal receipt printing
   const [printingOrder, setPrintingOrder] = useState<Order | null>(null);
@@ -153,7 +181,7 @@ export const OrdersPage: React.FC = () => {
   const [preppingOrder, setPreppingOrder] = useState<Order | null>(null);
 
   // Sound alert state
-  const [isMuted, setIsMuted] = useState<boolean>(() => isSoundMuted());
+  const [isMuted, setIsMuted] = useSoundMuted();
 
   // Live second ticker for running kitchen duration
   const [now, setNow] = useState<number>(Date.now());
@@ -172,20 +200,23 @@ export const OrdersPage: React.FC = () => {
     return branches.find((b) => b.id === printingOrder.branchId) || null;
   }, [printingOrder, branches]);
 
-  // Sync URL query params if user navigates from Overview branch card
+  // Old deep links (?restaurantId=&branchId=, e.g. from an Overview outlet card):
+  // apply them once to the shared top-bar choice, then drop them from the URL
   useEffect(() => {
     const rId = searchParams.get('restaurantId');
     const bId = searchParams.get('branchId');
-    if (rId) setSelectedRestaurantId(rId);
-    if (bId) setSelectedBranchId(bId);
-  }, [searchParams]);
-
-  // Auto-select restaurant
-  useEffect(() => {
-    if (restaurants.length > 0 && !selectedRestaurantId) {
-      setSelectedRestaurantId(restaurants[0].id);
-    }
-  }, [restaurants, selectedRestaurantId]);
+    if (!rId && !bId) return;
+    if (isScopeLoading) return;
+    const linkedBranch = bId && bId !== 'ALL' ? branches.find((b) => b.id === bId) : undefined;
+    const targetRestaurantId = rId || linkedBranch?.restaurantId;
+    if (targetRestaurantId) setRestaurantId(targetRestaurantId);
+    if (bId) setBranchId(bId);
+    const next = new URLSearchParams(searchParams);
+    next.delete('restaurantId');
+    next.delete('branchId');
+    setSearchParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, isScopeLoading]);
 
   // Fetch orders
   const fetchOrders = useCallback(async (showLoading = false) => {
@@ -326,16 +357,32 @@ export const OrdersPage: React.FC = () => {
     }
   };
 
-  const filteredBranches = branches
-    .filter((b) => !selectedRestaurantId || b.restaurantId === selectedRestaurantId)
-    .filter((b) => isBranchAllowed(b.id));
+  // Floor plan: the chosen outlet, or (all outlets) the one picked inside the table view, else the first
+  const currentBranch =
+    scopedBranch || outlets.find((b) => b.id === tableOutletId) || outlets[0] || null;
 
-  const currentBranch = useMemo(() => {
-    if (selectedBranchId && selectedBranchId !== 'ALL') {
-      return branches.find((b) => b.id === selectedBranchId) || null;
+  const toggleSound = () => {
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+    setSoundMuted(nextMuted);
+    if (!nextMuted) {
+      playOrderChimeOnce();
+      toast.success('Audible order alerts enabled.');
+    } else {
+      toast.info('Audible order alerts muted.');
     }
-    return filteredBranches[0] || branches[0] || null;
-  }, [selectedBranchId, filteredBranches, branches]);
+  };
+
+  const openCustomRange = () => {
+    setDraftStartDate(customStartDate);
+    setDraftEndDate(customEndDate);
+    setIsCustomRangeOpen(true);
+  };
+
+  const dateLabel =
+    datePreset === 'CUSTOM'
+      ? `${customStartDate || 'Start'} → ${customEndDate || 'End'}`
+      : DATE_PRESETS.find((p) => p.id === datePreset)?.label || 'Today';
 
   const getStatusBadge = (status: Order['status'], order?: Order) => {
     switch (status) {
@@ -393,7 +440,86 @@ export const OrdersPage: React.FC = () => {
       branchCount={branches.length}
       restaurantCount={restaurants.length}
     >
-      <div className="space-y-6">
+      <div className="space-y-2.5 md:space-y-6">
+        {/* Phones: one compact row. The page title is already in the top bar. */}
+        <div className="md:hidden flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsFilterOpen(true)}
+            className="flex-1 min-w-0 h-9 px-3 rounded-xl border border-border bg-surface shadow-xs flex items-center gap-2 text-xs font-semibold text-text cursor-pointer"
+            aria-label={`Date: ${dateLabel}`}
+          >
+            <Calendar className="w-4 h-4 text-primary shrink-0" />
+            <span className="truncate">{dateLabel}</span>
+            <ChevronDown className="w-4 h-4 text-muted shrink-0 ml-auto" />
+          </button>
+          <div className="flex items-center bg-surface-2 p-0.5 rounded-xl border border-border shrink-0" role="tablist" aria-label="Orders or tables">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mainView === 'orders'}
+              aria-label="Order queue"
+              onClick={() => setMainView('orders')}
+              className={`w-9 h-8 rounded-lg flex items-center justify-center cursor-pointer ${mainView === 'orders' ? 'bg-surface text-primary shadow-xs' : 'text-muted'}`}
+            >
+              <ClipboardList className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mainView === 'tables'}
+              aria-label="Table floor plan"
+              onClick={() => setMainView('tables')}
+              className={`w-9 h-8 rounded-lg flex items-center justify-center cursor-pointer ${mainView === 'tables' ? 'bg-surface text-primary shadow-xs' : 'text-muted'}`}
+            >
+              <Layers className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        <Sheet
+          isOpen={isFilterOpen}
+          onClose={() => setIsFilterOpen(false)}
+          title="Show orders from"
+          footer={
+            <Button type="button" fullWidth size="lg" onClick={() => setIsFilterOpen(false)}>
+              Show orders
+            </Button>
+          }
+        >
+          <div className="space-y-5">
+            <div className="space-y-1.5">
+              <span className="text-xs font-bold text-muted">Date</span>
+              <div className="grid grid-cols-2 gap-2">
+                {DATE_PRESETS.map((preset) => {
+                  const selected = datePreset === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        if (preset.id === 'CUSTOM') {
+                          setIsFilterOpen(false);
+                          openCustomRange();
+                        } else {
+                          setDatePreset(preset.id);
+                        }
+                      }}
+                      className={`h-11 rounded-xl text-sm font-semibold border cursor-pointer ${
+                        selected ? 'bg-primary text-white border-primary' : 'bg-surface border-border text-text'
+                      }`}
+                    >
+                      {preset.id === 'CUSTOM' && selected ? dateLabel : preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </Sheet>
+
+        {/* Larger screens: the full header, unchanged */}
+        <div className="hidden md:block space-y-6">
         {/* Header Controls */}
         <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4 border-b border-border pb-5">
           <div className="min-w-0">
@@ -412,63 +538,11 @@ export const OrdersPage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 w-full xl:w-auto">
-            {/* Restaurant Selector */}
-            {restaurants.length > 1 && (
-              <div className="flex items-center gap-2 bg-surface border border-border rounded-xl px-3 py-1.5 text-xs font-semibold shadow-xs hover:border-text/30 transition-colors w-full sm:w-auto min-w-0">
-                <Building2 className="w-3.5 h-3.5 text-muted shrink-0" />
-                <select
-                  aria-label="Select Restaurant"
-                  className="bg-transparent border-none text-text font-semibold focus:outline-none text-xs cursor-pointer w-full sm:w-auto truncate"
-                  value={selectedRestaurantId}
-                  onChange={(e) => {
-                    setSelectedRestaurantId(e.target.value);
-                    setSelectedBranchId('ALL');
-                  }}
-                >
-                  {restaurants.map((rest) => (
-                    <option key={rest.id} value={rest.id} className="bg-surface text-text">
-                      {rest.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {/* Branch Selector */}
-            {filteredBranches.length > 0 && (
-              <div className="flex items-center gap-2 bg-surface border border-border rounded-xl px-3 py-1.5 text-xs font-semibold shadow-xs hover:border-text/30 transition-colors w-full sm:w-auto min-w-[160px]">
-                <Store className="w-3.5 h-3.5 text-muted shrink-0" />
-                <select
-                  aria-label="Filter by Outlet"
-                  className="bg-transparent border-none text-text font-semibold focus:outline-none text-xs cursor-pointer w-full sm:w-auto truncate"
-                  value={selectedBranchId}
-                  onChange={(e) => setSelectedBranchId(e.target.value)}
-                >
-                  <option value="ALL" className="bg-surface text-text">All Outlets</option>
-                  {filteredBranches.map((br) => (
-                    <option key={br.id} value={br.id} className="bg-surface text-text">
-                      {br.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
             {/* Audible Alert Sound Toggle */}
             <button
               type="button"
-              onClick={() => {
-                const nextMuted = !isMuted;
-                setIsMuted(nextMuted);
-                setSoundMuted(nextMuted);
-                if (!nextMuted) {
-                  playOrderChimeOnce();
-                  toast.success('Audible order alerts enabled.');
-                } else {
-                  toast.info('Audible order alerts muted.');
-                }
-              }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer shadow-xs whitespace-nowrap shrink-0 ${
+              onClick={toggleSound}
+              className={`hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer shadow-xs whitespace-nowrap shrink-0 ${
                 isMuted
                   ? 'bg-surface border-border text-muted hover:text-text'
                   : 'bg-primary/10 border-primary/30 text-primary'
@@ -518,7 +592,7 @@ export const OrdersPage: React.FC = () => {
               onClick={() => fetchOrders(true)}
               disabled={isRefreshing}
               icon={<RotateCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />}
-              className="rounded-xl shadow-xs text-xs font-bold"
+              className="hidden lg:inline-flex rounded-xl shadow-xs text-xs font-bold"
             >
               <span className="hidden sm:inline">Refresh</span>
             </Button>
@@ -577,16 +651,40 @@ export const OrdersPage: React.FC = () => {
             </button>
           </nav>
         </div>
+        </div>
 
         {mainView === 'tables' ? (
           currentBranch ? (
-            <TableLiveView
-              branch={currentBranch}
-              onSelectOrder={(orderId) => {
-                const ord = data.orders.find((o) => o.id === orderId);
-                if (ord) setPrintingOrder(ord);
-              }}
-            />
+            <div className="space-y-3">
+              {selectedBranchId === 'ALL' && outlets.length > 1 && (
+                <label className="flex flex-wrap items-center gap-2 p-3 rounded-xl border border-border bg-surface text-xs">
+                  <span className="font-semibold text-muted">Floor plan of</span>
+                  <select
+                    aria-label="Floor plan outlet"
+                    value={currentBranch.id}
+                    onChange={(e) => setTableOutletId(e.target.value)}
+                    className="flex-1 min-w-[10rem] h-10 px-3 rounded-lg border border-border bg-surface text-text font-semibold"
+                  >
+                    {outlets.map((br) => (
+                      <option key={br.id} value={br.id}>{br.name}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <TableLiveView
+                branch={currentBranch}
+                onSelectOrder={async (orderId) => {
+                  // The list on screen is filtered by status and date, so fetch the order itself when needed
+                  const ord = data.orders.find((o) => o.id === orderId);
+                  if (ord) return setPrintingOrder(ord);
+                  try {
+                    setPrintingOrder(await ordersApi.getOrderById(orderId));
+                  } catch {
+                    toast.error('Could not open this order. Please refresh and try again.');
+                  }
+                }}
+              />
+            </div>
           ) : (
             <div className="p-12 text-center text-xs text-muted bg-surface rounded-2xl border border-border">
               Please configure an outlet to view the live floor plan.
@@ -596,24 +694,13 @@ export const OrdersPage: React.FC = () => {
           <>
             {/* Date Range Filter Bar */}
             {(() => {
-              const datePresets: { id: DatePreset; label: string }[] = [
-                { id: 'TODAY', label: 'Today' },
-                { id: 'YESTERDAY', label: 'Yesterday' },
-                { id: 'THIS_WEEK', label: 'This Week' },
-                { id: 'THIS_MONTH', label: 'This Month' },
-                { id: 'CUSTOM', label: 'Custom Range' },
-                { id: 'ALL', label: 'All Time' },
-              ];
-              const openCustomModal = () => {
-                setDraftStartDate(customStartDate);
-                setDraftEndDate(customEndDate);
-                setIsCustomRangeOpen(true);
-              };
+              const datePresets = DATE_PRESETS;
+              const openCustomModal = openCustomRange;
 
               return (
-                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5">
+                <div className="hidden md:flex flex-row flex-wrap items-center justify-between gap-2.5">
                   {/* Mobile (<640px): Clean Date Dropdown */}
-                  <div className="flex sm:hidden items-center gap-2 bg-surface border border-border rounded-xl px-3 py-2 text-xs font-semibold shadow-xs w-full">
+                  <div className="hidden">
                     <Calendar className="w-3.5 h-3.5 text-primary shrink-0" />
                     <span className="text-muted font-bold shrink-0">Date:</span>
                     <select
@@ -638,7 +725,7 @@ export const OrdersPage: React.FC = () => {
                   </div>
 
                   {/* Tablet & Desktop (>=640px): Date Preset Pills */}
-                  <div className="hidden sm:flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="inline-flex items-center gap-1.5 text-xs font-bold text-muted mr-1 shrink-0 whitespace-nowrap">
                       <Calendar className="w-3.5 h-3.5 text-primary" />
                       <span>Date:</span>
@@ -691,11 +778,14 @@ export const OrdersPage: React.FC = () => {
             {/* Custom Date Range Popup Modal (all screen sizes) */}
             {isCustomRangeOpen && (
               <div
-                className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+                className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end md:items-center justify-center p-0 md:p-4"
                 onClick={() => setIsCustomRangeOpen(false)}
               >
                 <div
-                  className="w-full max-w-sm bg-surface border border-border rounded-2xl shadow-2xl p-5 space-y-4"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Select Custom Date Range"
+                  className="w-full md:max-w-sm bg-surface border border-border rounded-t-2xl md:rounded-2xl shadow-2xl p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:pb-5 space-y-4 max-h-[92dvh] overflow-y-auto"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="flex items-center justify-between">
@@ -707,7 +797,7 @@ export const OrdersPage: React.FC = () => {
                       type="button"
                       onClick={() => setIsCustomRangeOpen(false)}
                       aria-label="Close date range modal"
-                      className="p-1 rounded-lg text-muted hover:text-text hover:bg-surface-2 cursor-pointer"
+                      className="w-10 h-10 md:w-auto md:h-auto flex items-center justify-center p-1 rounded-lg text-muted hover:text-text hover:bg-surface-2 cursor-pointer"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -743,12 +833,14 @@ export const OrdersPage: React.FC = () => {
                       variant="secondary"
                       size="sm"
                       onClick={() => setIsCustomRangeOpen(false)}
+                      className="h-11 md:h-8"
                     >
                       Cancel
                     </Button>
                     <Button
                       type="button"
                       size="sm"
+                      className="h-11 md:h-8 flex-1 md:flex-none"
                       onClick={() => {
                         setCustomStartDate(draftStartDate);
                         setCustomEndDate(draftEndDate);
@@ -763,42 +855,22 @@ export const OrdersPage: React.FC = () => {
               </div>
             )}
 
-        {/* Modern Segmented Tab Bar */}
-        <div className="p-1 bg-surface-2 border border-border rounded-2xl flex items-center gap-1 overflow-x-auto scrollbar-none shadow-xs">
-          {[
-            { id: 'PENDING', label: 'New Orders', count: data.counts.pending, alert: data.counts.pending > 0 },
-            { id: 'PREPARING', label: 'In Kitchen', count: data.counts.preparing },
-            { id: 'READY', label: 'Ready', count: data.counts.ready },
-            { id: 'COMPLETED', label: 'Completed', count: data.counts.completed },
-            { id: 'CANCELLED', label: 'Cancelled', count: data.counts.cancelled },
-            { id: 'ALL', label: 'All Orders', count: data.counts.all },
-          ].map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center justify-center gap-1.5 lg:flex-1 px-3 py-1.5 sm:py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
-                  isActive
-                    ? 'bg-surface text-text shadow-sm border border-border'
-                    : 'text-muted hover:text-text hover:bg-surface/60 border border-transparent'
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-black tracking-tight ${
-                    tab.alert
-                      ? 'bg-primary text-white shadow-xs animate-pulse'
-                      : isActive
-                      ? 'bg-primary/10 text-primary'
-                      : 'bg-surface border border-border/70 text-muted'
-                  }`}
-                >
-                  {tab.count}
-                </span>
-              </button>
-            );
-          })}
+        {/* Status tabs. On phones they stay at the top while the orders scroll. */}
+        <div className="sticky top-14 z-20 -mx-3 px-3 py-0.5 bg-bg/95 backdrop-blur-sm md:static md:mx-0 md:px-0 md:py-0 md:bg-transparent md:backdrop-blur-none">
+          <SegmentedTabs
+            ariaLabel="Order status"
+            active={activeTab}
+            onChange={setActiveTab}
+            className="shadow-xs"
+            tabs={[
+              { id: 'PENDING', label: 'New Orders', shortLabel: 'New', count: data.counts.pending, alert: data.counts.pending > 0 },
+              { id: 'PREPARING', label: 'In Kitchen', shortLabel: 'Kitchen', count: data.counts.preparing },
+              { id: 'READY', label: 'Ready', count: data.counts.ready },
+              { id: 'COMPLETED', label: 'Completed', shortLabel: 'Done', count: data.counts.completed },
+              { id: 'CANCELLED', label: 'Cancelled', count: data.counts.cancelled },
+              { id: 'ALL', label: 'All Orders', shortLabel: 'All', count: data.counts.all },
+            ]}
+          />
         </div>
 
         {/* Orders List */}
@@ -812,7 +884,7 @@ export const OrdersPage: React.FC = () => {
                 : `There are currently no orders with status "${activeTab}".`}
             </p>
           </div>
-        ) : viewMode === 'grid' ? (
+        ) : effectiveViewMode === 'grid' ? (
           /* =========================================================================
              PRECISE MATCH: BESPOKE ORDER TICKET CARD (100% Theme Shades, No Hardcoding)
              ========================================================================= */
@@ -960,9 +1032,10 @@ export const OrdersPage: React.FC = () => {
                     )}
 
                     {/* Card Inner Content */}
-                    <div className="p-4 space-y-3">
+                    {/* On phones the main action comes right after the items, so it is reachable without scrolling */}
+                    <div className="p-4 flex flex-col gap-3">
                       {/* Order Number & Table Badge */}
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="order-1 flex items-center justify-between gap-2">
                         <span className="text-2xl font-black text-text tracking-tight">
                           #{order.orderNumber}
                         </span>
@@ -976,7 +1049,7 @@ export const OrdersPage: React.FC = () => {
                       </div>
 
                       {/* Customer Info */}
-                      <div className="flex items-center gap-1.5 text-xs text-muted font-medium">
+                      <div className="order-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0 text-xs text-muted font-medium">
                         <User className="w-3.5 h-3.5 text-muted shrink-0" />
                         <span className="font-bold text-text">{order.customerName}</span>
                         {order.customerPhone && (
@@ -993,7 +1066,7 @@ export const OrdersPage: React.FC = () => {
                       </div>
 
                       {/* Dishes List with Thumbnails */}
-                      <div className="space-y-2.5 pt-1">
+                      <div className="order-3 space-y-2.5 pt-1">
                         {order.items.map((item) => {
                           const imageSrc = getMediaUrl(item.product?.imageUrl);
                           return (
@@ -1030,7 +1103,7 @@ export const OrdersPage: React.FC = () => {
 
                       {/* Customer Note Box */}
                       {order.orderNotes && (
-                        <div className="p-3 rounded-2xl bg-surface-2 border border-border text-xs">
+                        <div className="order-4 p-3 rounded-2xl bg-surface-2 border border-border text-xs">
                           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-muted">
                             <FileText className="w-3.5 h-3.5 text-muted" />
                             <span>Customer Note</span>
@@ -1042,13 +1115,13 @@ export const OrdersPage: React.FC = () => {
                       )}
 
                       {/* Bill Breakdown */}
-                      <div className="pt-2 border-t border-border space-y-1.5 text-xs">
-                        <div className="flex justify-between text-muted">
+                      <div className="order-6 md:order-5 pt-2 border-t border-border space-y-1.5 text-xs">
+                        <div className="hidden md:flex justify-between text-muted">
                           <span>Items Total</span>
                           <span className="font-semibold text-text">{formatPrice(order.subtotal)}</span>
                         </div>
                         {Number(order.tax) > 0 && (
-                          <div className="flex justify-between text-muted">
+                          <div className="hidden md:flex justify-between text-muted">
                             <span>Tax</span>
                             <span className="font-semibold text-text">{formatPrice(order.tax)}</span>
                           </div>
@@ -1062,7 +1135,7 @@ export const OrdersPage: React.FC = () => {
                       </div>
 
                       {/* Payment Row */}
-                      <div className="flex items-center justify-between pt-1">
+                      <div className="order-7 md:order-6 flex items-center justify-between pt-1">
                         <div className="flex items-center gap-1.5 text-xs font-semibold text-muted">
                           <Lock className="w-3.5 h-3.5 text-muted" />
                           <span>Payment</span>
@@ -1079,7 +1152,7 @@ export const OrdersPage: React.FC = () => {
                           }}
                           disabled={isPaid || isSubmittingAction || order.status === 'CANCELLED' || !can('orders', 'collectCash')}
                           title={isPaid ? 'Paid. A paid order cannot be changed back to unpaid.' : undefined}
-                          className={`px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 border transition-all ${
+                          className={`px-3 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 border transition-all whitespace-nowrap shrink-0 ${
                             isPaid
                               ? 'cursor-default'
                               : !can('orders', 'collectCash')
@@ -1112,13 +1185,13 @@ export const OrdersPage: React.FC = () => {
                       </div>
 
                       {/* Action Buttons */}
-                      <div className="pt-2 space-y-2">
+                      <div className="order-5 md:order-7 md:pt-2 space-y-2">
                         {order.status === 'PENDING' && can('orders', 'accept') && (
                           <button
                             type="button"
                             onClick={() => handleOpenPrepModal(order)}
                             disabled={isSubmittingAction}
-                            className="w-full py-2.5 px-4 rounded-2xl font-bold text-sm bg-primary hover:bg-primary-hover text-on-primary shadow-xs flex items-center justify-center gap-2 active:scale-[0.99] transition-all cursor-pointer"
+                            className="w-full min-h-11 py-2.5 px-4 rounded-2xl font-bold text-sm bg-primary hover:bg-primary-hover text-on-primary shadow-xs flex items-center justify-center gap-2 active:scale-[0.99] transition-all cursor-pointer"
                           >
                             <ChefHat className="w-4 h-4 text-on-primary" />
                             <span>Confirm Order</span>
@@ -1130,7 +1203,7 @@ export const OrdersPage: React.FC = () => {
                             type="button"
                             onClick={() => handleUpdateStatus(order.id, 'READY')}
                             disabled={isSubmittingAction}
-                            className="w-full py-2.5 px-4 rounded-2xl font-bold text-sm bg-primary hover:bg-primary-hover text-on-primary shadow-xs flex items-center justify-center gap-2 active:scale-[0.99] transition-all cursor-pointer"
+                            className="w-full min-h-11 py-2.5 px-4 rounded-2xl font-bold text-sm bg-primary hover:bg-primary-hover text-on-primary shadow-xs flex items-center justify-center gap-2 active:scale-[0.99] transition-all cursor-pointer"
                           >
                             <Bell className="w-4 h-4 text-on-primary" />
                             <span>Mark Ready</span>
@@ -1142,13 +1215,14 @@ export const OrdersPage: React.FC = () => {
                             type="button"
                             onClick={() => handleUpdateStatus(order.id, 'COMPLETED')}
                             disabled={isSubmittingAction}
-                            className="w-full py-2.5 px-4 rounded-2xl font-bold text-sm bg-success hover:opacity-90 text-white shadow-xs flex items-center justify-center gap-2 active:scale-[0.99] transition-all cursor-pointer"
+                            className="w-full min-h-11 py-2.5 px-4 rounded-2xl font-bold text-sm bg-success hover:opacity-90 text-white shadow-xs flex items-center justify-center gap-2 active:scale-[0.99] transition-all cursor-pointer"
                           >
                             <Check className="w-4 h-4 text-white" />
                             <span>Complete Order</span>
                           </button>
                         )}
 
+                        <div className="grid grid-cols-2 md:grid-cols-1 gap-2">
                         {/* Print Receipt Action */}
                         <button
                           type="button"
@@ -1156,7 +1230,8 @@ export const OrdersPage: React.FC = () => {
                           className="w-full py-2.5 px-3 rounded-xl border border-border bg-surface-2/80 hover:bg-surface-2 font-bold text-xs text-text flex items-center justify-center gap-2 transition-colors cursor-pointer"
                         >
                           <Printer className="w-3.5 h-3.5 text-primary" />
-                          <span>Print Receipt / Bill</span>
+                          <span className="md:hidden">Print bill</span>
+                          <span className="hidden md:inline">Print Receipt / Bill</span>
                         </button>
 
                         {/* Cancel Action */}
@@ -1169,12 +1244,14 @@ export const OrdersPage: React.FC = () => {
                               setCustomReason('');
                             }}
                             disabled={isSubmittingAction}
-                            className="w-full py-1 text-xs font-bold text-danger hover:underline flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                            className="w-full min-h-10 md:min-h-0 py-2 md:py-1 rounded-xl border border-danger/25 md:border-transparent text-xs font-bold text-danger hover:underline flex items-center justify-center gap-1 cursor-pointer transition-colors"
                           >
                             <X className="w-3.5 h-3.5 text-danger" />
-                            <span>Cancel Order</span>
+                            <span className="md:hidden">Cancel</span>
+                            <span className="hidden md:inline">Cancel Order</span>
                           </button>
                         )}
+                        </div>
 
                         {/* Cancelled reason */}
                         {order.status === 'CANCELLED' && (
@@ -1344,20 +1421,42 @@ export const OrdersPage: React.FC = () => {
 
         {/* Cancel Confirmation Modal */}
         {cancellingOrder && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-            <div className="bg-surface border border-border rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
+          <Sheet
+            isOpen
+            onClose={closeCancelSheet}
+            title={`Cancel Order #${cancellingOrder.orderNumber}?`}
+            size="md"
+            footer={
+              <div className="flex items-center justify-end gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setCancellingOrder(null)}
+                  disabled={isSubmittingAction}
+                  className="h-11 md:h-8"
+                >
+                  Keep Order
+                </Button>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  onClick={handleConfirmCancel}
+                  isLoading={isSubmittingAction}
+                  className="h-11 md:h-8 flex-1 md:flex-none"
+                >
+                  Confirm Cancellation
+                </Button>
+              </div>
+            }
+          >
+            <div className="space-y-4">
               <div className="flex items-center gap-3 text-danger">
                 <div className="w-10 h-10 rounded-xl bg-danger/10 flex items-center justify-center flex-shrink-0">
                   <AlertTriangle className="w-5 h-5" />
                 </div>
-                <div>
-                  <h3 className="font-bold text-base text-text">
-                    Cancel Order #{cancellingOrder.orderNumber}?
-                  </h3>
-                  <p className="text-xs text-muted">
-                    This order will be cancelled immediately and marked in the system.
-                  </p>
-                </div>
+                <p className="text-xs text-muted">
+                  This order will be cancelled immediately and marked in the system.
+                </p>
               </div>
 
               <div className="space-y-3 pt-2">
@@ -1371,7 +1470,7 @@ export const OrdersPage: React.FC = () => {
                   ].map((r) => (
                     <label
                       key={r}
-                      className="flex items-center gap-2 p-2.5 rounded-xl border border-border bg-surface hover:bg-surface-2 cursor-pointer text-xs"
+                      className="flex items-center gap-2 p-2.5 min-h-11 md:min-h-0 rounded-xl border border-border bg-surface hover:bg-surface-2 cursor-pointer text-xs"
                     >
                       <input
                         type="radio"
@@ -1395,27 +1494,8 @@ export const OrdersPage: React.FC = () => {
                   />
                 )}
               </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-border">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setCancellingOrder(null)}
-                  disabled={isSubmittingAction}
-                >
-                  Keep Order
-                </Button>
-                <Button
-                  variant="danger"
-                  size="sm"
-                  onClick={handleConfirmCancel}
-                  isLoading={isSubmittingAction}
-                >
-                  Confirm Cancellation
-                </Button>
-              </div>
             </div>
-          </div>
+          </Sheet>
         )}
 
         {/* Thermal Receipt Print Modal */}
