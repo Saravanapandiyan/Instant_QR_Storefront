@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { AiImageBatch, AiImageTask, Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -19,6 +19,7 @@ import {
 } from './providers/provider.types';
 import { ImageRouterService } from './router.service';
 import { ACTIVE_TASKS, WAITING_FOR_PROVIDER } from './task.types';
+import { NotificationsService } from '../../notifications/notifications.service';
 
 const DISPATCH_MS = 3000;
 const CYCLE_MS = 30_000;
@@ -67,6 +68,7 @@ export class AiImageWorkerService implements OnModuleInit, OnModuleDestroy {
     private readonly credits: ImageCreditsService,
     private readonly router: ImageRouterService,
     private readonly registry: ProviderRegistry,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   onModuleInit() {
@@ -857,6 +859,8 @@ export class AiImageWorkerService implements OnModuleInit, OnModuleDestroy {
         done: summary.done,
         failed: summary.failed,
       });
+      // Bell (and a push to phones): photos are ready or failed
+      void this.notifications?.aiPhotosFinished(summary.restaurantId, summary.done, summary.failed).catch(() => undefined);
     }
   }
 }

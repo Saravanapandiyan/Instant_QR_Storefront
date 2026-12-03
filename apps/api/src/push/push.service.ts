@@ -206,6 +206,12 @@ export class PushService implements OnModuleInit {
     return [...ids];
   }
 
+  /** For other services (the bell notifications): send to these people's browsers */
+  async notifyUsers(userIds: string[], payload: { title: string; body: string; link: string; tag: string }) {
+    if (!this.messaging) return;
+    await this.sendToUsers(userIds, { ...payload, audience: 'staff' });
+  }
+
   private async sendToUsers(userIds: string[], payload: PushPayload) {
     if (!userIds.length) return;
     const devices = await this.prisma.pushDevice.findMany({ where: { userId: { in: userIds } }, select: { token: true } });

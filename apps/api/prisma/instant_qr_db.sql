@@ -1656,3 +1656,34 @@ DO $$ BEGIN
   ALTER TABLE public.order_push_watches ADD CONSTRAINT "order_push_watches_orderId_fkey"
     FOREIGN KEY ("orderId") REFERENCES public.orders(id) ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- Bell notifications in the owner portal
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS "waitingNotifiedAt" TIMESTAMP(3);
+
+CREATE TABLE IF NOT EXISTS public.notifications (
+  id TEXT PRIMARY KEY,
+  "restaurantId" TEXT NOT NULL,
+  "branchId" TEXT,
+  type TEXT NOT NULL,
+  audience TEXT NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  link TEXT NOT NULL,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS "notifications_restaurantId_createdAt_idx" ON public.notifications("restaurantId", "createdAt");
+
+CREATE TABLE IF NOT EXISTS public.notification_seen (
+  id TEXT PRIMARY KEY,
+  "userId" TEXT NOT NULL,
+  "restaurantId" TEXT NOT NULL,
+  "seenAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "notification_seen_userId_restaurantId_key" ON public.notification_seen("userId", "restaurantId");
+
+DO $$ BEGIN
+  ALTER TABLE public.notification_seen ADD CONSTRAINT "notification_seen_userId_fkey"
+    FOREIGN KEY ("userId") REFERENCES public.users(id) ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;

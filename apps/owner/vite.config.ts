@@ -17,8 +17,15 @@ export default defineConfig({
             return next();
           }
 
-          // If a request hits root dev server directly without /owner prefix (and not internal assets/api)
+          // "/owner" without the slash: Vite only serves the app under "/owner/"
           const rawUrl = req.url || '';
+          if (rawUrl === '/owner' || rawUrl.startsWith('/owner?')) {
+            res.writeHead(302, { Location: `/owner/${rawUrl.slice('/owner'.length)}` });
+            res.end();
+            return;
+          }
+
+          // If a request hits root dev server directly without /owner prefix (and not internal assets/api)
           if (
             !rawUrl.startsWith('/owner') &&
             !rawUrl.startsWith('/api') &&
@@ -28,7 +35,7 @@ export default defineConfig({
             !rawUrl.startsWith('/node_modules') &&
             !rawUrl.includes('.')
           ) {
-            res.writeHead(302, { Location: `/owner${rawUrl === '/' ? '' : rawUrl}` });
+            res.writeHead(302, { Location: `/owner${rawUrl === '/' ? '/' : rawUrl}` });
             res.end();
             return;
           }

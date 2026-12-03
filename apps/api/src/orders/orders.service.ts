@@ -17,6 +17,7 @@ import { OrderStatus, PaymentMethod, PaymentStatus, OrderType } from '@prisma/cl
 import { verifyStorefrontSession } from '../common/crypto/qr-token.util';
 import { OrdersGateway } from './orders.gateway';
 import { PushService } from '../push/push.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class OrdersService {
@@ -26,6 +27,7 @@ export class OrdersService {
     private readonly prisma: PrismaService,
     private readonly ordersGateway?: OrdersGateway,
     @Optional() private readonly push?: PushService,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   private calculateDistanceMeters(
@@ -703,6 +705,12 @@ export class OrdersService {
       void this.push?.notifyKitchen(updated).catch(() => undefined);
     }
     void this.push?.notifyCustomer(updated).catch(() => undefined);
+    // Bell: warn when credits run low or run out
+    const balanceBefore = Number((order.restaurant as any)?.creditBalance ?? NaN);
+    const balanceAfter = Number((updated as any)?.restaurant?.creditBalance ?? NaN);
+    if (Number.isFinite(balanceBefore) && Number.isFinite(balanceAfter) && balanceAfter < balanceBefore) {
+      void this.notifications?.creditsChanged(order.restaurantId, balanceBefore, balanceAfter).catch(() => undefined);
+    }
 
     return {
       message: `Order #${updated.orderNumber} status updated to ${dto.status}.`,

@@ -20,15 +20,18 @@ const client_1 = require("@prisma/client");
 const qr_token_util_1 = require("../common/crypto/qr-token.util");
 const orders_gateway_1 = require("./orders.gateway");
 const push_service_1 = require("../push/push.service");
+const notifications_service_1 = require("../notifications/notifications.service");
 let OrdersService = OrdersService_1 = class OrdersService {
     prisma;
     ordersGateway;
     push;
+    notifications;
     logger = new common_1.Logger(OrdersService_1.name);
-    constructor(prisma, ordersGateway, push) {
+    constructor(prisma, ordersGateway, push, notifications) {
         this.prisma = prisma;
         this.ordersGateway = ordersGateway;
         this.push = push;
+        this.notifications = notifications;
     }
     calculateDistanceMeters(lat1, lng1, lat2, lng2) {
         const toRad = (deg) => (deg * Math.PI) / 180;
@@ -580,6 +583,11 @@ let OrdersService = OrdersService_1 = class OrdersService {
             void this.push?.notifyKitchen(updated).catch(() => undefined);
         }
         void this.push?.notifyCustomer(updated).catch(() => undefined);
+        const balanceBefore = Number(order.restaurant?.creditBalance ?? NaN);
+        const balanceAfter = Number(updated?.restaurant?.creditBalance ?? NaN);
+        if (Number.isFinite(balanceBefore) && Number.isFinite(balanceAfter) && balanceAfter < balanceBefore) {
+            void this.notifications?.creditsChanged(order.restaurantId, balanceBefore, balanceAfter).catch(() => undefined);
+        }
         return {
             message: `Order #${updated.orderNumber} status updated to ${dto.status}.`,
             order: updated,
@@ -734,8 +742,10 @@ exports.OrdersService = OrdersService;
 exports.OrdersService = OrdersService = OrdersService_1 = __decorate([
     (0, common_1.Injectable)(),
     __param(2, (0, common_1.Optional)()),
+    __param(3, (0, common_1.Optional)()),
     __metadata("design:paramtypes", [prisma_service_1.PrismaService,
         orders_gateway_1.OrdersGateway,
-        push_service_1.PushService])
+        push_service_1.PushService,
+        notifications_service_1.NotificationsService])
 ], OrdersService);
 //# sourceMappingURL=orders.service.js.map

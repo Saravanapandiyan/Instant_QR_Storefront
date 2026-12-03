@@ -34,6 +34,7 @@ import { getMediaUrl, cn } from '../../lib/utils';
 import { ROUTES } from '../../constants/routes';
 import { usePermissions } from '../../hooks/usePermissions';
 import type { Category, Product } from './api/menu-api';
+import { useUrlTab } from '../../hooks/useUrlTab';
 
 export const MenuPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -44,10 +45,8 @@ export const MenuPage: React.FC = () => {
   const { can, isOwner } = usePermissions();
 
   // Mode View: 'catalog' (Master Brand Catalog) OR 'branch' (Branch Availability Matrix)
-  const tabParam = searchParams.get('tab');
-  const [viewMode, setViewMode] = useState<'catalog' | 'branch'>(
-    tabParam === 'branch' ? 'branch' : 'catalog',
-  );
+  // Dishes or By branch, kept in the address (?tab=branch) so a reload stays there
+  const [viewMode, setViewMode] = useUrlTab('tab', ['catalog', 'branch'] as const, 'catalog');
 
   // Other pages link here with ?restaurantId= (and sometimes &branchId=):
   // apply them once to the shared top-bar choice, then drop them from the URL
@@ -102,13 +101,6 @@ export const MenuPage: React.FC = () => {
   const [editingDish, setEditingDish] = useState<Product | null>(null);
   const [deletingDish, setDeletingDish] = useState<Product | null>(null);
 
-  // Synchronize branch from URL if present
-  useEffect(() => {
-    if (tabParam === 'branch') {
-      setViewMode('branch');
-    }
-  }, [tabParam]);
-
   // Fetch Categories & Dishes for active restaurant
   const {
     categories,
@@ -140,7 +132,6 @@ export const MenuPage: React.FC = () => {
 
   const handleSwitchMode = (mode: 'catalog' | 'branch') => {
     setViewMode(mode);
-    setSearchParams({ tab: mode });
     if (mode === 'catalog') {
       refetchProducts();
     }

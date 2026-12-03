@@ -61,6 +61,9 @@ let OrdersGateway = class OrdersGateway {
             void client.leave(`branch:${branchId}`);
         }
     }
+    emitNotification(restaurantId, notification) {
+        this.server?.to(`restaurant:${restaurantId}`).emit('notification:new', { restaurantId, ...notification });
+    }
     emitAiImagesUpdated(restaurantId, summary) {
         this.server?.to(`restaurant:${restaurantId}`).emit('ai-images:updated', { restaurantId, ...summary });
     }

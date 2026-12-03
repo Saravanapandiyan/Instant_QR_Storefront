@@ -161,6 +161,11 @@ let PushService = PushService_1 = class PushService {
         }
         return [...ids];
     }
+    async notifyUsers(userIds, payload) {
+        if (!this.messaging)
+            return;
+        await this.sendToUsers(userIds, { ...payload, audience: 'staff' });
+    }
     async sendToUsers(userIds, payload) {
         if (!userIds.length)
             return;

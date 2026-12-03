@@ -22,6 +22,7 @@ import {
   Store,
   MapPin,
   ChevronRight,
+  TrendingUp,
 } from 'lucide-react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { Button, toast } from '../../components/ui';
@@ -36,10 +37,12 @@ import { InstagramQRModal } from '../branches/components/InstagramQRModal';
 import { ThermalReceiptModal } from '../orders/components/ThermalReceiptModal';
 import { QuickSetupWizard } from '../quick-setup/QuickSetupWizard';
 import { getProducts, getCategories } from '../menu/api/menu-api';
+import { getOwnerSocket } from '../../lib/socket';
 import { ordersApi, type Order } from '../orders/api/ordersApi';
 import { useEncryptedBranchTokens } from '../../lib/urls';
 import { ROUTES } from '../../constants/routes';
 import type { Branch } from '@instant-qr/shared-types';
+import { tableLabel } from '../../lib/utils';
 
 function isLocalToday(isoDate: string): boolean {
   const d = new Date(isoDate);
@@ -49,6 +52,13 @@ function isLocalToday(isoDate: string): boolean {
     d.getMonth() === now.getMonth() &&
     d.getDate() === now.getDate()
   );
+}
+
+function isLocalYesterday(isoDate: string): boolean {
+  const d = new Date(isoDate);
+  const y = new Date();
+  y.setDate(y.getDate() - 1);
+  return d.getFullYear() === y.getFullYear() && d.getMonth() === y.getMonth() && d.getDate() === y.getDate();
 }
 
 export const DashboardPage: React.FC = () => {
@@ -133,28 +143,52 @@ export const DashboardPage: React.FC = () => {
     };
   }, [menuStats, selectedRestaurantId]);
 
-  // Fetch real Orders across all restaurants (polling every 10s for live dashboard updates)
+  // Orders of the restaurant chosen in the top bar. No timer: the list reloads when the server
+  // reports a new or changed order, after a reconnect, and when the owner comes back to the tab.
   const canViewOrders = can('orders', 'view');
   const { data: allOrders = [], isLoading: isOrdersLoading } = useQuery({
-    queryKey: ['overview-orders', user?.id, restaurantIdsKey],
-    enabled: restaurants.length > 0 && canViewOrders && !!user?.id,
-    refetchInterval: 10000,
+    queryKey: ['overview-orders', user?.id, selectedRestaurantId],
+    enabled: Boolean(selectedRestaurantId) && canViewOrders && !!user?.id,
     queryFn: async () => {
-      const responses = await Promise.all(
-        restaurants.map((rest) =>
-          ordersApi
-            .getOrders(rest.id)
-            .catch(() => ({
-              counts: { all: 0, pending: 0, preparing: 0, ready: 0, completed: 0, cancelled: 0 },
-              orders: [] as Order[],
-            })),
-        ),
+      const res = await ordersApi.getOrders(selectedRestaurantId).catch(() => ({ orders: [] as Order[] }));
+      return [...(res.orders || [])].sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
       );
-      return responses
-        .flatMap((res) => res.orders || [])
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     },
   });
+
+  useEffect(() => {
+    if (!selectedRestaurantId || !canViewOrders) return;
+    const socket = getOwnerSocket();
+    let timer = 0;
+    // Several events often arrive together (accept, pay, prepare): reload once
+    const reload = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        void queryClient.invalidateQueries({ queryKey: ['overview-orders'] });
+      }, 600);
+    };
+    const join = () => socket.emit('join:restaurant', { restaurantId: selectedRestaurantId });
+    const onReconnect = () => {
+      join();
+      reload();
+    };
+    const onVisible = () => document.visibilityState === 'visible' && reload();
+    join();
+    socket.on('order:created', reload);
+    socket.on('order:updated', reload);
+    socket.on('connect', onReconnect);
+    window.addEventListener('instadine:orders_updated', reload);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearTimeout(timer);
+      socket.off('order:created', reload);
+      socket.off('order:updated', reload);
+      socket.off('connect', onReconnect);
+      window.removeEventListener('instadine:orders_updated', reload);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [selectedRestaurantId, canViewOrders, queryClient]);
 
   const { getBranchStorefrontHref, getBranchDisplayPath } = useEncryptedBranchTokens(
     branches.map((b) => b.slug),
@@ -200,6 +234,30 @@ export const DashboardPage: React.FC = () => {
     }
     return list;
   }, [allOrders, selectedRestaurantId, selectedBranchId]);
+
+  // Phones: extra figures for today's cards (from orders already loaded)
+  const phoneInsights = useMemo(() => {
+    const today = filteredOrders.filter((o) => isLocalToday(o.createdAt));
+    const notCancelled = filteredOrders.filter((o) => o.status !== 'CANCELLED');
+    const todayValid = today.filter((o) => o.status !== 'CANCELLED');
+    const yesterday = notCancelled.filter((o) => isLocalYesterday(o.createdAt));
+    const sum = (list: Order[]) => list.reduce((acc, o) => acc + Number(o.totalAmount || 0), 0);
+    const todaySales = sum(todayValid);
+    const yesterdaySales = sum(yesterday);
+    const unpaid = todayValid.filter((o) => o.paymentStatus !== 'PAID');
+    return {
+      salesChange: yesterdaySales > 0 ? Math.round(((todaySales - yesterdaySales) / yesterdaySales) * 100) : null,
+      averageOrder: todayValid.length ? todaySales / todayValid.length : 0,
+      itemsSold: todayValid.reduce(
+        (acc, o) => acc + ((o.items || []) as any[]).reduce((n, item) => n + Number(item.quantity || 0), 0),
+        0,
+      ),
+      unpaidAmount: sum(unpaid),
+      unpaidCount: unpaid.length,
+      cancelled: today.filter((o) => o.status === 'CANCELLED').length,
+    };
+  }, [filteredOrders]);
+
 
   // Compute wired metrics
   const {
@@ -606,9 +664,9 @@ export const DashboardPage: React.FC = () => {
           <div className={allStepsComplete ? 'lg:col-span-3 space-y-6' : 'lg:col-span-2 space-y-6'}>
             {/* Phones: today's figures first, then the live orders */}
             <div className="md:hidden space-y-3">
-              <div className="rounded-2xl border border-border bg-surface p-3">
-                <div className="flex items-center justify-between gap-2 mb-2.5">
-                  <h2 className="text-sm font-bold text-text">Today</h2>
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <h2 className="text-base font-bold text-text">Today</h2>
                   <button
                     type="button"
                     onClick={() => navigate(ROUTES.BILLING)}
@@ -619,60 +677,61 @@ export const DashboardPage: React.FC = () => {
                     {typeof creditRestaurant?.creditBalance === 'number' ? `${creditRestaurant.creditBalance} credits` : 'Credits'}
                   </button>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-2 gap-2.5">
                   {[
                     { label: 'Orders', value: String(todayOrdersCount), icon: ShoppingBag, tone: 'bg-primary/10 text-primary' },
                     { label: 'In progress', value: String(todayActiveQueueCount), icon: ChefHat, tone: 'bg-orange-500/10 text-orange-600' },
-                    { label: 'Sales', value: formatPrice(todayVolume), icon: Coins, tone: 'bg-amber-500/10 text-amber-600' },
+                    {
+                      label: 'Sales',
+                      value: formatPrice(todayVolume),
+                      icon: Coins,
+                      tone: 'bg-amber-500/10 text-amber-600',
+                      note:
+                        phoneInsights.salesChange === null
+                          ? undefined
+                          : `${phoneInsights.salesChange >= 0 ? '▲' : '▼'} ${Math.abs(phoneInsights.salesChange)}% vs yesterday`,
+                      noteTone: (phoneInsights.salesChange ?? 0) >= 0 ? 'text-emerald-600' : 'text-danger',
+                    },
                     { label: 'Dine-in orders', value: String(todayDineInCount), icon: Utensils, tone: 'bg-sky-500/10 text-sky-600' },
                     { label: 'Cash collected', value: formatPrice(todayCashCollected), icon: Banknote, tone: 'bg-emerald-500/10 text-emerald-600' },
                     { label: 'UPI / online', value: formatPrice(todayOnlineCollected), icon: Smartphone, tone: 'bg-indigo-500/10 text-indigo-500' },
+                    { label: 'Average order', value: formatPrice(phoneInsights.averageOrder), icon: TrendingUp, tone: 'bg-teal-500/10 text-teal-600' },
+                    { label: 'Items sold', value: String(phoneInsights.itemsSold), icon: UtensilsCrossed, tone: 'bg-rose-500/10 text-rose-500' },
+                    {
+                      label: 'Not paid yet',
+                      value: formatPrice(phoneInsights.unpaidAmount),
+                      icon: Clock,
+                      tone: 'bg-yellow-500/10 text-yellow-600',
+                      note: phoneInsights.unpaidCount ? `${phoneInsights.unpaidCount} ${phoneInsights.unpaidCount === 1 ? 'order' : 'orders'}` : undefined,
+                      noteTone: 'text-muted',
+                    },
+                    { label: 'Cancelled', value: String(phoneInsights.cancelled), icon: XCircle, tone: 'bg-red-500/10 text-red-500' },
                   ].map((tile) => {
                     const Icon = tile.icon;
                     return (
-                      <div key={tile.label} className="rounded-xl bg-surface-2 p-2.5 min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 ${tile.tone}`}>
-                            <Icon size={14} />
+                      <div key={tile.label} className="rounded-2xl border border-border bg-surface p-3.5 min-w-0 min-h-[104px] flex flex-col justify-between gap-2">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-muted leading-tight">{tile.label}</span>
+                          <span className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${tile.tone}`}>
+                            <Icon size={18} />
                           </span>
-                          <span className="text-[11px] text-muted leading-tight">{tile.label}</span>
-                        </div>
-                        {/* The number gets the full width of the tile, so it is never cut off */}
-                        <div className="mt-1.5 text-[17px] font-bold text-text leading-tight tabular-nums break-all">{tile.value}</div>
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block text-xl font-bold text-text leading-tight tabular-nums break-all">{tile.value}</span>
+                          {'note' in tile && tile.note && (
+                            <span className={`block text-[10px] font-semibold leading-tight mt-0.5 ${tile.noteTone}`}>{tile.note}</span>
+                          )}
+                        </span>
                       </div>
                     );
                   })}
                 </div>
               </div>
-              <div className="rounded-2xl border border-border bg-surface divide-y divide-border overflow-hidden">
-                {[
-                  { label: 'Menu', detail: `${totalDishes} ${totalDishes === 1 ? 'dish' : 'dishes'} · ${totalCategories} ${totalCategories === 1 ? 'category' : 'categories'}`, icon: UtensilsCrossed, to: ROUTES.MENU },
-                  { label: 'Branches', detail: `${activeBranchesCount} of ${filteredBranches.length} active`, icon: Store, to: ROUTES.BRANCHES },
-                ].map((row) => {
-                  const Icon = row.icon;
-                  return (
-                    <button
-                      key={row.label}
-                      type="button"
-                      onClick={() => navigate(row.to)}
-                      className="w-full flex items-center gap-3 px-3 min-h-14 text-left cursor-pointer hover:bg-surface-2"
-                    >
-                      <span className="w-9 h-9 rounded-lg bg-surface-2 text-primary flex items-center justify-center shrink-0">
-                        <Icon size={18} />
-                      </span>
-                      <span className="flex-1 min-w-0">
-                        <span className="block text-sm font-semibold text-text">{row.label}</span>
-                        <span className="block text-xs text-muted truncate">{row.detail}</span>
-                      </span>
-                      <ChevronRight size={18} className="text-muted shrink-0" />
-                    </button>
-                  );
-                })}
-              </div>
+
             </div>
 
-            {/* 1) Live Orders Card (Today Only) */}
-            <div className="p-5 rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(28,25,23,0.04)] dark:shadow-none">
+            {/* 1) Live Orders Card (Today Only): larger screens; phones use Live Orders */}
+            <div className="hidden md:block p-5 rounded-[12px] border border-border bg-surface shadow-[0_1px_2px_rgba(28,25,23,0.04)] dark:shadow-none">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-success animate-pulse shrink-0" />
@@ -733,7 +792,7 @@ export const DashboardPage: React.FC = () => {
                             {renderOrderStatusPill(order.status)}
                             {order.tableNumber && (
                               <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-primary-soft text-primary-soft-text">
-                                Table {order.tableNumber}
+                                {tableLabel(order.tableNumber)}
                               </span>
                             )}
                             <span className="text-[11px] font-medium text-muted">
@@ -857,8 +916,8 @@ export const DashboardPage: React.FC = () => {
               )}
             </div>
 
-            {/* 2) Your Branches Section (Max 2 Rows, Full Width when checklist hidden, No QR thumbnail) */}
-            <div className="space-y-3.5">
+            {/* 2) Your Branches Section: larger screens; phones use the Branches page */}
+            <div className="hidden md:block space-y-3.5">
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-semibold text-text tracking-tight">
                   Your branches {restaurants.length > 1 || selectedBranchId !== 'ALL' ? `(${filteredBranches.length})` : ''}

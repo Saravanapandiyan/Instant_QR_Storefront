@@ -98,6 +98,11 @@ export class OrdersGateway {
     }
   }
 
+  /** A new bell notification for a restaurant (the portal reloads its list) */
+  emitNotification(restaurantId: string, notification: { id: string; type: string; audience: string; branchId?: string | null }) {
+    this.server?.to(`restaurant:${restaurantId}`).emit('notification:new', { restaurantId, ...notification });
+  }
+
   emitAiImagesUpdated(restaurantId: string, summary: { done: number; failed: number }) {
     this.server?.to(`restaurant:${restaurantId}`).emit('ai-images:updated', { restaurantId, ...summary });
   }

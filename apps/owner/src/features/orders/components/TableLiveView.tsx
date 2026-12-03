@@ -13,6 +13,8 @@ import {
   AlertCircle,
   Plus,
   Palette,
+  ChevronDown,
+  Store,
 } from 'lucide-react';
 import { branchesApi } from '../../branches/api/branchesApi';
 import type { Branch, RestaurantTable } from '@instant-qr/shared-types';
@@ -24,12 +26,42 @@ import { getOwnerSocket } from '../../../lib/socket';
 interface TableLiveViewProps {
   branch: Branch;
   onSelectOrder: (orderId: string) => void;
+  /** When the top bar shows all outlets: which outlet's floor plan to show, picked in the header */
+  outletOptions?: { id: string; name: string }[];
+  onChangeOutlet?: (branchId: string) => void;
+  /** Phones: show the outlet's name above its tables (only useful when several outlets are listed) */
+  showOutletName?: boolean;
 }
 
 export const TableLiveView: React.FC<TableLiveViewProps> = ({
   branch,
   onSelectOrder,
+  outletOptions,
+  onChangeOutlet,
+  showOutletName = false,
 }) => {
+  const canSwitchOutlet = Boolean(onChangeOutlet && outletOptions && outletOptions.length > 1);
+  // The outlet name, or a dropdown of outlets when the floor plan can be switched
+  const outletTitle = (className: string) =>
+    canSwitchOutlet ? (
+      <span className="relative inline-flex items-center min-w-0 max-w-full">
+        <select
+          aria-label="Floor plan outlet"
+          value={branch.id}
+          onChange={(e) => onChangeOutlet!(e.target.value)}
+          className={`${className} appearance-none bg-transparent pr-6 truncate cursor-pointer focus:outline-none max-w-full`}
+        >
+          {outletOptions!.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.name}
+            </option>
+          ))}
+        </select>
+        <ChevronDown className="w-4 h-4 text-muted absolute right-0 pointer-events-none" />
+      </span>
+    ) : (
+      <span className={`${className} truncate`}>{branch.name}</span>
+    );
   const { formatPrice } = useCurrencyStore();
   const [tables, setTables] = useState<RestaurantTable[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -117,31 +149,14 @@ export const TableLiveView: React.FC<TableLiveViewProps> = ({
 
   return (
     <div className="space-y-2.5 sm:space-y-5 animate-in fade-in duration-150">
-      {/* Phones: branch name and icon actions on one line (refresh is in the top bar) */}
-      <div className="sm:hidden flex items-center gap-2 py-1.5 pr-1.5 pl-3 rounded-xl bg-surface border border-border shadow-xs">
-        <h2 className="flex-1 min-w-0 text-sm font-bold text-text truncate">{branch.name}</h2>
-        <button
-          type="button"
-          onClick={() => {
-            setSelectedTableForStudio(null);
-            setIsStudioOpen(true);
-          }}
-          aria-label="QR Studio: design the QR stand"
-          title="QR Studio"
-          className="w-9 h-9 shrink-0 rounded-lg border border-primary/30 bg-primary/10 text-primary flex items-center justify-center cursor-pointer"
-        >
-          <Palette className="w-[18px] h-[18px]" />
-        </button>
-        <button
-          type="button"
-          onClick={() => setIsQrModalOpen(true)}
-          aria-label="Tables: set up tables and print QR codes"
-          title="Tables"
-          className="w-9 h-9 shrink-0 rounded-lg bg-primary text-on-primary flex items-center justify-center cursor-pointer"
-        >
-          <QrCode className="w-[18px] h-[18px]" />
-        </button>
-      </div>
+      {/* Phones: the outlet's name, only when several outlets are listed one after another.
+          Table setup and QR design are on the Branches page. */}
+      {showOutletName && (
+        <h2 className="sm:hidden flex items-center gap-2 px-1 pt-1 text-base font-bold text-text">
+          <Store className="w-4 h-4 text-primary shrink-0" />
+          <span className="min-w-0 flex">{outletTitle('text-base font-bold text-text')}</span>
+        </h2>
+      )}
 
       {/* Floor Plan Header & KPI Stats */}
       <div className="hidden sm:flex p-3 sm:p-5 rounded-2xl bg-surface border border-border shadow-xs flex-col xl:flex-row xl:items-center justify-between gap-3 sm:gap-4">
@@ -156,7 +171,7 @@ export const TableLiveView: React.FC<TableLiveViewProps> = ({
             </span>
           </div>
           <p className="hidden sm:block text-xs text-muted mt-0.5">
-            Real-time table occupancy & open orders for <span className="font-semibold text-text">{branch.name}</span>
+            Real-time table occupancy & open orders for {outletTitle('font-semibold text-text')}
           </p>
         </div>
 

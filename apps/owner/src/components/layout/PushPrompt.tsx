@@ -22,8 +22,16 @@ export const PushPrompt: React.FC = () => {
     if (!['ready', 'blocked', 'install-first'].includes(availability)) return;
     const later = Number(localStorage.getItem(LATER_KEY) || 0);
     if (Date.now() - later < LATER_FOR_MS) return;
-    // Let the page settle first
-    const t = window.setTimeout(() => setOpen(true), 2000);
+    // Let the page settle first, and never cover a new-order alert
+    let t = 0;
+    const tryOpen = () => {
+      if (document.querySelector('[role="alertdialog"]')) {
+        t = window.setTimeout(tryOpen, 5000);
+        return;
+      }
+      setOpen(true);
+    };
+    t = window.setTimeout(tryOpen, 2000);
     return () => window.clearTimeout(t);
   }, [availability, enabled]);
 

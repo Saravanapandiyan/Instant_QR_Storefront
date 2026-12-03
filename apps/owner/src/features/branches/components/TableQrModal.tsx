@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import { branchesApi } from '../api/branchesApi';
 import type { Branch, RestaurantTable } from '@instant-qr/shared-types';
-import { toast } from '../../../components/ui';
+import { Sheet, toast } from '../../../components/ui';
 import {
   getCustomerStorefrontUrl,
   getEncryptedStorefrontUrl,
@@ -618,172 +618,16 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        if (!showAddForm) {
-                          setNewStart(String(nextStartNumber));
-                        }
-                        setShowAddForm(!showAddForm);
+                        setNewStart(String(nextStartNumber));
+                        setShowAddForm(true);
                       }}
-                      className="px-2.5 sm:px-3 py-1.5 rounded-xl border border-border bg-surface-2 text-text hover:bg-surface text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                      className="min-h-10 md:min-h-0 px-2.5 sm:px-3 py-1.5 rounded-xl border border-border bg-surface-2 text-text hover:bg-surface text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
                     >
-                      {showAddForm ? (
-                        <X className="w-3.5 h-3.5 shrink-0" />
-                      ) : (
-                        <Plus className="w-3.5 h-3.5 shrink-0" />
-                      )}
-                      <span>{showAddForm ? 'Cancel' : 'Add Tables'}</span>
+                      <Plus className="w-3.5 h-3.5 shrink-0" />
+                      <span>Add tables</span>
                     </button>
                   </div>
                 </div>
-
-              {/* Add / Bulk Generate Form Drawer */}
-              {showAddForm && (
-                <form
-                  onSubmit={handleCreateTables}
-                  className="px-6 py-4 border-b border-border bg-surface-2/60 space-y-4 animate-in slide-in-from-top-2 duration-150"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-text uppercase tracking-wider">
-                      Generate Table QR Codes
-                    </span>
-                    <div className="inline-flex p-1 rounded-xl bg-surface border border-border text-xs">
-                      <button
-                        type="button"
-                        onClick={() => setIsBulk(true)}
-                        className={`px-2.5 py-1 rounded-lg font-bold transition-all ${
-                          isBulk ? 'bg-primary text-on-primary' : 'text-muted'
-                        }`}
-                      >
-                        Bulk Generate (1..N)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setIsBulk(false)}
-                        className={`px-2.5 py-1 rounded-lg font-bold transition-all ${
-                          !isBulk ? 'bg-primary text-on-primary' : 'text-muted'
-                        }`}
-                      >
-                        Single Table
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                    <div>
-                      <label className="text-[11px] font-bold text-muted block mb-1">Prefix</label>
-                      <input
-                        type="text"
-                        value={newPrefix}
-                        onChange={(e) => setNewPrefix(e.target.value)}
-                        placeholder="Table "
-                        className="w-full px-3 py-1.5 rounded-xl border border-border bg-surface text-text font-medium focus:outline-none focus:ring-1 focus:ring-primary"
-                      />
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between mb-1">
-                        <label className="text-[11px] font-bold text-muted">Start #</label>
-                        <button
-                          type="button"
-                          onClick={() => setNewStart(String(nextStartNumber))}
-                          className="text-[10px] font-bold text-primary hover:underline cursor-pointer"
-                          title={`Use next available #${nextStartNumber}`}
-                        >
-                          Next: #{nextStartNumber}
-                        </button>
-                      </div>
-                      <input
-                        type="number"
-                        min={1}
-                        inputMode="numeric"
-                        value={newStart}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          if (val === '' || /^\d+$/.test(val)) {
-                            setNewStart(val);
-                          }
-                        }}
-                        placeholder={String(nextStartNumber)}
-                        className="w-full px-3 py-1.5 rounded-xl border border-border bg-surface text-text font-medium focus:outline-none focus:ring-1 focus:ring-primary"
-                      />
-                    </div>
-
-                    {isBulk && (
-                      <div>
-                        <label className="text-[11px] font-bold text-muted block mb-1">How Many?</label>
-                        <input
-                          type="number"
-                          min={1}
-                          max={50}
-                          inputMode="numeric"
-                          value={newCount}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            if (val === '' || /^\d+$/.test(val)) {
-                              setNewCount(val);
-                            }
-                          }}
-                          placeholder="1 - 50"
-                          className="w-full px-3 py-1.5 rounded-xl border border-border bg-surface text-text font-medium focus:outline-none focus:ring-1 focus:ring-primary"
-                        />
-                      </div>
-                    )}
-
-                    <div>
-                      <label className="text-[11px] font-bold text-muted block mb-1">Section</label>
-                      <input
-                        type="text"
-                        value={newSection}
-                        onChange={(e) => setNewSection(e.target.value)}
-                        placeholder="Main Room"
-                        className="w-full px-3 py-1.5 rounded-xl border border-border bg-surface text-text font-medium focus:outline-none focus:ring-1 focus:ring-primary"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
-                    <div className="text-[11px]">
-                      {targetNames.length > 0 && newNames.length === 0 ? (
-                        <span className="text-amber-600 font-semibold">
-                          {targetNames[0]}
-                          {targetNames.length > 1 ? ` – ${targetNames[targetNames.length - 1]}` : ''} already exist.
-                          Start from #{nextStartNumber} to add new tables.
-                        </span>
-                      ) : targetNames.length > 0 ? (
-                        <span className="text-muted">
-                          Will create:{' '}
-                          <strong className="text-text">
-                            {targetNames[0]}
-                            {targetNames.length > 1 ? ` – ${targetNames[targetNames.length - 1]}` : ''}
-                          </strong>
-                          {duplicateCount > 0 && (
-                            <span className="text-amber-600 ml-1">({duplicateCount} already exist)</span>
-                          )}
-                        </span>
-                      ) : null}
-                    </div>
-                    <div className="flex items-center justify-end gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setShowAddForm(false)}
-                        className="px-3 py-1.5 rounded-xl border border-border bg-surface text-muted hover:text-text font-semibold text-xs"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="submit"
-                        disabled={isCreating || !newStart || (isBulk && (!newCount || parsedCount < 1))}
-                        className="px-4 py-1.5 rounded-xl bg-primary text-on-primary font-bold text-xs hover:bg-primary-hover shadow-xs disabled:opacity-50"
-                      >
-                        {isCreating
-                          ? 'Generating...'
-                          : isBulk
-                          ? `Generate ${parsedCount} ${parsedCount === 1 ? 'Table' : 'Tables'}`
-                          : 'Create Table'}
-                      </button>
-                    </div>
-                  </div>
-                </form>
-              )}
 
               {/* Tables Checklist Table & Mobile Cards */}
               <div>
@@ -2138,6 +1982,227 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
         </div>,
         document.body
       )}
+
+      {/* Add tables: its own pop-up (bottom sheet on phones) */}
+      <Sheet
+        isOpen={showAddForm}
+        onClose={() => !isCreating && setShowAddForm(false)}
+        title="Add tables"
+        size="sm"
+        footer={
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowAddForm(false)}
+              className="flex-1 min-h-11 rounded-xl border border-border bg-surface text-sm font-semibold text-text cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="add-tables-form"
+              disabled={isCreating || !newStart || newNames.length === 0}
+              className="flex-[2] min-h-11 rounded-xl bg-primary text-on-primary text-sm font-bold hover:bg-primary-hover disabled:opacity-50 cursor-pointer"
+            >
+              {isCreating
+                ? 'Adding…'
+                : newNames.length === 0
+                  ? 'Nothing new to add'
+                  : `Add ${newNames.length} ${newNames.length === 1 ? 'table' : 'tables'}`}
+            </button>
+          </div>
+        }
+      >
+        <form id="add-tables-form" onSubmit={handleCreateTables} className="space-y-5 text-sm">
+          {/* Several or one */}
+          <div role="radiogroup" aria-label="How many tables" className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-surface-2 border border-border">
+            {[
+              { bulk: true, label: 'Several tables' },
+              { bulk: false, label: 'One table' },
+            ].map((opt) => (
+              <button
+                key={opt.label}
+                type="button"
+                role="radio"
+                aria-checked={isBulk === opt.bulk}
+                onClick={() => setIsBulk(opt.bulk)}
+                className={`min-h-10 rounded-lg text-sm font-bold cursor-pointer transition-colors ${
+                  isBulk === opt.bulk ? 'bg-surface text-text shadow-xs border border-border' : 'text-muted'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {isBulk && (
+            <div className="space-y-2">
+              <label htmlFor="add-count" className="block text-xs font-bold text-text">
+                How many tables?
+              </label>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="One less"
+                  onClick={() => setNewCount(String(Math.max(1, (parseInt(newCount, 10) || 1) - 1)))}
+                  className="w-11 h-11 rounded-xl border border-border bg-surface text-lg font-bold text-text cursor-pointer"
+                >
+                  −
+                </button>
+                <input
+                  id="add-count"
+                  type="number"
+                  min={1}
+                  max={50}
+                  inputMode="numeric"
+                  value={newCount}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === '' || /^\d+$/.test(val)) setNewCount(val);
+                  }}
+                  className="w-20 h-11 rounded-xl border border-border bg-surface text-center text-lg font-bold text-text focus:outline-none focus:border-primary"
+                />
+                <button
+                  type="button"
+                  aria-label="One more"
+                  onClick={() => setNewCount(String(Math.min(50, (parseInt(newCount, 10) || 0) + 1)))}
+                  className="w-11 h-11 rounded-xl border border-border bg-surface text-lg font-bold text-text cursor-pointer"
+                >
+                  +
+                </button>
+                <div className="flex items-center gap-1.5 ml-auto">
+                  {[2, 4, 6, 10].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setNewCount(String(n))}
+                      className={`w-9 h-9 rounded-lg text-xs font-bold cursor-pointer border ${
+                        parsedCount === n ? 'border-primary bg-primary/10 text-primary' : 'border-border text-muted'
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="text-[11px] text-muted">Up to 50 at a time.</p>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <label htmlFor="add-prefix" className="block text-xs font-bold text-text">
+                Name
+              </label>
+              <input
+                id="add-prefix"
+                type="text"
+                value={newPrefix}
+                onChange={(e) => setNewPrefix(e.target.value)}
+                placeholder="Table"
+                className="w-full h-11 px-3 rounded-xl border border-border bg-surface text-text font-medium focus:outline-none focus:border-primary"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="add-start" className="block text-xs font-bold text-text">
+                {isBulk ? 'Start numbering at' : 'Number'}
+              </label>
+              <input
+                id="add-start"
+                type="number"
+                min={1}
+                inputMode="numeric"
+                value={newStart}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '' || /^\d+$/.test(val)) setNewStart(val);
+                }}
+                placeholder={String(nextStartNumber)}
+                className="w-full h-11 px-3 rounded-xl border border-border bg-surface text-text font-medium focus:outline-none focus:border-primary"
+              />
+            </div>
+          </div>
+          {String(nextStartNumber) !== newStart && (
+            <button
+              type="button"
+              onClick={() => setNewStart(String(nextStartNumber))}
+              className="-mt-3 min-h-8 text-xs font-semibold text-primary hover:underline cursor-pointer"
+            >
+              Use the next free number ({nextStartNumber})
+            </button>
+          )}
+
+          <div className="space-y-1.5">
+            <label htmlFor="add-section" className="block text-xs font-bold text-text">
+              Area
+            </label>
+            {sections.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {sections.map((sec) => (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() => setNewSection(sec)}
+                    aria-pressed={newSection === sec}
+                    className={`min-h-9 px-3 rounded-full text-xs font-semibold cursor-pointer border ${
+                      newSection === sec ? 'border-primary bg-primary/10 text-primary' : 'border-border text-text'
+                    }`}
+                  >
+                    {sec}
+                  </button>
+                ))}
+              </div>
+            )}
+            <input
+              id="add-section"
+              type="text"
+              value={newSection}
+              onChange={(e) => setNewSection(e.target.value)}
+              placeholder={sections.length ? 'Or type a new area, e.g. Rooftop' : 'e.g. Main Room, Patio'}
+              className="w-full h-11 px-3 rounded-xl border border-border bg-surface text-text font-medium focus:outline-none focus:border-primary"
+            />
+          </div>
+
+          {/* What will be added */}
+          {targetNames.length > 0 && (
+            <div
+              aria-live="polite"
+              className={`p-3 rounded-xl border text-xs ${
+                newNames.length === 0 ? 'border-amber-500/30 bg-amber-500/10' : 'border-border bg-surface-2'
+              }`}
+            >
+              {newNames.length === 0 ? (
+                <p className="font-semibold text-amber-700 dark:text-amber-300">
+                  {targetNames[0]}
+                  {targetNames.length > 1 ? ` – ${targetNames[targetNames.length - 1]}` : ''}{' '}
+                  {targetNames.length > 1 ? 'already exist' : 'already exists'}. Start at {nextStartNumber} instead.
+                </p>
+              ) : (
+                <>
+                  <p className="text-muted mb-1.5">
+                    Adds{duplicateCount > 0 ? ` ${newNames.length} new` : ''} to {newSection.trim() || 'Main Room'}:
+                  </p>
+                  <div className="flex flex-wrap gap-1">
+                    {newNames.slice(0, 6).map((n) => (
+                      <span key={n} className="px-2 py-0.5 rounded-md bg-surface border border-border font-semibold text-text">
+                        {n}
+                      </span>
+                    ))}
+                    {newNames.length > 6 && (
+                      <span className="px-2 py-0.5 text-muted font-semibold">
+                        … {newNames[newNames.length - 1]}
+                      </span>
+                    )}
+                  </div>
+                  {duplicateCount > 0 && (
+                    <p className="mt-1.5 text-amber-700 dark:text-amber-300">{duplicateCount} already exist and are skipped.</p>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+        </form>
+      </Sheet>
     </>
     </QrBrandingProvider>
   );

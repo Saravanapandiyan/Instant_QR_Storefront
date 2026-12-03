@@ -40,6 +40,12 @@ export declare class PushService implements OnModuleInit {
     notifyKitchen(order: OrderForPush): Promise<void>;
     notifyCustomer(order: OrderForPush): Promise<void>;
     private recipients;
+    notifyUsers(userIds: string[], payload: {
+        title: string;
+        body: string;
+        link: string;
+        tag: string;
+    }): Promise<void>;
     private sendToUsers;
     private send;
     private cleanToken;

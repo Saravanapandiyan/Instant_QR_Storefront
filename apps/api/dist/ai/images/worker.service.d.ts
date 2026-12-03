@@ -6,6 +6,7 @@ import { AiImageConfig, AiImageConfigService } from './ai-image-config.service';
 import { ImageCreditsService } from './image-credits.service';
 import { ProviderRegistry } from './providers/registry';
 import { ImageRouterService } from './router.service';
+import { NotificationsService } from '../../notifications/notifications.service';
 export declare function backoffMs(config: AiImageConfig, attempt: number, retryAfterMs?: number): number;
 export declare class AiImageWorkerService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma;
@@ -15,10 +16,11 @@ export declare class AiImageWorkerService implements OnModuleInit, OnModuleDestr
     private readonly credits;
     private readonly router;
     private readonly registry;
+    private readonly notifications?;
     private readonly logger;
     private timers;
     private cycling;
-    constructor(prisma: PrismaService, storage: StorageService, gateway: OrdersGateway, configService: AiImageConfigService, credits: ImageCreditsService, router: ImageRouterService, registry: ProviderRegistry);
+    constructor(prisma: PrismaService, storage: StorageService, gateway: OrdersGateway, configService: AiImageConfigService, credits: ImageCreditsService, router: ImageRouterService, registry: ProviderRegistry, notifications?: NotificationsService | undefined);
     onModuleInit(): void;
     onModuleDestroy(): void;
     kick(): void;

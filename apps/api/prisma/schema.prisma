@@ -66,6 +66,7 @@ model User {
   staffProfiles     StaffMember[]
   loginHandoffs     LoginHandoff[]
   pushDevices       PushDevice[]
+  notificationSeen  NotificationSeen[]
   deletedUsers      User[]       @relation("UserDeleter")
   deletedByUser     User?        @relation("UserDeleter", fields: [deletedBy], references: [id])
 
@@ -244,6 +245,7 @@ model Order {
   estimatedReadyAt DateTime?      // Target timestamp for readiness
   cancelReason    String?
   cancelledAt     DateTime?
+  waitingNotifiedAt DateTime?     // set once the "order still waiting" notification was sent
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
@@ -570,4 +572,33 @@ model OrderPushWatch {
   @@unique([orderId, token])
   @@index([orderId])
   @@map("order_push_watches")
+}
+
+// What the bell in the owner portal lists, per restaurant
+model Notification {
+  id           String   @id @default(uuid())
+  restaurantId String
+  branchId     String?
+  type         String   // ORDER_WAITING, CREDITS_LOW, CREDITS_EXHAUSTED, AI_PHOTOS_DONE, AI_PHOTOS_FAILED
+  audience     String   // orders | billing | menu: who may see it
+  title        String
+  body         String
+  link         String   // page in the owner portal, e.g. /orders
+  createdAt    DateTime @default(now())
+
+  @@index([restaurantId, createdAt])
+  @@map("notifications")
+}
+
+// When each person last opened the bell for a restaurant (everything newer is unread)
+model NotificationSeen {
+  id           String   @id @default(uuid())
+  userId       String
+  restaurantId String
+  seenAt       DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, restaurantId])
+  @@map("notification_seen")
 }

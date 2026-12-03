@@ -11,7 +11,7 @@ export const SoundBlockedBanner: React.FC<{ show: boolean }> = ({ show }) => {
   const status = useAudioStatus();
   if (!show || status !== 'blocked') return null;
   return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[95] max-w-[92vw]">
+    <div className="fixed top-16 md:top-auto md:bottom-4 left-1/2 -translate-x-1/2 z-[95] max-w-[92vw]">
       <button
         type="button"
         onClick={async () => {

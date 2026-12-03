@@ -99,7 +99,7 @@ export const ScopePicker: React.FC<{ variant: 'icon' | 'inline' }> = ({ variant 
         <div
           role="dialog"
           aria-label="Show data for"
-          className="absolute right-0 top-full mt-2 w-[min(18rem,calc(100vw-1.5rem))] rounded-2xl border border-border bg-surface shadow-2xl p-3 space-y-3 z-50"
+          className="fixed left-3 right-3 top-[3.75rem] sm:left-auto sm:right-4 sm:w-80 rounded-2xl border border-border bg-surface shadow-2xl p-3 space-y-3 z-50"
         >
           {hasRestaurantChoice && (
             <label className="block space-y-1">

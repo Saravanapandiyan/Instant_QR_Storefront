@@ -16,3 +16,13 @@ export function getMediaUrl(path?: string | null): string | null {
   }
   return `${serverOrigin}/uploads/${cleanPath}`;
 }
+
+/**
+ * How to show an order's table: names such as "Table 12" or "Patio 3" as they are,
+ * bare numbers as "Table 12", and "Table -" when none was given.
+ */
+export function tableLabel(tableNumber?: string | null): string {
+  const name = (tableNumber || '').trim();
+  if (!name) return 'Table -';
+  return /^\d+$/.test(name) ? `Table ${name}` : name;
+}

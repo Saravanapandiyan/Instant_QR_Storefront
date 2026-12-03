@@ -19,8 +19,9 @@ export function useAiImageJobs(restaurantId?: string, active = true) {
     queryKey: ['ai-image-jobs', restaurantId || 'all'],
     queryFn: () => aiImagesApi.jobs(restaurantId),
     enabled: active,
-    // Backup for a missed live update while photos are being made
-    refetchInterval: (query) => (query.state.data?.pendingProductIds.length ? 20_000 : false),
+    // Live updates come over the socket. This slow check only covers a missed event while
+    // photos are still being made (Gemini batches can take hours), and stops when none are left.
+    refetchInterval: (query) => (query.state.data?.pendingProductIds.length ? 120_000 : false),
   }).data;
 
   // When photos finish, reload the dishes so the new pictures appear without a page refresh
@@ -51,11 +52,16 @@ export function useAiImageEvents(restaurantIds: string[]) {
       void queryClient.invalidateQueries(); // dishes and job status
     };
 
+    // After a reconnect, rejoin and check at once instead of waiting for the slow check
+    const onReconnect = () => {
+      join();
+      void queryClient.invalidateQueries({ queryKey: ['ai-image-jobs'] });
+    };
     join();
-    socket.on('connect', join);
+    socket.on('connect', onReconnect);
     socket.on('ai-images:updated', handle);
     return () => {
-      socket.off('connect', join);
+      socket.off('connect', onReconnect);
       socket.off('ai-images:updated', handle);
     };
   }, [key]);

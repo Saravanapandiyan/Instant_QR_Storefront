@@ -102,6 +102,10 @@ server {
         try_files \$uri \$uri/ /index.html;
     }
 
+    # "/owner" and "/admin" without the slash go to the app ("/owner/", "/admin/")
+    location = /owner { return 301 /owner/\$is_args\$args; }
+    location = /admin { return 301 /admin/\$is_args\$args; }
+
     # Restaurant Owner Portal
     location /owner {
         alias ${APP_DIR}/apps/owner/dist;

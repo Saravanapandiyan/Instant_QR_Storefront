@@ -2,12 +2,14 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateOrderDto, UpdateOrderStatusDto, UpdatePaymentStatusDto, UpdatePaymentSettingsDto } from './dto/order.dto';
 import { OrdersGateway } from './orders.gateway';
 import { PushService } from '../push/push.service';
+import { NotificationsService } from '../notifications/notifications.service';
 export declare class OrdersService {
     private readonly prisma;
     private readonly ordersGateway?;
     private readonly push?;
+    private readonly notifications?;
     private readonly logger;
-    constructor(prisma: PrismaService, ordersGateway?: OrdersGateway | undefined, push?: PushService | undefined);
+    constructor(prisma: PrismaService, ordersGateway?: OrdersGateway | undefined, push?: PushService | undefined, notifications?: NotificationsService | undefined);
     private calculateDistanceMeters;
     createOrder(dto: CreateOrderDto, storefrontToken?: string): Promise<{
         message: string;
@@ -68,6 +70,7 @@ export declare class OrdersService {
             estimatedReadyAt: Date | null;
             cancelReason: string | null;
             cancelledAt: Date | null;
+            waitingNotifiedAt: Date | null;
         };
     }>;
     getOrderById(orderId: string): Promise<{
@@ -128,6 +131,7 @@ export declare class OrdersService {
         estimatedReadyAt: Date | null;
         cancelReason: string | null;
         cancelledAt: Date | null;
+        waitingNotifiedAt: Date | null;
     }>;
     getOwnerOrders(restaurantId: string, ownerUserId: string, query?: {
         status?: string;
@@ -188,6 +192,7 @@ export declare class OrdersService {
             estimatedReadyAt: Date | null;
             cancelReason: string | null;
             cancelledAt: Date | null;
+            waitingNotifiedAt: Date | null;
         })[];
     }>;
     getTvBoardOrders(targetId: string): Promise<{
@@ -267,6 +272,7 @@ export declare class OrdersService {
             estimatedReadyAt: Date | null;
             cancelReason: string | null;
             cancelledAt: Date | null;
+            waitingNotifiedAt: Date | null;
         };
     }>;
     updatePaymentStatus(orderId: string, ownerUserId: string, dto: UpdatePaymentStatusDto): Promise<{
@@ -316,6 +322,7 @@ export declare class OrdersService {
             estimatedReadyAt: Date | null;
             cancelReason: string | null;
             cancelledAt: Date | null;
+            waitingNotifiedAt: Date | null;
         };
     }>;
     getPaymentSettings(restaurantId: string, ownerUserId: string): Promise<{

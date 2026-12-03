@@ -21,6 +21,12 @@ export declare class OrdersGateway {
     handleLeaveBranch(client: Socket, payload: string | {
         branchId?: string;
     }): void;
+    emitNotification(restaurantId: string, notification: {
+        id: string;
+        type: string;
+        audience: string;
+        branchId?: string | null;
+    }): void;
     emitAiImagesUpdated(restaurantId: string, summary: {
         done: number;
         failed: number;

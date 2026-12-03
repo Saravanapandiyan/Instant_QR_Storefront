@@ -62,6 +62,7 @@ export declare class OrdersController {
             estimatedReadyAt: Date | null;
             cancelReason: string | null;
             cancelledAt: Date | null;
+            waitingNotifiedAt: Date | null;
         };
     }>;
     getTvBoardOrders(targetId: string): Promise<{
@@ -141,6 +142,7 @@ export declare class OrdersController {
         estimatedReadyAt: Date | null;
         cancelReason: string | null;
         cancelledAt: Date | null;
+        waitingNotifiedAt: Date | null;
     }>;
     getOwnerOrders(restaurantId: string, user: any, status?: string, branchId?: string, startDate?: string, endDate?: string): Promise<{
         counts: {
@@ -196,6 +198,7 @@ export declare class OrdersController {
             estimatedReadyAt: Date | null;
             cancelReason: string | null;
             cancelledAt: Date | null;
+            waitingNotifiedAt: Date | null;
         })[];
     }>;
     updateOrderStatus(id: string, user: any, dto: UpdateOrderStatusDto): Promise<{
@@ -256,6 +259,7 @@ export declare class OrdersController {
             estimatedReadyAt: Date | null;
             cancelReason: string | null;
             cancelledAt: Date | null;
+            waitingNotifiedAt: Date | null;
         };
     }>;
     updatePaymentStatus(id: string, user: any, dto: UpdatePaymentStatusDto): Promise<{
@@ -305,6 +309,7 @@ export declare class OrdersController {
             estimatedReadyAt: Date | null;
             cancelReason: string | null;
             cancelledAt: Date | null;
+            waitingNotifiedAt: Date | null;
         };
     }>;
     getPaymentSettings(restaurantId: string, user: any): Promise<{

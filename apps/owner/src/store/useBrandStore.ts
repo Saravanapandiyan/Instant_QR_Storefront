@@ -1,4 +1,39 @@
 import { create } from 'zustand';
+
+const FAVICON_KEY = 'instadine-favicon';
+
+/**
+ * Points every tab icon of the page at one image. The page lists several built-in icons
+ * (svg, png, ico); changing only one of them lets the browser keep showing another.
+ * Apple home-screen icons are left alone (they must be PNG).
+ */
+function applyFavicon(url: string | null) {
+  if (typeof document === 'undefined') return;
+  if (!url) {
+    localStorage.removeItem(FAVICON_KEY);
+    return;
+  }
+  const type = /\.svg(\?|$)/i.test(url) ? 'image/svg+xml' : /\.ico(\?|$)/i.test(url) ? 'image/x-icon' : 'image/png';
+  document.querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="shortcut icon"]').forEach((link) => link.remove());
+  const link = document.createElement('link');
+  link.rel = 'icon';
+  link.type = type;
+  link.href = url;
+  document.head.appendChild(link);
+  try {
+    localStorage.setItem(FAVICON_KEY, url);
+  } catch {
+    // ignore
+  }
+}
+
+// Show last visit's icon straight away instead of flashing the built-in one
+try {
+  const remembered = typeof localStorage !== 'undefined' ? localStorage.getItem(FAVICON_KEY) : null;
+  if (remembered) applyFavicon(remembered);
+} catch {
+  // ignore
+}
 import { persist } from 'zustand/middleware';
 
 export interface PlatformBranding {
@@ -71,16 +106,8 @@ export const useBrandStore = create<BrandState>()(
                 document.title = `${resolvedTitle} Owner`;
               }
 
-              // Update favicon if provided
-              if (data.faviconUrl) {
-                let link: HTMLLinkElement | null = document.querySelector("link[rel*='icon']");
-                if (!link) {
-                  link = document.createElement('link');
-                  link.rel = 'icon';
-                  document.head.appendChild(link);
-                }
-                link.href = data.faviconUrl;
-              }
+              // Tab icon: the favicon set in the admin panel, otherwise the same logo as the sidebar
+              applyFavicon(data.faviconUrl || resolvedLogo);
             }
 
             set((state) => ({

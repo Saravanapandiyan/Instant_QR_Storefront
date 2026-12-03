@@ -38,6 +38,8 @@ import {
   playOrderChimeOnce,
   setSoundMuted,
 } from '../../lib/audioAlert';
+import { useUrlTab } from '../../hooks/useUrlTab';
+import { tableLabel } from '../../lib/utils';
 
 export const KdsPage: React.FC = () => {
   const navigate = useNavigate();
@@ -54,7 +56,8 @@ export const KdsPage: React.FC = () => {
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [isMuted, setIsMuted] = useSoundMuted();
   const [now, setNow] = useState<number>(Date.now());
-  const [activeTab, setActiveTab] = useState<'COOKING' | 'READY'>('COOKING');
+  // Kept in the address so a reload stays on Cooking or Ready
+  const [activeTab, setActiveTab] = useUrlTab('tab', ['COOKING', 'READY'] as const, 'COOKING');
   const [viewMode, setViewMode] = useState<'rows' | 'cards'>('rows');
   // Phones always get cards: the one-line rows layout cuts off the timer on a narrow screen
   const isMobile = useIsMobile();
@@ -560,7 +563,7 @@ const KitchenOrderTicket: React.FC<KitchenOrderTicketProps> = ({
             {isDineIn && (
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-surface border border-border text-xs font-bold shrink-0">
                 <Utensils className="w-3 h-3 text-primary" />
-                <span>Table {order.tableNumber || '-'}</span>
+                <span>{tableLabel(order.tableNumber)}</span>
               </span>
             )}
             <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border ${order.paymentMethod === 'UPI' ? 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20' : 'bg-surface border-border text-muted'}`}>
@@ -702,7 +705,7 @@ const KitchenOrderTicket: React.FC<KitchenOrderTicketProps> = ({
           {isDineIn && (
             <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-primary/25 bg-primary/10 text-primary font-bold text-xs shadow-2xs">
               <Utensils className="w-3.5 h-3.5" />
-              <span>Table {order.tableNumber || '-'}</span>
+              <span>{tableLabel(order.tableNumber)}</span>
             </div>
           )}
         </div>
@@ -804,7 +807,7 @@ const ReadyOrderTicket: React.FC<ReadyOrderTicketProps> = ({
             {isDineIn && (
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-white/20 text-white text-xs font-bold shrink-0">
                 <Utensils className="w-3 h-3" />
-                <span>Table {order.tableNumber || '-'}</span>
+                <span>{tableLabel(order.tableNumber)}</span>
               </span>
             )}
             <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border ${order.paymentMethod === 'UPI' ? 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20' : 'bg-surface border-border text-muted'}`}>
@@ -896,7 +899,7 @@ const ReadyOrderTicket: React.FC<ReadyOrderTicketProps> = ({
           {isDineIn && (
             <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold text-xs shadow-2xs">
               <Utensils className="w-3.5 h-3.5" />
-              <span>Table {order.tableNumber || '-'}</span>
+              <span>{tableLabel(order.tableNumber)}</span>
             </div>
           )}
         </div>

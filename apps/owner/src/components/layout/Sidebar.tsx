@@ -5,7 +5,6 @@ import { AppLogo } from '../ui/AppLogo';
 import { cn } from '../../lib/utils';
 import { SIDEBAR_NAV_GROUPS } from '../../config/navigation.config';
 import { usePermissions } from '../../hooks/usePermissions';
-import { SidebarAccount } from './SidebarAccount';
 
 export const Sidebar: React.FC<{
   isOpen: boolean;
@@ -139,7 +138,6 @@ export const Sidebar: React.FC<{
             );
           })}
           {/* Phones: the account comes after the menu items and scrolls with them */}
-          <SidebarAccount onNavigate={onClose} />
         </div>
       </aside>
     </>

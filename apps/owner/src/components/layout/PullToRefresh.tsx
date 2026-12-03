@@ -1,15 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { RotateCw } from 'lucide-react';
-import { useQueryClient } from '@tanstack/react-query';
 
 const TRIGGER = 70; // px the finger has to pull before letting go refreshes
 
 /**
- * Phones: pull the page down from the very top to refresh it, like most apps.
- * Pages that load orders themselves listen for 'instadine:orders_updated'; everything else reloads its queries.
+ * Phones: pull the page down from the very top to reload it, like most apps.
+ * The browser's own pull-to-refresh is switched off (it does not exist in the installed app anyway).
  */
 export const PullToRefresh: React.FC = () => {
-  const queryClient = useQueryClient();
   const [pull, setPull] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const start = useRef<{ y: number; x: number } | null>(null);
@@ -48,7 +46,7 @@ export const PullToRefresh: React.FC = () => {
       pullRef.current = distance;
       setPull(distance);
     };
-    const onEnd = async () => {
+    const onEnd = () => {
       if (!start.current) return;
       start.current = null;
       const reached = pullRef.current >= TRIGGER;
@@ -56,12 +54,8 @@ export const PullToRefresh: React.FC = () => {
       setPull(0);
       if (!reached) return;
       setRefreshing(true);
-      window.dispatchEvent(new CustomEvent('instadine:orders_updated'));
-      try {
-        await queryClient.invalidateQueries();
-      } finally {
-        setTimeout(() => setRefreshing(false), 400);
-      }
+      // A real reload, like social apps: every page gets fresh data however it loads it
+      window.setTimeout(() => window.location.reload(), 150);
     };
 
     window.addEventListener('touchstart', onStart, { passive: true });
@@ -75,7 +69,7 @@ export const PullToRefresh: React.FC = () => {
       window.removeEventListener('touchend', onEnd);
       window.removeEventListener('touchcancel', onEnd);
     };
-  }, [queryClient, refreshing]);
+  }, [refreshing]);
 
   const visible = refreshing || pull > 4;
   if (!visible) return null;

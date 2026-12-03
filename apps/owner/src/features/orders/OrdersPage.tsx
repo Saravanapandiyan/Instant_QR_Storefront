@@ -1,6 +1,7 @@
 import { useSoundMuted } from '../../hooks/useSoundMuted';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useUrlTab } from '../../hooks/useUrlTab';
 import { getOwnerSocket } from '../../lib/socket';
 import {
   ClipboardList,
@@ -33,7 +34,7 @@ import {
   Layers,
   ChevronDown,
 } from 'lucide-react';
-import { getMediaUrl } from '../../lib/utils';
+import { getMediaUrl, tableLabel } from '../../lib/utils';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { Button, DatePicker, SegmentedTabs, Sheet } from '../../components/ui';
 import { useIsMobile } from '../../hooks/useIsMobile';
@@ -138,10 +139,13 @@ export const OrdersPage: React.FC = () => {
 
   const todayYMD = useMemo(() => formatLocalYMD(new Date()), []);
 
-  // Floor plan outlet when the top bar shows all outlets (only used inside the table view)
-  const [tableOutletId, setTableOutletId] = useState<string>('');
   // Default tab is New Orders (PENDING) and default date filter is Today
-  const [activeTab, setActiveTab] = useState<string>('PENDING');
+  // Kept in the address so a reload stays on the same tab
+  const [activeTab, setActiveTab] = useUrlTab(
+    'status',
+    ['PENDING', 'PREPARING', 'READY', 'COMPLETED', 'CANCELLED', 'ALL'] as const,
+    'PENDING',
+  );
   const [datePreset, setDatePreset] = useState<DatePreset>('TODAY');
   const [customStartDate, setCustomStartDate] = useState<string>(todayYMD);
   const [customEndDate, setCustomEndDate] = useState<string>(todayYMD);
@@ -150,7 +154,7 @@ export const OrdersPage: React.FC = () => {
   const [draftEndDate, setDraftEndDate] = useState<string>(todayYMD);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
-  const [mainView, setMainView] = useState<'orders' | 'tables'>('orders');
+  const [mainView, setMainView] = useUrlTab('view', ['orders', 'tables'] as const, 'orders');
   // Phones: filters live in a sheet and the dense table view is not offered
   const isMobile = useIsMobile();
   const [isFilterOpen, setIsFilterOpen] = useState<boolean>(false);
@@ -359,7 +363,7 @@ export const OrdersPage: React.FC = () => {
 
   // Floor plan: the chosen outlet, or (all outlets) the one picked inside the table view, else the first
   const currentBranch =
-    scopedBranch || outlets.find((b) => b.id === tableOutletId) || outlets[0] || null;
+    scopedBranch || outlets[0] || null;
 
   const toggleSound = () => {
     const nextMuted = !isMuted;
@@ -655,35 +659,26 @@ export const OrdersPage: React.FC = () => {
 
         {mainView === 'tables' ? (
           currentBranch ? (
-            <div className="space-y-3">
-              {selectedBranchId === 'ALL' && outlets.length > 1 && (
-                <label className="flex flex-wrap items-center gap-2 p-3 rounded-xl border border-border bg-surface text-xs">
-                  <span className="font-semibold text-muted">Floor plan of</span>
-                  <select
-                    aria-label="Floor plan outlet"
-                    value={currentBranch.id}
-                    onChange={(e) => setTableOutletId(e.target.value)}
-                    className="flex-1 min-w-[10rem] h-10 px-3 rounded-lg border border-border bg-surface text-text font-semibold"
-                  >
-                    {outlets.map((br) => (
-                      <option key={br.id} value={br.id}>{br.name}</option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              <TableLiveView
-                branch={currentBranch}
-                onSelectOrder={async (orderId) => {
-                  // The list on screen is filtered by status and date, so fetch the order itself when needed
-                  const ord = data.orders.find((o) => o.id === orderId);
-                  if (ord) return setPrintingOrder(ord);
-                  try {
-                    setPrintingOrder(await ordersApi.getOrderById(orderId));
-                  } catch {
-                    toast.error('Could not open this order. Please refresh and try again.');
-                  }
-                }}
-              />
+            // All outlets: every outlet's floor plan, one section after another. One outlet: just that one.
+            <div className="space-y-6">
+              {(selectedBranchId === 'ALL' ? outlets : [currentBranch]).map((outlet) => (
+                <section key={outlet.id} aria-label={`Tables at ${outlet.name}`}>
+                  <TableLiveView
+                    branch={outlet}
+                    showOutletName={selectedBranchId === 'ALL' && outlets.length > 1}
+                    onSelectOrder={async (orderId) => {
+                      // The list on screen is filtered by status and date, so fetch the order itself when needed
+                      const ord = data.orders.find((o) => o.id === orderId);
+                      if (ord) return setPrintingOrder(ord);
+                      try {
+                        setPrintingOrder(await ordersApi.getOrderById(orderId));
+                      } catch {
+                        toast.error('Could not open this order. Please refresh and try again.');
+                      }
+                    }}
+                  />
+                </section>
+              ))}
             </div>
           ) : (
             <div className="p-12 text-center text-xs text-muted bg-surface rounded-2xl border border-border">
@@ -1043,7 +1038,7 @@ export const OrdersPage: React.FC = () => {
                         {order.orderType === 'DINE_IN' && (
                           <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-surface-2 border border-border text-text text-xs font-bold shadow-2xs">
                             <Utensils className="w-3.5 h-3.5 text-primary" />
-                            <span>Table {order.tableNumber || '-'}</span>
+                            <span>{tableLabel(order.tableNumber)}</span>
                           </div>
                         )}
                       </div>

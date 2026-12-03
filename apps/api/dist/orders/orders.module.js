@@ -13,15 +13,17 @@ const orders_service_1 = require("./orders.service");
 const orders_gateway_1 = require("./orders.gateway");
 const prisma_module_1 = require("../prisma/prisma.module");
 const push_module_1 = require("../push/push.module");
+const notifications_service_1 = require("../notifications/notifications.service");
+const notifications_controller_1 = require("../notifications/notifications.controller");
 let OrdersModule = class OrdersModule {
 };
 exports.OrdersModule = OrdersModule;
 exports.OrdersModule = OrdersModule = __decorate([
     (0, common_1.Module)({
         imports: [prisma_module_1.PrismaModule, push_module_1.PushModule],
-        controllers: [orders_controller_1.OrdersController],
-        providers: [orders_service_1.OrdersService, orders_gateway_1.OrdersGateway],
-        exports: [orders_service_1.OrdersService, orders_gateway_1.OrdersGateway],
+        controllers: [orders_controller_1.OrdersController, notifications_controller_1.NotificationsController],
+        providers: [orders_service_1.OrdersService, orders_gateway_1.OrdersGateway, notifications_service_1.NotificationsService],
+        exports: [orders_service_1.OrdersService, orders_gateway_1.OrdersGateway, notifications_service_1.NotificationsService],
     })
 ], OrdersModule);
 //# sourceMappingURL=orders.module.js.map

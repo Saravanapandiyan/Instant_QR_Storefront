@@ -82,6 +82,7 @@ export declare class AdminOrdersController {
             estimatedReadyAt: Date | null;
             cancelReason: string | null;
             cancelledAt: Date | null;
+            waitingNotifiedAt: Date | null;
         };
     }>;
 }

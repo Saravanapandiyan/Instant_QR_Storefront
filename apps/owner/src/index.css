@@ -105,16 +105,19 @@ body {
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
-  font-family: var(--font-heading);
-  font-weight: 600;
-  color: var(--color-text);
-  letter-spacing: -0.015em;
+/* In the base layer so classes on a heading (text-white, font-black…) win over these defaults */
+@layer base {
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-heading);
+    font-weight: 600;
+    color: var(--color-text);
+    letter-spacing: -0.015em;
+  }
 }
 
 .font-hero {

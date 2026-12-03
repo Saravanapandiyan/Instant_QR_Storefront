@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { createPortal } from 'react-dom';
 import { LogOut, Moon, Sun, User as UserIcon, Volume2, VolumeX } from 'lucide-react';
 import { useSoundMuted } from '../../hooks/useSoundMuted';
 import { playOrderChimeOnce } from '../../lib/audioAlert';
@@ -11,31 +12,72 @@ import { ProfileModal } from './ProfileModal';
 import { ROUTES } from '../../constants/routes';
 
 /**
- * Phones and tablets: the account lives at the bottom of the menu instead of the top bar,
- * with profile, light or dark mode, installing the app and signing out.
+ * Phones and tablets: the account in the top bar. The person's initial opens a menu with
+ * profile, light or dark mode, sound, notifications, installing the app and signing out.
+ * (Desktop has its own account menu in the top bar.)
  */
-export const SidebarAccount: React.FC<{ onNavigate: () => void }> = ({ onNavigate }) => {
+export const AccountMenu: React.FC = () => {
   const navigate = useNavigate();
   const { user, logout } = useAuthStore();
   const { theme, setTheme } = useThemeStore();
+  const [open, setOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [muted, setMuted] = useSoundMuted();
+  const wrapRef = useRef<HTMLDivElement>(null);
   const row =
     'w-full flex items-center gap-3 px-3 min-h-11 rounded-[8px] text-sm font-medium text-text hover:bg-surface-2 transition-colors cursor-pointer text-left';
+  const initial = user?.name ? user.name.charAt(0).toUpperCase() : 'U';
+
+  // Closes on a tap outside or Escape
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('pointerdown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
 
   return (
-    <div className="lg:hidden -mx-3 border-t border-border px-3 pt-3 space-y-1 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-      <div className="flex items-center gap-3 px-2 pb-2">
-        <div className="w-10 h-10 rounded-full bg-primary-soft text-primary-soft-text flex items-center justify-center font-bold text-sm shrink-0 border border-primary/20">
-          {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
-        </div>
-        <div className="min-w-0">
-          <div className="text-sm font-bold text-text truncate">{user?.name || 'Store Owner'}</div>
-          <div className="text-[11px] text-muted truncate">{user?.email || ''}</div>
-        </div>
-      </div>
+    <div className="relative" ref={wrapRef}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        aria-label="Account menu"
+        className="w-10 h-10 rounded-full flex items-center justify-center cursor-pointer hover:bg-surface-2"
+      >
+        <span className="w-8 h-8 rounded-full bg-primary-soft text-primary-soft-text flex items-center justify-center font-bold text-sm border border-primary/20">
+          {initial}
+        </span>
+      </button>
 
-      <button type="button" className={row} onClick={() => setProfileOpen(true)}>
+      {open && (
+        <div
+          role="menu"
+          aria-label="Account"
+          className="fixed left-3 right-3 top-[3.75rem] sm:left-auto sm:right-4 sm:w-80 rounded-2xl border border-border bg-surface shadow-2xl p-2 space-y-0.5 z-50 max-h-[calc(100dvh-5rem)] overflow-y-auto"
+        >
+          <div className="flex items-center gap-3 px-3 py-2.5 mb-1 border-b border-border">
+            <div className="w-10 h-10 rounded-full bg-primary-soft text-primary-soft-text flex items-center justify-center font-bold text-sm shrink-0 border border-primary/20">
+              {initial}
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-text truncate">{user?.name || 'Store Owner'}</div>
+              <div className="text-[11px] text-muted truncate">{user?.email || ''}</div>
+            </div>
+          </div>
+
+      <button type="button" className={row} onClick={() => {
+          setOpen(false);
+          setProfileOpen(true);
+        }}>
         <UserIcon size={18} className="text-primary shrink-0" />
         <span>My profile</span>
       </button>
@@ -83,7 +125,7 @@ export const SidebarAccount: React.FC<{ onNavigate: () => void }> = ({ onNavigat
         type="button"
         className={`${row} text-danger hover:bg-danger/10`}
         onClick={() => {
-          onNavigate();
+          setOpen(false);
           logout();
           navigate(ROUTES.AUTH.LOGIN);
         }}
@@ -92,7 +134,11 @@ export const SidebarAccount: React.FC<{ onNavigate: () => void }> = ({ onNavigat
         <span>Sign out</span>
       </button>
 
-      <ProfileModal isOpen={profileOpen} onClose={() => setProfileOpen(false)} />
+        </div>
+      )}
+
+      {/* Rendered at page level: the top bar's blur would otherwise squeeze a full-screen pop-up */}
+      {createPortal(<ProfileModal isOpen={profileOpen} onClose={() => setProfileOpen(false)} />, document.body)}
     </div>
   );
 };

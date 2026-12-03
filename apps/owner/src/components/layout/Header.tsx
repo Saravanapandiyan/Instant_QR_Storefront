@@ -22,6 +22,7 @@ import { ProfileModal } from './ProfileModal';
 import { MobileLoginModal } from './MobileLoginModal';
 import { InstallAppButton } from '../common/InstallAppButton';
 import { ScopePicker } from './ScopePicker';
+import { AccountMenu } from './AccountMenu';
 import { PushToggle } from './PushToggle';
 import { ROUTES } from '../../constants/routes';
 
@@ -153,6 +154,7 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
             <div className="lg:hidden flex items-center">
               <ScopePicker variant="icon" />
               <NotificationsBell />
+              <AccountMenu />
             </div>
 
             {/* Desktop Only: Theme Toggle & Notifications */}
