@@ -12,7 +12,20 @@ export interface SiteBrandingConfig {
   poweredByLink: string;
   showPoweredByBadge: boolean;
   customFooterNote: string;
+  /** Home-screen icons of the installed apps (null = built-in InstaDine icon). Changed only by upload / reset. */
+  appIcons?: { owner: AppIconSet | null; customer: AppIconSet | null };
 }
+
+export interface AppIconSet {
+  icon192: string;
+  icon512: string;
+  maskable512: string;
+  apple180: string;
+  background: string;
+  updatedAt: string;
+}
+
+export type AppIconTarget = 'owner' | 'customer';
 
 export interface StripeAdminConfig {
   mode: 'test' | 'live';
@@ -167,6 +180,15 @@ export const adminSettingsApi = {
     formData.append('file', file);
     return adminApiClient.post<{ url: string }>('admin/settings/upload-logo', formData);
   },
+
+  uploadAppIcon: (app: AppIconTarget, file: File, background: string) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('background', background);
+    return adminApiClient.post<AppIconSet>(`admin/settings/app-icon/${app}`, formData);
+  },
+
+  resetAppIcon: (app: AppIconTarget) => adminApiClient.delete<{ reset: boolean }>(`admin/settings/app-icon/${app}`),
 
   // Stripe Gateway Settings
   getStripeConfig: () =>

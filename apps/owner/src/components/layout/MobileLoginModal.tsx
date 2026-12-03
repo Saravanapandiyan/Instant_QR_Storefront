@@ -72,8 +72,8 @@ export const MobileLoginModal: React.FC<{ isOpen: boolean; onClose: () => void }
 
         <div className="p-5 flex flex-col items-center gap-4 text-center">
           <p className="text-xs text-muted leading-relaxed">
-            Scan this QR code with your phone's camera. It opens this app and signs in to the same account. No
-            password needed.
+            Scan this QR code with your phone's camera, or in the installed app tap <b className="text-text">Scan QR to sign
+            in</b> on the sign-in screen. It signs in to the same account. No password needed.
           </p>
 
           <div className="w-52 h-52 rounded-xl bg-white p-3 flex items-center justify-center relative">

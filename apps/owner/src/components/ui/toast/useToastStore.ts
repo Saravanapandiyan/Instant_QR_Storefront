@@ -10,6 +10,8 @@ export interface Toast {
   duration?: number;
   /** Optional button inside the message, for example Undo */
   action?: { label: string; onClick: () => void };
+  /** A new toast with the same key replaces the old one instead of stacking */
+  key?: string;
 }
 
 interface ToastStore {
@@ -34,7 +36,7 @@ export const useToastStore = create<ToastStore>((set, get) => ({
     };
 
     set((state) => ({
-      toasts: [...state.toasts, newToast],
+      toasts: [...(toast.key ? state.toasts.filter((t) => t.key !== toast.key) : state.toasts), newToast],
     }));
 
     if (newToast.duration && newToast.duration > 0) {

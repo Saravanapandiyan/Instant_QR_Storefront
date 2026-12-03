@@ -25,6 +25,7 @@ import { QuickSetupPage } from '../features/quick-setup/QuickSetupPage';
 import { TvDisplayPage } from '../features/tv/TvDisplayPage';
 import { AnalyticsPage } from '../features/analytics/AnalyticsPage';
 import { OwnerHelpPage } from '../features/help/OwnerHelpPage';
+import { ProfilePage } from '../features/profile/ProfilePage';
 import { usePermissions } from '../hooks/usePermissions';
 import { ROUTES } from '../constants/routes';
 
@@ -90,6 +91,7 @@ export const AppRoutes: React.FC = () => {
           <Route path={ROUTES.BILLING} element={<PageGuard path={ROUTES.BILLING}><BillingPage /></PageGuard>} />
           <Route path="/billing/:tab" element={<PageGuard path={ROUTES.BILLING}><BillingPage /></PageGuard>} />
           <Route path={ROUTES.HELP} element={<OwnerHelpPage />} />
+          <Route path={ROUTES.PROFILE} element={<ProfilePage />} />
           {/* Settings removed - redirect to dashboard if visited */}
           <Route path="/settings" element={<Navigate to={ROUTES.DASHBOARD} replace />} />
           <Route path="/settings/*" element={<Navigate to={ROUTES.DASHBOARD} replace />} />

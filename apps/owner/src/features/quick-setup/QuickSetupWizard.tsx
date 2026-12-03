@@ -53,6 +53,7 @@ import { AiGenerateBar, MissingPriceNotice } from '../ai-images/AiGenerateBar';
 import { aiImageLimit, useAiImageOptions } from '../ai-images/hooks';
 import { countAiImages, prepareImported, toImportPayload } from '../ai-images/importPhotos';
 import { toast } from '../../components/ui';
+import { closeOnBackdrop } from '../../lib/backdrop';
 import { getCustomerStorefrontUrl } from '../../lib/urls';
 
 interface QuickSetupWizardProps {
@@ -1607,7 +1608,7 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
 
       {/* Edit Dish Modal */}
       {editingDish && (
-        <div className="fixed inset-0 z-[60] flex items-end md:items-center justify-center md:p-4 bg-black/70 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[60] flex items-end md:items-center justify-center md:p-4 bg-black/70 backdrop-blur-sm" {...closeOnBackdrop(() => setEditingDish(null), !isRegeneratingEditDesc)}>
           <div
             role="dialog"
             aria-modal="true"

@@ -1,6 +1,10 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { branchProductsApi } from '../api/branchProductsApi';
-import { toast } from '../../../components/ui';
+import { toast, useToastStore } from '../../../components/ui';
+
+// Many saves in a row (a bulk change, quick taps) show one message, not a pile of them
+const savedOnce = (key: string, title: string, message: string) =>
+  useToastStore.getState().addToast({ key, type: 'success', title, message });
 
 export const useRestaurantMatrix = (restaurantId?: string) => {
   const queryClient = useQueryClient();
@@ -21,7 +25,7 @@ export const useRestaurantMatrix = (restaurantId?: string) => {
       queryClient.invalidateQueries({ queryKey: matrixKey });
       queryClient.invalidateQueries({ queryKey: ['branch-menu'] });
       queryClient.invalidateQueries({ queryKey: ['products'] });
-      toast.success('Stock status updated!', 'Availability Changed');
+      savedOnce('matrix-stock', 'Availability Changed', 'Stock status updated!');
     },
     onError: (err: any) => {
       toast.error(err.message || 'Failed to update stock status.', 'Error');
@@ -43,7 +47,7 @@ export const useRestaurantMatrix = (restaurantId?: string) => {
       queryClient.invalidateQueries({ queryKey: matrixKey });
       queryClient.invalidateQueries({ queryKey: ['branch-menu'] });
       queryClient.invalidateQueries({ queryKey: ['products'] });
-      toast.success('Branch pricing & status saved!', 'Saved');
+      savedOnce('matrix-save', 'Saved', 'Branch pricing & status saved!');
     },
     onError: (err: any) => {
       toast.error(err.message || 'Failed to update branch settings.', 'Error');
@@ -72,7 +76,7 @@ export const useRestaurantMatrix = (restaurantId?: string) => {
       queryClient.invalidateQueries({ queryKey: matrixKey });
       queryClient.invalidateQueries({ queryKey: ['branch-menu'] });
       queryClient.invalidateQueries({ queryKey: ['products'] });
-      if (!variables.silent) toast.success('Master stock status updated across branches!', 'Updated');
+      if (!variables.silent) savedOnce('matrix-master', 'Updated', 'Master stock status updated across branches!');
     },
     onError: (err: any) => {
       toast.error(err.message || 'Failed to update master stock status.', 'Error');

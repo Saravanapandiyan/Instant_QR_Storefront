@@ -5,6 +5,7 @@ import type { Order } from '../api/ordersApi';
 import type { Restaurant, Branch } from '@instant-qr/shared-types';
 import { useCurrencyStore } from '../../../store/useCurrencyStore';
 import { restaurantsApi } from '../../restaurants/api/restaurantsApi';
+import { closeOnBackdrop } from '../../../lib/backdrop';
 
 export type ThermalPaperSize = '80mm' | '58mm';
 
@@ -130,7 +131,7 @@ export const ThermalReceiptModal: React.FC<ThermalReceiptModalProps> = ({
       {/* =========================================================================
           SCREEN MODAL: High-fidelity thermal paper preview with size toggle
           ========================================================================= */}
-      <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center p-0 md:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
+      <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center p-0 md:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150" {...closeOnBackdrop(onClose)}>
         <div
           role="dialog"
           aria-modal="true"

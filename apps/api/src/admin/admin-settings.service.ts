@@ -1,4 +1,5 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
+import sharp from 'sharp';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../common/storage/storage.service';
 
@@ -14,7 +15,24 @@ export interface SiteBrandingConfig {
   poweredByLink: string;
   showPoweredByBadge: boolean;
   customFooterNote: string;
+  /** Home-screen icons of the installed apps; null means the built-in InstaDine icon */
+  appIcons: { owner: AppIconSet | null; customer: AppIconSet | null };
 }
+
+/** The sizes phones and computers ask for, all made from one uploaded picture */
+export interface AppIconSet {
+  icon192: string;
+  icon512: string;
+  /** Android crops this one to a circle or rounded shape: the picture sits inside the safe middle */
+  maskable512: string;
+  /** iPhone and iPad home screen */
+  apple180: string;
+  background: string;
+  updatedAt: string;
+}
+
+export type AppIconTarget = 'owner' | 'customer';
+const APP_ICON_TARGETS: AppIconTarget[] = ['owner', 'customer'];
 
 export const DEFAULT_BRANDING: SiteBrandingConfig = {
   siteTitle: 'InstaDine',
@@ -28,6 +46,7 @@ export const DEFAULT_BRANDING: SiteBrandingConfig = {
   poweredByLink: '/register',
   showPoweredByBadge: true,
   customFooterNote: 'Multi-restaurant touchless QR storefront platform.',
+  appIcons: { owner: null, customer: null },
 };
 
 export interface StripeConfig {
@@ -81,6 +100,98 @@ export class AdminSettingsService {
     return { url };
   }
 
+  // 0b. Super Admin: home-screen icon for the restaurant app or the customer storefront
+  async uploadAppIcon(target: string, file: Express.Multer.File, background: string | undefined, userId: string) {
+    const app = this.appIconTarget(target);
+    if (!file?.buffer?.length) throw new BadRequestException('Choose a picture to upload.');
+    if (!['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'].includes(file.mimetype)) {
+      throw new BadRequestException('Use a PNG, JPG, WebP or SVG picture.');
+    }
+    if (file.size > 5 * 1024 * 1024) throw new BadRequestException('The picture must be smaller than 5 MB.');
+    const bg = /^#[0-9a-f]{6}$/i.test(String(background || '')) ? String(background).toLowerCase() : '#ffffff';
+
+    let meta: sharp.Metadata;
+    try {
+      meta = await sharp(file.buffer).metadata();
+    } catch {
+      throw new BadRequestException('This picture could not be read. Try a PNG file.');
+    }
+    const isSvg = file.mimetype === 'image/svg+xml';
+    const w = meta.width || 0;
+    const h = meta.height || 0;
+    if (!isSvg && (w < 512 || h < 512)) {
+      throw new BadRequestException(`The picture is ${w}×${h}. Use one of at least 512×512 pixels.`);
+    }
+    if (w && h && Math.abs(w / h - 1) > 0.1) {
+      throw new BadRequestException('Use a square picture (the same width and height).');
+    }
+
+    // Solid background: see-through icons show as a dark or odd tile on many phones and docks
+    const render = async (size: number, share: number) => {
+      const inner = Math.round(size * share);
+      const picture = await sharp(file.buffer, isSvg ? { density: 512 } : {})
+        .resize(inner, inner, { fit: 'contain', background: bg })
+        .flatten({ background: bg })
+        .png()
+        .toBuffer();
+      const pad = Math.floor((size - inner) / 2);
+      return sharp(picture)
+        .extend({ top: pad, left: pad, bottom: size - inner - pad, right: size - inner - pad, background: bg })
+        .png()
+        .toBuffer();
+    };
+
+    const stamp = `${app}-${Date.now()}`;
+    const save = async (name: string, data: Buffer) =>
+      `/uploads/${await this.storageService.writeAtomic(`branding/app-icons/${stamp}-${name}.png`, data)}`;
+    const set: AppIconSet = {
+      icon192: await save('192', await render(192, 1)),
+      icon512: await save('512', await render(512, 1)),
+      maskable512: await save('maskable-512', await render(512, 0.72)),
+      apple180: await save('apple-180', await render(180, 1)),
+      background: bg,
+      updatedAt: new Date().toISOString(),
+    };
+
+    const current = await this.getPublicBranding();
+    const old = current.appIcons?.[app];
+    await this.saveAppIcons({ ...(current.appIcons || DEFAULT_BRANDING.appIcons), [app]: set }, userId);
+    if (old) await this.deleteIconFiles(old);
+    return set;
+  }
+
+  async resetAppIcon(target: string, userId: string) {
+    const app = this.appIconTarget(target);
+    const current = await this.getPublicBranding();
+    const old = current.appIcons?.[app];
+    await this.saveAppIcons({ ...(current.appIcons || DEFAULT_BRANDING.appIcons), [app]: null }, userId);
+    if (old) await this.deleteIconFiles(old);
+    return { reset: true };
+  }
+
+  private appIconTarget(target: string): AppIconTarget {
+    if (!APP_ICON_TARGETS.includes(target as AppIconTarget)) {
+      throw new BadRequestException('Choose the restaurant app or the customer storefront.');
+    }
+    return target as AppIconTarget;
+  }
+
+  private async saveAppIcons(appIcons: SiteBrandingConfig['appIcons'], userId: string) {
+    const { enableGraceCredits: _ignored, ...current } = await this.getPublicBranding();
+    const value = { ...current, appIcons };
+    await this.prisma.platformSetting.upsert({
+      where: { key: 'SITE_BRANDING' },
+      create: { key: 'SITE_BRANDING', value: value as any, description: 'Global site title, brand logos, and footer configuration', isSecret: false, updatedBy: userId },
+      update: { value: value as any, updatedBy: userId },
+    });
+  }
+
+  private async deleteIconFiles(set: AppIconSet) {
+    for (const url of [set.icon192, set.icon512, set.maskable512, set.apple180]) {
+      await this.storageService.deleteFile(url).catch(() => false);
+    }
+  }
+
   // 1. Public branding configuration (consumed by customer storefront & owner portal)
   async getPublicBranding(): Promise<SiteBrandingConfig & { enableGraceCredits: boolean }> {
     try {
@@ -97,6 +208,7 @@ export class AdminSettingsService {
           : {
               ...DEFAULT_BRANDING,
               ...(setting.value as Record<string, any>),
+              appIcons: { ...DEFAULT_BRANDING.appIcons, ...((setting.value as any)?.appIcons || {}) },
             };
 
       return {
@@ -165,9 +277,12 @@ export class AdminSettingsService {
   // 3. Admin: Update branding settings
   async updateBranding(dto: Partial<SiteBrandingConfig>, userId: string): Promise<SiteBrandingConfig> {
     const current = await this.getPublicBranding();
+    // App icons change only through their own upload and reset (a form saved later must not undo them)
+    const { appIcons: _icons, ...changes } = (dto || {}) as Partial<SiteBrandingConfig>;
     const updated = {
       ...current,
-      ...dto,
+      ...changes,
+      appIcons: current.appIcons,
     };
 
     await this.prisma.platformSetting.upsert({

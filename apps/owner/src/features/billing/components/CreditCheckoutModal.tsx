@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { DynamicPack } from '../api/packsApi';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
+import { closeOnBackdrop } from '../../../lib/backdrop';
 import { creditsApi, type PurchasePackResponse } from '../api/creditsApi';
 
 interface CreditCheckoutModalProps {
@@ -102,7 +103,7 @@ export const CreditCheckoutModal: React.FC<CreditCheckoutModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center md:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center md:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150" {...closeOnBackdrop(result ? handleDone : onClose, !isProcessing)}>
       <div
         role="dialog"
         aria-modal="true"

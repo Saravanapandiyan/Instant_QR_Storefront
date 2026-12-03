@@ -3,6 +3,7 @@ import { ChefHat, Clock, Banknote, Smartphone, CheckCircle2 } from 'lucide-react
 import { Button, Sheet } from '../../../components/ui';
 import type { Order } from '../api/ordersApi';
 import { useCurrencyStore } from '../../../store/useCurrencyStore';
+import { tableLabel } from '../../../lib/utils';
 
 interface PrepTimeModalProps {
   isOpen: boolean;
@@ -55,140 +56,123 @@ export const PrepTimeModal: React.FC<PrepTimeModalProps> = ({
     onClose();
   };
 
+  const minutes = isCustom ? Math.max(1, parseInt(customMinutes, 10) || 15) : selectedMinutes;
+  const stepCustom = (delta: number) => {
+    const next = Math.min(180, Math.max(1, (parseInt(customMinutes, 10) || 15) + delta));
+    setIsCustom(true);
+    handleCustomChange(String(next));
+  };
+  const where = order.orderType === 'DINE_IN' ? tableLabel(order.tableNumber) : 'Takeaway';
+  const chip = (active: boolean) =>
+    `h-11 rounded-xl text-sm font-bold border transition-colors cursor-pointer ${
+      active ? 'bg-primary text-on-primary border-primary shadow-xs' : 'bg-surface-2 border-border text-text hover:bg-border'
+    }`;
+
   return (
     <Sheet
+      placement="center"
       isOpen={isOpen}
       onClose={handleSheetClose}
-      title={`Accept Order #${order.orderNumber}`}
-      size="md"
+      title={`Accept order #${order.orderNumber}`}
+      size="sm"
       footer={
-        <div className="flex items-center justify-end gap-2.5">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onClose}
-            disabled={isSubmitting}
-            className="h-11 md:h-8"
-          >
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={onClose} disabled={isSubmitting} className="h-12 md:h-10 px-4">
             Cancel
           </Button>
-
           <Button
             variant="primary"
             size="sm"
             onClick={handleSubmit}
             isLoading={isSubmitting}
-            className="flex items-center gap-1.5 shadow-xs h-11 md:h-8 flex-1 md:flex-none"
+            className="h-12 md:h-10 flex-1 justify-center gap-1.5 text-sm font-bold whitespace-nowrap"
           >
-            <ChefHat className="w-4 h-4" />
-            <span>Accept & Send to Kitchen ({isCustom ? customMinutes || '15' : selectedMinutes}m)</span>
+            <ChefHat className="w-4 h-4 shrink-0" />
+            Accept · {minutes} min
           </Button>
         </div>
       }
     >
-      <div className="space-y-4">
-        {/* Order summary */}
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center font-bold shrink-0">
-            <ChefHat className="w-5 h-5" />
-          </div>
-          <p className="text-xs text-muted">
-            {order.orderType === 'DINE_IN' && <>Table {order.tableNumber || '-'} &bull; </>}
-            {order.customerName} &bull; <span className="font-bold text-text">{formatPrice(order.totalAmount)}</span>
-          </p>
-        </div>
-
-        {/* Payment Verification Selector */}
-        <div className="p-3.5 rounded-2xl bg-surface-2 border border-border space-y-2.5">
-          <div className="flex items-center justify-between text-xs font-bold text-text">
-            <div className="flex items-center gap-1.5">
-              {isUpi ? (
-                <Smartphone className="w-4 h-4 text-indigo-500" />
-              ) : (
-                <Banknote className="w-4 h-4 text-emerald-500" />
-              )}
-              <span>Customer Payment Mode: {isUpi ? 'UPI Online' : 'Cash on Counter'}</span>
-            </div>
-            <span className="font-extrabold text-primary">{formatPrice(order.totalAmount)}</span>
-          </div>
-
-          <div className="p-2.5 rounded-xl border border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-500" />
+      <div className="space-y-3">
+        {/* The order and how it is paid */}
+        <div className="rounded-2xl border border-border bg-surface-2/60 px-3 py-2.5 space-y-1.5">
+          <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="truncate">{isUpi ? 'UPI Verified' : 'Cash Received'}</div>
-              <div className="text-[10px] font-normal opacity-80">
-                {isUpi ? 'Soundbox / App alert' : 'Collected in register'}. The order is marked as paid when you accept it.
-              </div>
+              <p className="text-sm font-bold text-text break-words">{order.customerName || 'Walk-in customer'}</p>
+              <p className="text-xs text-muted">{where}</p>
             </div>
+            <span className="text-base font-black text-text font-mono shrink-0">{formatPrice(order.totalAmount)}</span>
+          </div>
+          <div className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400">
+            {isUpi ? <Smartphone className="w-4 h-4 shrink-0" /> : <Banknote className="w-4 h-4 shrink-0" />}
+            <span className="font-semibold">{isUpi ? 'UPI' : 'Cash'}</span>
+            <span className="text-muted truncate">· paid on accept</span>
+            <CheckCircle2 className="w-4 h-4 shrink-0 ml-auto" />
           </div>
         </div>
 
-        {/* 1 Credit Notice */}
-        <div className="p-3 rounded-xl bg-primary/5 border border-primary/20 flex items-center gap-2 text-xs text-text">
-                    <span>Accepting this order deducts <strong>1 order credit</strong> from your restaurant balance.</span>
-        </div>
-
-        {/* Preparation Time Selection */}
-        <div className="space-y-2.5">
-          <label className="text-xs font-bold text-text flex items-center gap-1.5">
+        {/* How long the kitchen needs */}
+        <div className="space-y-2">
+          <p className="text-xs font-bold text-text flex items-center gap-1.5">
             <Clock className="w-4 h-4 text-muted" />
-            <span>Select Kitchen Prep Duration</span>
-          </label>
-
-          {/* Quick Preset Buttons */}
-          <div className="grid grid-cols-5 gap-2">
-            {PRESET_TIMES.map((mins) => {
-              const isSelected = !isCustom && selectedMinutes === mins;
-              return (
-                <button
-                  key={mins}
-                  type="button"
-                  onClick={() => handleSelectPreset(mins)}
-                  className={`py-2 px-1 min-h-10 md:min-h-0 rounded-xl text-xs font-bold transition-all text-center border cursor-pointer ${
-                    isSelected
-                      ? 'bg-primary text-on-primary border-primary shadow-xs'
-                      : 'bg-surface-2 border-border text-text hover:bg-border'
-                  }`}
-                >
-                  {mins}m
-                </button>
-              );
-            })}
+            Ready in
+          </p>
+          <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Preparation time">
+            {PRESET_TIMES.map((mins) => (
+              <button
+                key={mins}
+                type="button"
+                role="radio"
+                aria-checked={!isCustom && selectedMinutes === mins}
+                onClick={() => handleSelectPreset(mins)}
+                className={chip(!isCustom && selectedMinutes === mins)}
+              >
+                {mins} min
+              </button>
+            ))}
+            <button type="button" role="radio" aria-checked={isCustom} onClick={() => setIsCustom(true)} className={chip(isCustom)}>
+              Other
+            </button>
           </div>
 
-          {/* Custom Minutes Input */}
-          <div className="pt-0.5">
-            <div
-              onClick={() => setIsCustom(true)}
-              className={`flex items-center gap-2 p-2 min-h-11 md:min-h-0 rounded-xl border transition-colors cursor-pointer ${
-                isCustom
-                  ? 'border-primary ring-1 ring-primary/20 bg-surface'
-                  : 'border-border bg-surface-2 text-muted hover:text-text'
-              }`}
-            >
-              <input
-                type="radio"
-                name="prepType"
-                checked={isCustom}
-                onChange={() => setIsCustom(true)}
-                className="accent-primary"
-              />
-              <span className="text-xs font-semibold text-text">Custom duration:</span>
-              <input
-                type="number"
-                min="1"
-                max="180"
-                placeholder="25"
-                disabled={!isCustom}
-                value={customMinutes}
-                onChange={(e) => handleCustomChange(e.target.value)}
-                className="w-16 px-2 py-0.5 bg-surface border border-border rounded-lg text-xs font-bold text-text focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50"
-              />
-              <span className="text-xs text-muted">minutes</span>
+          {isCustom && (
+            <div className="flex items-center justify-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => stepCustom(-5)}
+                aria-label="5 minutes less"
+                className="w-11 h-11 rounded-xl border border-border bg-surface-2 text-lg font-bold text-text cursor-pointer"
+              >
+                −
+              </button>
+              <label className="flex items-baseline gap-1.5">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  max="180"
+                  placeholder="25"
+                  autoFocus
+                  value={customMinutes}
+                  onChange={(e) => handleCustomChange(e.target.value)}
+                  aria-label="Minutes"
+                  className="w-20 h-11 text-center bg-surface border border-primary rounded-xl text-lg font-bold text-text focus:outline-none focus:ring-2 focus:ring-primary/30"
+                />
+                <span className="text-sm text-muted">min</span>
+              </label>
+              <button
+                type="button"
+                onClick={() => stepCustom(5)}
+                aria-label="5 minutes more"
+                className="w-11 h-11 rounded-xl border border-border bg-surface-2 text-lg font-bold text-text cursor-pointer"
+              >
+                +
+              </button>
             </div>
-          </div>
+          )}
         </div>
 
+        <p className="text-[11px] text-muted text-center">Accepting uses 1 order credit.</p>
       </div>
     </Sheet>
   );

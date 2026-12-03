@@ -25,7 +25,7 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
   restaurantId,
   onAddBranchClick,
 }) => {
-  const { matrix, isLoading, isError, error, refetch, toggleAvailability, updateOverride } =
+  const { matrix, isLoading, isError, error, refetch, updateOverride } =
     useRestaurantMatrix(restaurantId);
   const { formatPrice } = useCurrencyStore();
   const { can } = usePermissions();
@@ -229,30 +229,56 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
 
   const priceText = (value: any, b: any) => formatPrice(value, b.currency || brandCurrency);
 
+  // Switches being saved: they show the new state at once and ignore further taps until saved
+  const [savingCells, setSavingCells] = useState<Record<string, boolean>>({});
+  const setCellStock = async (dish: any, b: any, next: boolean) => {
+    const key = `${b.id}:${dish.id}`;
+    if (key in savingCells) return;
+    setSavingCells((prev) => ({ ...prev, [key]: next }));
+    try {
+      await updateOverride({ branchId: b.id, productId: dish.id, data: { isAvailable: next } });
+      await refetch();
+    } catch {
+      // the hook shows the error
+    } finally {
+      setSavingCells((prev) => {
+        const copy = { ...prev };
+        delete copy[key];
+        return copy;
+      });
+    }
+  };
+
   /** Stock switch for one dish at one branch; larger on phones */
-  const renderSwitch = (dish: any, b: any, isAvailable: boolean) => (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={isAvailable}
-      aria-label={`${dish.name} available at ${b.name}`}
-      onClick={() => canToggleStock && toggleAvailability({ branchId: b.id, productId: dish.id })}
-      disabled={!canToggleStock}
-      className={cn(
-        'relative inline-flex h-6 w-11 md:h-5 md:w-9 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
-        canToggleStock ? 'cursor-pointer' : 'cursor-not-allowed opacity-60',
-        isAvailable ? 'bg-emerald-600' : 'bg-neutral-300 dark:bg-neutral-700',
-      )}
-      title={!canToggleStock ? 'Permission denied to toggle stock' : isAvailable ? 'Mark Sold Out' : 'Mark In Stock'}
-    >
-      <span
+  const renderSwitch = (dish: any, b: any, savedAvailable: boolean) => {
+    const key = `${b.id}:${dish.id}`;
+    const saving = key in savingCells;
+    const isAvailable = saving ? savingCells[key] : savedAvailable;
+    return (
+      <button
+        type="button"
+        role="switch"
+        aria-checked={isAvailable}
+        aria-busy={saving || undefined}
+        aria-label={`${dish.name} available at ${b.name}`}
+        onClick={() => canToggleStock && void setCellStock(dish, b, !isAvailable)}
+        disabled={!canToggleStock || saving}
         className={cn(
-          'pointer-events-none inline-block h-5 w-5 md:h-4 md:w-4 transform rounded-full bg-white shadow-xs ring-0 transition duration-200 ease-in-out',
-          isAvailable ? 'translate-x-5 md:translate-x-4' : 'translate-x-0',
+          'relative inline-flex h-7 w-12 md:h-5 md:w-9 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
+          !canToggleStock ? 'cursor-not-allowed opacity-60' : saving ? 'cursor-wait opacity-70' : 'cursor-pointer',
+          isAvailable ? 'bg-emerald-600' : 'bg-neutral-300 dark:bg-neutral-700',
         )}
-      />
-    </button>
-  );
+        title={!canToggleStock ? 'Permission denied to toggle stock' : isAvailable ? 'Mark Sold Out' : 'Mark In Stock'}
+      >
+        <span
+          className={cn(
+            'pointer-events-none inline-block h-6 w-6 md:h-4 md:w-4 transform rounded-full bg-white shadow-xs ring-0 transition duration-200 ease-in-out',
+            isAvailable ? 'translate-x-5 md:translate-x-4' : 'translate-x-0',
+          )}
+        />
+      </button>
+    );
+  };
 
   /** Price at one branch: tap to set a branch price */
   const renderPrice = (dish: any, b: any, bp: any, isAvailable: boolean) => {

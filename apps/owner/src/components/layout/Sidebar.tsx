@@ -1,7 +1,10 @@
 import React, { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { X } from 'lucide-react';
+import { ChevronRight, X } from 'lucide-react';
 import { AppLogo } from '../ui/AppLogo';
+import { ThemeToggle } from '../ui/ThemeToggle';
+import { useAuthStore } from '../../store/useAuthStore';
+import { ROUTES } from '../../constants/routes';
 import { cn } from '../../lib/utils';
 import { SIDEBAR_NAV_GROUPS } from '../../config/navigation.config';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -20,6 +23,8 @@ export const Sidebar: React.FC<{
   const location = useLocation();
   const navigate = useNavigate();
   const { hasPageAccess } = usePermissions();
+  const user = useAuthStore((s) => s.user);
+  const onProfile = location.pathname === ROUTES.PROFILE;
 
   // Helper to dynamically resolve badges (e.g. branchCount, restaurantCount)
   const getBadgeCount = (badgeKey?: 'restaurantCount' | 'branchCount') => {
@@ -60,15 +65,42 @@ export const Sidebar: React.FC<{
         )}
       >
         {/* Top: Logo on ONE line without Owner badge */}
-        <div className="h-16 px-5 flex items-center justify-between border-b border-border">
+        <div className="h-16 px-5 flex items-center justify-between gap-2 border-b border-border">
           <AppLogo size="md" />
+          {/* Phones: light/dark next to the logo, then close */}
+          <div className="lg:hidden flex items-center gap-1 -mr-2">
+            <ThemeToggle className="w-9 h-9" />
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close menu"
+              className="w-10 h-10 rounded-xl flex items-center justify-center text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer"
+            >
+              <X size={18} />
+            </button>
+          </div>
+        </div>
+
+        {/* Phones: who is signed in; opens the profile page (sign out is there) */}
+        <div className="lg:hidden px-3 pt-3">
           <button
             type="button"
-            onClick={onClose}
-            aria-label="Close menu"
-            className="lg:hidden w-10 h-10 -mr-2 rounded-xl flex items-center justify-center text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer"
+            onClick={() => handleNavigate(ROUTES.PROFILE)}
+            aria-label="My profile"
+            aria-current={onProfile ? 'page' : undefined}
+            className={cn(
+              'w-full flex items-center gap-3 p-2.5 rounded-xl border text-left transition-colors cursor-pointer',
+              onProfile ? 'border-primary/40 bg-primary-soft' : 'border-border bg-surface-2/50 hover:bg-surface-2',
+            )}
           >
-            <X size={18} />
+            <span className="w-10 h-10 rounded-full bg-primary-soft text-primary-soft-text flex items-center justify-center font-bold text-sm shrink-0 border border-primary/20">
+              {user?.name ? user.name.charAt(0).toUpperCase() : 'U'}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-text truncate">{user?.name || 'Store Owner'}</span>
+              <span className="block text-[11px] text-muted truncate">{user?.email || 'My profile'}</span>
+            </span>
+            <ChevronRight size={16} className="text-muted shrink-0" />
           </button>
         </div>
 
@@ -137,7 +169,6 @@ export const Sidebar: React.FC<{
               </div>
             );
           })}
-          {/* Phones: the account comes after the menu items and scrolls with them */}
         </div>
       </aside>
     </>

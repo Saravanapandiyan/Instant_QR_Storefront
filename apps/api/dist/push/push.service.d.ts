@@ -13,6 +13,10 @@ interface OrderForPush {
     branch?: {
         name?: string | null;
     } | null;
+    restaurant?: {
+        name?: string | null;
+        logoUrl?: string | null;
+    } | null;
 }
 export declare class PushService implements OnModuleInit {
     private readonly prisma;
@@ -49,6 +53,7 @@ export declare class PushService implements OnModuleInit {
     private sendToUsers;
     private send;
     private cleanToken;
+    private safeIcon;
     private safeLink;
 }
 export {};

@@ -4,9 +4,10 @@ import { CheckCircle2, Download, X } from 'lucide-react';
 import { Button, toast } from '../ui';
 import { useBrandStore } from '../../store/useBrandStore';
 import { getInstallGuide, usePwaInstall } from '../../lib/pwa';
+import { cn } from '../../lib/utils';
 
 /** Steps for browsers that cannot show an install prompt of their own */
-const InstallGuideModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+const InstallGuideModal: React.FC<{ onClose: () => void; onAlreadyInstalled: () => void }> = ({ onClose, onAlreadyInstalled }) => {
   const { appName } = useBrandStore();
   const guide = getInstallGuide(appName);
   // Rendered on the page body: inside the header it would be clipped by the header's own layer
@@ -34,6 +35,17 @@ const InstallGuideModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         <Button type="button" variant="primary" size="md" fullWidth onClick={onClose}>
           Got it
         </Button>
+        {/* This browser cannot tell whether the app is on the home screen: let the person say so */}
+        <button
+          type="button"
+          onClick={() => {
+            onAlreadyInstalled();
+            onClose();
+          }}
+          className="w-full min-h-10 text-xs font-semibold text-muted hover:text-text cursor-pointer"
+        >
+          I've already installed it
+        </button>
       </div>
     </div>,
     document.body,
@@ -48,16 +60,20 @@ export const InstallAppButton: React.FC<{
   /** "header" is a compact icon button; "card" is the full-width button of the welcome page; "menu" is a row in the side menu */
   variant: 'header' | 'card' | 'menu' | 'icon';
   label?: string;
-}> = ({ variant, label }) => {
+  className?: string;
+}> = ({ variant, label, className }) => {
   const { appName } = useBrandStore();
-  const { canInstall, isInstalled, triggerInstall } = usePwaInstall();
+  const { canInstall, isInstalled, installedHere, shouldOffer, triggerInstall, markInstalled } = usePwaInstall();
   const [guideOpen, setGuideOpen] = useState(false);
 
-  if (isInstalled) {
+  // Small buttons (top bar, menus) only appear while installing makes sense on this device
+  if (variant !== 'card' && !shouldOffer) return null;
+
+  if (isInstalled || (variant === 'card' && installedHere)) {
     return variant === 'card' ? (
       <div className="py-2.5 px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center justify-center gap-2">
         <CheckCircle2 className="w-4 h-4 shrink-0" />
-        <span>App is installed on this device</span>
+        <span>{isInstalled ? 'App is installed on this device' : 'Installed on this device. Open it from your home screen or apps.'}</span>
       </div>
     ) : null;
   }
@@ -91,7 +107,7 @@ export const InstallAppButton: React.FC<{
           onClick={install}
           aria-label={`Install the ${appName} app`}
           title="Install app"
-          className="w-10 h-10 rounded-xl border border-border bg-surface text-primary hover:bg-surface-2 flex items-center justify-center transition-colors cursor-pointer"
+          className="w-10 h-10 shrink-0 rounded-[8px] border border-border bg-surface text-primary hover:bg-surface-2 flex items-center justify-center transition-colors cursor-pointer"
         >
           <Download size={18} />
         </button>
@@ -99,7 +115,10 @@ export const InstallAppButton: React.FC<{
         <button
           type="button"
           onClick={install}
-          className="w-full flex items-center gap-3 px-3 min-h-11 rounded-[8px] text-sm font-medium text-text hover:bg-surface-2 transition-colors cursor-pointer text-left"
+          className={cn(
+            'w-full flex items-center gap-3 px-3 min-h-11 rounded-[8px] text-sm font-medium text-text hover:bg-surface-2 transition-colors cursor-pointer text-left',
+            className,
+          )}
         >
           <Download size={18} className="text-primary shrink-0" />
           <span>Install the app</span>
@@ -116,7 +135,7 @@ export const InstallAppButton: React.FC<{
           <span className="hidden xl:inline">Install app</span>
         </button>
       )}
-      {guideOpen && <InstallGuideModal onClose={() => setGuideOpen(false)} />}
+      {guideOpen && <InstallGuideModal onClose={() => setGuideOpen(false)} onAlreadyInstalled={markInstalled} />}
     </>
   );
 };

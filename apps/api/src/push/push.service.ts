@@ -15,6 +15,8 @@ interface PushPayload {
   tag: string;
   /** 'staff' or 'customer', so the page can react (for example play the order sound) */
   audience: 'staff' | 'customer';
+  /** Picture shown in the notification (the restaurant's logo); the app icon when empty */
+  icon?: string;
 }
 
 interface OrderForPush {
@@ -28,6 +30,7 @@ interface OrderForPush {
   cancelReason?: string | null;
   items?: unknown[];
   branch?: { name?: string | null } | null;
+  restaurant?: { name?: string | null; logoUrl?: string | null } | null;
 }
 
 const APP_NAME = 'instadine-push';
@@ -122,7 +125,7 @@ export class PushService implements OnModuleInit {
   async notifyNewOrder(order: OrderForPush) {
     if (!this.messaging) return;
     const userIds = await this.recipients(order, (perms) => Boolean(perms?.pages?.orders || perms?.orders?.accept));
-    const where = [order.tableNumber, order.branch?.name].filter(Boolean).join(' · ');
+    const where = [order.tableNumber, order.restaurant?.name, order.branch?.name].filter(Boolean).join(' · ');
     const count = Array.isArray(order.items) ? order.items.length : 0;
     await this.sendToUsers(userIds, {
       title: `New order #${order.orderNumber}`,
@@ -161,16 +164,18 @@ export class PushService implements OnModuleInit {
     const watches = await this.prisma.orderPushWatch.findMany({ where: { orderId: order.id } });
     if (!watches.length) return;
     const ready = status === OrderStatus.READY;
+    const n = order.orderNumber;
+    const restaurantName = order.restaurant?.name?.trim();
     const payload = (link: string | null): PushPayload => ({
-      title: ready ? `Your order #${order.orderNumber} is ready` : `Order #${order.orderNumber} was cancelled`,
+      // The restaurant's name is the title, so the customer knows at once who it is from
+      title: restaurantName || (ready ? `Your order #${n} is ready` : `Order #${n} was cancelled`),
       body: ready
-        ? order.orderType === 'DINE_IN'
-          ? 'It is on its way to your table.'
-          : 'Please collect it at the counter.'
-        : order.cancelReason || 'Please speak to the restaurant staff.',
+        ? `Your order #${n} is ready. ${order.orderType === 'DINE_IN' ? 'It is on its way to your table.' : 'Please collect it at the counter.'}`
+        : `Order #${n} was cancelled. ${order.cancelReason || 'Please speak to the restaurant staff.'}`,
       link: link || '/',
       tag: `order-${order.id}`,
       audience: 'customer',
+      icon: this.safeIcon(order.restaurant?.logoUrl),
     });
     // Each watch may open a different page, so send them one by one (there are at most a few)
     const dead: string[] = [];
@@ -233,7 +238,8 @@ export class PushService implements OnModuleInit {
         const res = await this.messaging.sendEachForMulticast({
           tokens: batch,
           // Data only: our own service worker decides how to show it (and skips it when the app is open)
-          data: { ...payload },
+          // FCM data values must be strings: leave out empty ones
+          data: Object.fromEntries(Object.entries(payload).filter(([, v]) => typeof v === 'string' && v !== '')) as Record<string, string>,
           webpush: { headers: { Urgency: 'high', TTL: '3600' } },
         });
         res.responses.forEach((r, idx) => {
@@ -255,6 +261,14 @@ export class PushService implements OnModuleInit {
       throw new BadRequestException('Invalid notification token.');
     }
     return clean;
+  }
+
+  /** A logo picture for the notification: our own uploads or an https address */
+  private safeIcon(url?: string | null) {
+    const clean = String(url || '').trim();
+    if (!clean || clean.length > 1000) return undefined;
+    if (clean.startsWith('/') && !clean.startsWith('//')) return clean;
+    return /^https:\/\//i.test(clean) ? clean : undefined;
   }
 
   /** Only paths on our own site, so a notification can never send someone elsewhere */

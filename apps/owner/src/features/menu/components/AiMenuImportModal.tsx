@@ -22,6 +22,7 @@ import { countAiImages, prepareImported, toImportPayload } from '../../ai-images
 import { useQuery } from '@tanstack/react-query';
 import { getProducts } from '../api/menu-api';
 import { toast, Button } from '../../../components/ui';
+import { closeOnBackdrop } from '../../../lib/backdrop';
 import type { Restaurant } from '@instant-qr/shared-types';
 
 interface AiMenuImportModalProps {
@@ -218,7 +219,7 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
   const totalDishes = categories.reduce((acc, c) => acc + c.items.length, 0);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center p-0 md:p-6 bg-black/60 backdrop-blur-sm md:overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center p-0 md:p-6 bg-black/60 backdrop-blur-sm md:overflow-y-auto" {...closeOnBackdrop(onClose, !isUploading && !isSaving)}>
       <div
         role="dialog"
         aria-modal="true"
@@ -536,7 +537,7 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
 
       {/* Edit Dish Modal */}
       {editingDish && (
-        <div className="fixed inset-0 z-[60] flex items-end md:items-center justify-center p-0 md:p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[60] flex items-end md:items-center justify-center p-0 md:p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-200" {...closeOnBackdrop(() => setEditingDish(null), !isRegeneratingEditDesc)}>
           <div
             role="dialog"
             aria-modal="true"

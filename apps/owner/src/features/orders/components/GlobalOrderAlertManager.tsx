@@ -7,7 +7,6 @@ import { PrepTimeModal } from './PrepTimeModal';
 import { startContinuousAlarm, stopContinuousAlarm, isSoundMuted } from '../../../lib/audioAlert';
 import { toast } from '../../../components/ui';
 import { getOwnerSocket } from '../../../lib/socket';
-import { SoundBlockedBanner } from '../../../components/common/SoundBlockedBanner';
 
 const SILENCED_KEY = 'instadine_silenced_orders';
 
@@ -209,8 +208,6 @@ export const GlobalOrderAlertManager: React.FC = () => {
 
   return (
     <>
-      <SoundBlockedBanner show={Boolean(incomingOrder) && !isSoundMuted()} />
-
       {/* Real-time Incoming Order Alert Floating Notification Card */}
       <NewOrderAlertModal
         order={incomingOrder}

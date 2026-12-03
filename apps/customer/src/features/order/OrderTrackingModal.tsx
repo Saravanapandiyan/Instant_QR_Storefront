@@ -19,6 +19,7 @@ import {
 import { fetchOrderDetails } from '../../api/ordersApi';
 import type { PlacedOrder } from '../../api/ordersApi';
 import { getCustomerSocket } from '../../lib/socket';
+import { closeOnBackdrop } from '../../lib/backdrop';
 import { CustomerReceiptModal } from './CustomerReceiptModal';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 import {
@@ -197,7 +198,7 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-3 sm:p-4 overscroll-contain">
+    <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-3 sm:p-4 overscroll-contain" {...closeOnBackdrop(onClose)}>
       <div
         className="border rounded-2xl sm:rounded-3xl max-w-lg w-full max-h-[90dvh] flex flex-col shadow-2xl overflow-hidden"
         style={{

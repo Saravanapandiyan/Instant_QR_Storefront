@@ -31,6 +31,7 @@ import { adminRestaurantsApi } from '../../api/adminRestaurantsApi.ts';
 import { useAdminAuthStore } from '../../store/useAdminAuthStore.ts';
 import { useAdminScopeStore } from '../../store/useAdminScopeStore.ts';
 import { toast } from '../../components/ui/toast/useAdminToastStore.ts';
+import { closeOnBackdrop } from '../../lib/backdrop.ts';
 
 const ROLE_CONFIG: Record<
   UserRole,
@@ -756,7 +757,7 @@ export function AdminUsersPage() {
 
       {/* Modal: Add User */}
       {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in" {...closeOnBackdrop(() => setIsCreateModalOpen(false), !createMutation.isPending)}>
           <div
             className="w-full max-w-lg rounded-2xl border shadow-2xl p-6"
             style={{
@@ -930,7 +931,7 @@ export function AdminUsersPage() {
 
       {/* Modal: Edit User & Reset Credentials */}
       {editingUser && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in" {...closeOnBackdrop(() => setEditingUser(null), !updateMutation.isPending)}>
           <div
             className="w-full max-w-lg rounded-2xl border shadow-2xl p-6"
             style={{
@@ -1087,7 +1088,7 @@ export function AdminUsersPage() {
 
       {/* Modal: Delete User Confirmation */}
       {deletingUser && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in" {...closeOnBackdrop(() => setDeletingUser(null), !deleteMutation.isPending)}>
           <div
             className="w-full max-w-md rounded-2xl border shadow-2xl p-6"
             style={{

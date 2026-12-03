@@ -13,13 +13,16 @@ export interface SheetProps {
   footer?: React.ReactNode;
   /** Width of the centred dialog on larger screens */
   size?: 'sm' | 'md' | 'lg';
+  /** 'center': a centred dialog on phones too (for urgent pop-ups such as a new order) */
+  placement?: 'bottom' | 'center';
 }
 
 /**
  * On phones: a sheet that slides up from the bottom. On larger screens: a centred dialog.
  * The content scrolls, the footer stays put, Escape and the backdrop close it.
  */
-export const Sheet: React.FC<SheetProps> = ({ isOpen, onClose, title, children, footer, size = 'md' }) => {
+export const Sheet: React.FC<SheetProps> = ({ isOpen, onClose, title, children, footer, size = 'md', placement = 'bottom' }) => {
+  const centered = placement === 'center';
   const panel = useRef<HTMLDivElement>(null);
   useBodyScrollLock(isOpen);
 
@@ -39,7 +42,7 @@ export const Sheet: React.FC<SheetProps> = ({ isOpen, onClose, title, children, 
   if (!isOpen) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[80] flex items-end md:items-center justify-center md:p-4">
+    <div className={cn('fixed inset-0 z-[80] flex justify-center md:items-center md:p-4', centered ? 'items-center p-3' : 'items-end')}>
       <div className="absolute inset-0 bg-black/55" onClick={onClose} aria-hidden="true" />
       <div
         ref={panel}
@@ -49,14 +52,16 @@ export const Sheet: React.FC<SheetProps> = ({ isOpen, onClose, title, children, 
         aria-label={title}
         className={cn(
           'relative w-full bg-surface text-text border border-border shadow-2xl flex flex-col outline-none',
-          'max-h-[88dvh] rounded-t-2xl md:rounded-2xl',
+          centered ? 'max-h-[85dvh] rounded-2xl' : 'max-h-[88dvh] rounded-t-2xl md:rounded-2xl',
           size === 'sm' ? 'md:max-w-sm' : size === 'lg' ? 'md:max-w-2xl' : 'md:max-w-md',
         )}
       >
         {/* Grab handle, phones only */}
-        <div className="md:hidden pt-2 flex justify-center" aria-hidden="true">
-          <span className="w-10 h-1 rounded-full bg-border" />
-        </div>
+        {!centered && (
+          <div className="md:hidden pt-2 flex justify-center" aria-hidden="true">
+            <span className="w-10 h-1 rounded-full bg-border" />
+          </div>
+        )}
         <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-border shrink-0">
           <h2 className="text-sm font-bold">{title}</h2>
           <button
@@ -70,7 +75,7 @@ export const Sheet: React.FC<SheetProps> = ({ isOpen, onClose, title, children, 
         </div>
         <div className="flex-1 overflow-y-auto px-4 py-4">{children}</div>
         {footer && (
-          <div className="shrink-0 px-4 pt-3 border-t border-border pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className={cn('shrink-0 px-4 pt-3 border-t border-border', centered ? 'pb-3' : 'pb-[max(0.75rem,env(safe-area-inset-bottom))]')}>
             {footer}
           </div>
         )}

@@ -59,6 +59,12 @@ let AdminSettingsController = class AdminSettingsController {
     uploadLogo(file) {
         return this.settingsService.uploadLogo(file);
     }
+    uploadAppIcon(app, file, background, user) {
+        return this.settingsService.uploadAppIcon(app, file, background, user?.id || 'admin');
+    }
+    resetAppIcon(app, user) {
+        return this.settingsService.resetAppIcon(app, user?.id || 'admin');
+    }
     getStripeConfig() {
         return this.settingsService.getStripeConfig();
     }
@@ -176,6 +182,32 @@ __decorate([
     __metadata("design:paramtypes", [Object]),
     __metadata("design:returntype", void 0)
 ], AdminSettingsController.prototype, "uploadLogo", null);
+__decorate([
+    (0, common_1.Post)('admin/settings/app-icon/:app'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, super_admin_guard_1.SuperAdminGuard),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('file', { limits: { fileSize: 5 * 1024 * 1024 } })),
+    (0, swagger_1.ApiConsumes)('multipart/form-data'),
+    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Home-screen icon for the restaurant app (owner) or the customer storefront (customer)' }),
+    __param(0, (0, common_1.Param)('app')),
+    __param(1, (0, common_1.UploadedFile)()),
+    __param(2, (0, common_1.Body)('background')),
+    __param(3, (0, current_user_decorator_1.CurrentUser)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object, Object, Object]),
+    __metadata("design:returntype", void 0)
+], AdminSettingsController.prototype, "uploadAppIcon", null);
+__decorate([
+    (0, common_1.Delete)('admin/settings/app-icon/:app'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, super_admin_guard_1.SuperAdminGuard),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Go back to the built-in InstaDine home-screen icon' }),
+    __param(0, (0, common_1.Param)('app')),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object]),
+    __metadata("design:returntype", void 0)
+], AdminSettingsController.prototype, "resetAppIcon", null);
 __decorate([
     (0, common_1.Get)('admin/settings/stripe'),
     (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, super_admin_guard_1.SuperAdminGuard),

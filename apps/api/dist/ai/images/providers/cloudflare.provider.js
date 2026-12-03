@@ -1,15 +1,23 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CloudflareImageProvider = void 0;
+exports.msUntilNextUtcMidnight = msUntilNextUtcMidnight;
 exports.classifyCloudflareError = classifyCloudflareError;
 const provider_types_1 = require("./provider.types");
 const API = 'https://api.cloudflare.com/client/v4/accounts';
 const MAX_PROMPT = 2048;
 const SCHNELL = '@cf/black-forest-labs/flux-1-schnell';
 const CONFIG_CODES = [5007, 3042, 5028, 5035, 3023, 5018, 3041, 5016];
-function classifyCloudflareError(status, code, message) {
+function msUntilNextUtcMidnight(now = new Date()) {
+    const next = new Date(now);
+    next.setUTCHours(24, 0, 0, 0);
+    return next.getTime() - now.getTime() + 2 * 60 * 1000;
+}
+function classifyCloudflareError(status, code, message, now = new Date()) {
     const details = { code: code === undefined ? String(status) : String(code) };
     const error = (kind, billable = 'no', retryAfterMs) => new provider_types_1.ProviderError(message, kind, { ...details, billable, retryAfterMs });
+    if (/daily free allocation|neurons/i.test(message))
+        return error('quota', 'no', msUntilNextUtcMidnight(now));
     if (code === 3036)
         return error('quota');
     if (code === 3040)

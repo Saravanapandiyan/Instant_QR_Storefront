@@ -42,6 +42,7 @@ import {
 import { CenterEmblem, QrBrandingProvider, useLogoImage } from './QrBranding';
 import { BrandLogoPrompt, CardColourField } from './QrStyleControls';
 import { getMediaUrl } from '../../../lib/utils';
+import { closeOnBackdrop } from '../../../lib/backdrop';
 import {
   THEME_CONFIGS,
   resolveTheme,
@@ -494,7 +495,7 @@ export const TableQrModal: React.FC<TableQrModalProps> = ({
     <QrBrandingProvider qrColor={qrColor} logoUrl={logoUrl} cardVars={selectedTheme === 'custom' ? currentTheme.cardVars : null}>
     <>
       {createPortal(
-        <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center p-0 md:p-5 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center p-0 md:p-5 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150" {...closeOnBackdrop(onClose, !isDownloading && !isSavingEdit && !isCreating)}>
         <div
           role="dialog"
           aria-modal="true"

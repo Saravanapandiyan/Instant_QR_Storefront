@@ -36,6 +36,7 @@ import { staffApi } from './api/staffApi';
 import { usePermissions } from '../../hooks/usePermissions';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { Sheet, toast } from '../../components/ui';
+import { closeOnBackdrop } from '../../lib/backdrop';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import {
   ROLE_PRESET_PERMISSIONS,
@@ -871,6 +872,7 @@ export const StaffPage: React.FC = () => {
           aria-modal="true"
           aria-label={editingStaff ? 'Edit team member' : 'Add team member'}
           className="fixed inset-0 z-[80] flex items-stretch md:items-center justify-center md:p-4 bg-backdrop backdrop-blur-xs"
+          {...closeOnBackdrop(() => setIsModalOpen(false), !isSubmitting)}
         >
           <div className="bg-surface md:border border-border md:rounded-2xl shadow-2xl max-w-3xl w-full h-[100dvh] md:h-auto md:max-h-[90vh] flex flex-col overflow-hidden">
             {/* Modal Header */}

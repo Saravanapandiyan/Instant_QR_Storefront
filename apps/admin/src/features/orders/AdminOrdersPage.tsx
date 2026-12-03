@@ -33,6 +33,7 @@ import {
 import { useAdminScopeStore } from '../../store/useAdminScopeStore.ts';
 import { useCurrencyConverter } from '../../utils/currencyConverter.ts';
 import { toast } from '../../components/ui/toast/useAdminToastStore.ts';
+import { closeOnBackdrop } from '../../lib/backdrop.ts';
 
 const STATUS_BADGES: Record<
   OrderStatus,
@@ -867,7 +868,7 @@ export function AdminOrdersPage() {
 
         {/* Order Details / Kitchen Ticket Drawer Modal */}
         {selectedOrder && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in" {...closeOnBackdrop(() => setSelectedOrder(null), !statusMutation.isPending)}>
             <div
               className="w-full max-w-lg rounded-2xl border shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
               style={{

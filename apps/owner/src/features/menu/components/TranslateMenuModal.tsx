@@ -25,6 +25,7 @@ import {
   type Product,
 } from '../api/menu-api';
 import { toast } from '../../../components/ui';
+import { closeOnBackdrop } from '../../../lib/backdrop';
 
 interface TranslateMenuModalProps {
   isOpen: boolean;
@@ -259,7 +260,7 @@ export const TranslateMenuModal: React.FC<TranslateMenuModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center p-0 md:p-4 bg-black/60 backdrop-blur-sm animate-fadeIn">
+    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center p-0 md:p-4 bg-black/60 backdrop-blur-sm animate-fadeIn" {...closeOnBackdrop(onClose, !isTranslating && !isSavingEdit && !isAddingLang)}>
       <div
         role="dialog"
         aria-modal="true"

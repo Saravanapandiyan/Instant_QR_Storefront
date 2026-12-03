@@ -1,5 +1,6 @@
 import { GenerateRequest, GeneratedImage, ImageProvider, ProviderContext, ProviderError, ProviderSettings } from './provider.types';
-export declare function classifyCloudflareError(status: number, code: number | undefined, message: string): ProviderError;
+export declare function msUntilNextUtcMidnight(now?: Date): number;
+export declare function classifyCloudflareError(status: number, code: number | undefined, message: string, now?: Date): ProviderError;
 export declare class CloudflareImageProvider implements ImageProvider {
     readonly id = "cloudflare";
     readonly label = "Cloudflare Workers AI";

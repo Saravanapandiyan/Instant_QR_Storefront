@@ -17,6 +17,8 @@ import { useAuthStore } from '../../../store/useAuthStore';
 import { useBrandStore } from '../../../store/useBrandStore';
 import { useActiveStore } from '../../../store/useActiveStore';
 import { cn } from '../../../lib/utils';
+import { isStandalonePwa } from '../../../lib/pwa';
+import { QrScanSheet } from './QrScanSheet';
 
 const loginSchema = z.object({
   email: z.string().min(1, 'Please enter your email or mobile number'),
@@ -32,6 +34,9 @@ export const LoginForm: React.FC = () => {
   const [serverError, setServerError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [showForgotModal, setShowForgotModal] = useState(false);
+  const [showScan, setShowScan] = useState(false);
+  // Phones and tablets, and always inside the installed app
+  const [scanEverywhere] = useState(() => isStandalonePwa());
 
   const {
     register,
@@ -206,6 +211,29 @@ export const LoginForm: React.FC = () => {
               </Button>
             </div>
           </form>
+
+          {/* Sign in by scanning the QR shown on a signed-in computer */}
+          <div className={cn('mt-4 space-y-3', !scanEverywhere && 'lg:hidden')}>
+            <div className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wider text-muted">
+              <span className="h-px flex-1 bg-border" />
+              or
+              <span className="h-px flex-1 bg-border" />
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="lg"
+              fullWidth
+              icon={<QrCode size={18} />}
+              onClick={() => setShowScan(true)}
+            >
+              Scan QR to sign in
+            </Button>
+            <p className="text-[11px] text-muted text-center leading-snug">
+              Already signed in on a computer? Open Profile → Sign in on another device there.
+            </p>
+          </div>
+          <QrScanSheet isOpen={showScan} onClose={() => setShowScan(false)} />
 
           {/* Navigation to Create Account */}
           <div className="mt-6 pt-4 border-t border-border text-center">

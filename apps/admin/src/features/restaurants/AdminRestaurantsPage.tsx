@@ -25,6 +25,7 @@ import { useBodyScrollLock } from '../../hooks/useBodyScrollLock.ts';
 import { adminRestaurantsApi, type AdminRestaurantTenant } from '../../api/adminRestaurantsApi.ts';
 import { useAdminScopeStore } from '../../store/useAdminScopeStore.ts';
 import { toast } from '../../components/ui/toast/useAdminToastStore.ts';
+import { closeOnBackdrop } from '../../lib/backdrop.ts';
 
 type StatusTab = 'ALL' | 'ACTIVE' | 'SUSPENDED';
 type PlanTab = 'ALL' | 'FREE' | 'PAID';
@@ -924,7 +925,7 @@ export function AdminRestaurantsPage() {
 
       {/* Credit Adjustment Modal */}
       {adjustingTenant && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in" {...closeOnBackdrop(() => setAdjustingTenant(null), !adjustMutation.isPending)}>
           <div
             className="w-full max-w-md rounded-2xl border shadow-2xl p-6"
             style={{

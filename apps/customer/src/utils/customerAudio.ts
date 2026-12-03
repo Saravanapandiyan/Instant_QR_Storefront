@@ -165,30 +165,38 @@ export async function requestNotificationPermission(): Promise<boolean> {
 }
 
 /**
- * Triggers browser system notification if permission was granted
+ * Shows a system notification while the page is open.
+ * Uses the service worker when there is one: `new Notification()` throws on Android Chrome.
+ * The tag matches the server's push for the same order, so the two replace each other
+ * instead of showing twice.
  */
-export function sendBrowserNotification(
-  title: string,
-  body: string,
-  icon?: string,
-): void {
+export function sendBrowserNotification(title: string, body: string, tag = 'order-status-ready', icon?: string): void {
   if (typeof window === 'undefined' || !('Notification' in window)) return;
   if (Notification.permission !== 'granted') return;
-
-  try {
-    const notif = new Notification(title, {
-      body,
-      icon: icon || '/favicon.png',
-      badge: '/favicon.png',
-      tag: 'order-status-ready',
-    });
-
-    notif.onclick = () => {
-      window.focus();
-      notif.close();
-    };
-  } catch {
-    // ignore
+  const options: NotificationOptions = {
+    body,
+    icon: icon || '/icons/pwa-192x192.png?v=2',
+    badge: '/icons/pwa-192x192.png?v=2',
+    tag,
+  };
+  const fallback = () => {
+    try {
+      const notif = new Notification(title, options);
+      notif.onclick = () => {
+        window.focus();
+        notif.close();
+      };
+    } catch {
+      // not allowed here (for example Android Chrome without a worker)
+    }
+  };
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker
+      .getRegistration('/')
+      .then((reg) => (reg ? reg.showNotification(title, { ...options, data: { link: window.location.pathname + window.location.search } }) : fallback()))
+      .catch(fallback);
+  } else {
+    fallback();
   }
 }
 
@@ -207,7 +215,7 @@ export function notifyCustomerOrderReady(options: {
   restaurantName?: string;
   forceSound?: boolean; // If true, plays even if already marked
 }): void {
-  const { orderId, orderNumber, orderType, tableNumber, forceSound } = options;
+  const { orderId, orderNumber, orderType, tableNumber, restaurantName, forceSound } = options;
 
   if (!forceSound && hasOrderBeenNotified(orderId)) {
     return;
@@ -219,13 +227,15 @@ export function notifyCustomerOrderReady(options: {
   // 2. Trigger vibration
   triggerHapticVibrate();
 
-  // 3. Browser system notification
-  const bodyText =
-    orderType === 'DINE_IN'
-      ? `Hot food is being served to Table ${tableNumber || '-'}!`
-      : 'Please collect your order at the counter.';
-
-  sendBrowserNotification(`🎉 Order #${orderNumber} is Ready!`, bodyText);
+  // 3. System notification. Skipped when the server's push already covers this order
+  //    (it arrives even with the page open, with the same wording).
+  if (localStorage.getItem(`iqr_push_watch_${orderId}`) !== '1') {
+    const where =
+      orderType === 'DINE_IN'
+        ? `It is on its way to ${tableNumber ? (/^table/i.test(tableNumber) ? tableNumber : `Table ${tableNumber}`) : 'your table'}.`
+        : 'Please collect it at the counter.';
+    sendBrowserNotification(restaurantName || 'Your order is ready', `Your order #${orderNumber} is ready. ${where}`, `order-${orderId}`);
+  }
 
   // 4. Mark as notified so it does not chime repeatedly
   markOrderAsNotified(orderId);

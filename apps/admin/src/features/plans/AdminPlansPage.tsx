@@ -24,6 +24,7 @@ import {
 } from '../../api/adminPlansApi.ts';
 import { adminSettingsApi } from '../../api/adminSettingsApi.ts';
 import { toast } from '../../components/ui/toast/useAdminToastStore.ts';
+import { closeOnBackdrop } from '../../lib/backdrop.ts';
 
 function getCurrencySymbol(currency: string): string {
   switch (currency?.toUpperCase()) {
@@ -503,7 +504,7 @@ export function AdminPlansPage() {
 
         {/* Modal: Create or Edit Plan */}
         {isModalOpen && (
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in" {...closeOnBackdrop(() => setIsModalOpen(false), !(createMutation.isPending || updateMutation.isPending))}>
             <div
               className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border shadow-2xl p-6"
               style={{
@@ -674,7 +675,7 @@ export function AdminPlansPage() {
 
         {/* Delete Confirmation Modal */}
         {deleteConfirmPack && (
-          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in" {...closeOnBackdrop(() => setDeleteConfirmPack(null), !deleteMutation.isPending)}>
             <div
               className="w-full max-w-md rounded-2xl border shadow-2xl p-6"
               style={{

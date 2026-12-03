@@ -17,6 +17,7 @@ import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { packsApi, type DynamicPack, type CreatePackInput } from './api/packsApi';
 import { toast } from '../../components/ui';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { closeOnBackdrop } from '../../lib/backdrop';
 
 export const SuperAdminPlansPage: React.FC = () => {
   const [packs, setPacks] = useState<DynamicPack[]>([]);
@@ -309,7 +310,7 @@ export const SuperAdminPlansPage: React.FC = () => {
 
         {/* Create / Edit Modal */}
         {isCreateModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150" {...closeOnBackdrop(() => setIsCreateModalOpen(false))}>
             <div
               className="relative w-full max-w-lg bg-surface border border-border rounded-3xl shadow-2xl p-6 overflow-hidden flex flex-col max-h-[90vh]"
               onClick={(e) => e.stopPropagation()}

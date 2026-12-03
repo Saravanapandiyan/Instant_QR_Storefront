@@ -23,6 +23,8 @@ import type { User } from '@instant-qr/shared-types';
 interface ProfileModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Which tab to open on */
+  initialTab?: 'details' | 'security';
 }
 
 // 1. Profile Details Schema
@@ -49,9 +51,12 @@ const passwordSchema = z
 
 type PasswordFormValues = z.infer<typeof passwordSchema>;
 
-export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) => {
+export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, initialTab = 'details' }) => {
   const { user, setUser } = useAuthStore();
-  const [activeTab, setActiveTab] = useState<'details' | 'security'>('details');
+  const [activeTab, setActiveTab] = useState<'details' | 'security'>(initialTab);
+  useEffect(() => {
+    if (isOpen) setActiveTab(initialTab);
+  }, [isOpen, initialTab]);
 
   const [profileServerError, setProfileServerError] = useState<string | null>(null);
   const [passwordServerError, setPasswordServerError] = useState<string | null>(null);

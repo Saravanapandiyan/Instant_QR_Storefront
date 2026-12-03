@@ -15,11 +15,22 @@ const SCHNELL = '@cf/black-forest-labs/flux-1-schnell';
 /** Documented internal error codes (developers.cloudflare.com/workers-ai/platform/errors) */
 const CONFIG_CODES = [5007, 3042, 5028, 5035, 3023, 5018, 3041, 5016];
 
-export function classifyCloudflareError(status: number, code: number | undefined, message: string) {
+/** Cloudflare's free neuron allowance resets every day at 00:00 UTC */
+export function msUntilNextUtcMidnight(now = new Date()): number {
+  const next = new Date(now);
+  next.setUTCHours(24, 0, 0, 0);
+  // A couple of minutes' margin so the first try lands after the reset
+  return next.getTime() - now.getTime() + 2 * 60 * 1000;
+}
+
+export function classifyCloudflareError(status: number, code: number | undefined, message: string, now = new Date()) {
   const details = { code: code === undefined ? String(status) : String(code) };
   const error = (kind: ProviderError['kind'], billable: 'no' | 'unknown' = 'no', retryAfterMs?: number) =>
     new ProviderError(message, kind, { ...details, billable, retryAfterMs });
 
+  // The daily free allowance arrives as a plain 429 ("used up your daily free allocation of 10,000 neurons"):
+  // it is a quota that resets at 00:00 UTC, not a short rate limit
+  if (/daily free allocation|neurons/i.test(message)) return error('quota', 'no', msUntilNextUtcMidnight(now));
   if (code === 3036) return error('quota');
   if (code === 3040) return error('rate_limit');
   if (code === 3007 || code === 3008 || status === 408) return error('timeout', 'unknown');

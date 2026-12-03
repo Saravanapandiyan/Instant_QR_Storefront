@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Printer, X, Copy, Check, ChefHat } from 'lucide-react';
 import type { Order, OrderItem } from '../../orders/api/ordersApi';
+import { closeOnBackdrop } from '../../../lib/backdrop';
 
 export type ThermalPaperSize = '80mm' | '58mm';
 
@@ -126,7 +127,7 @@ export const KitchenTicketPrintModal: React.FC<KitchenTicketPrintModalProps> = (
       `}</style>
 
       {/* Screen Backdrop */}
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs overflow-y-auto" {...closeOnBackdrop(onClose)}>
         <div className="relative w-full max-w-md bg-surface border border-border rounded-2xl shadow-2xl flex flex-col max-h-[92vh] overflow-hidden animate-fade-in my-auto">
           {/* Header Bar */}
           <div className="px-5 py-3.5 border-b border-border flex items-center justify-between bg-surface-2/60">

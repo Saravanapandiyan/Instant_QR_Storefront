@@ -9,17 +9,56 @@ interface BeforeInstallPromptEvent extends Event {
 let globalDeferredPrompt: BeforeInstallPromptEvent | null = null;
 const promptListeners = new Set<() => void>();
 
+/** Set when this device installed the app, or the person said it is already installed */
+const INSTALLED_KEY = 'instadine-app-installed';
+const rememberInstalled = (on: boolean) => {
+  try {
+    if (on) localStorage.setItem(INSTALLED_KEY, '1');
+    else localStorage.removeItem(INSTALLED_KEY);
+  } catch {
+    // ignore
+  }
+};
+const rememberedInstalled = () => {
+  try {
+    return localStorage.getItem(INSTALLED_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Chrome, Edge and Samsung Internet offer their install prompt only when the app is NOT installed
+ * on this device. In those browsers, no prompt means: installed already (or cannot be installed here).
+ */
+export const browserHasInstallPrompt = typeof window !== 'undefined' && 'onbeforeinstallprompt' in window;
+
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', (e: Event) => {
     e.preventDefault();
     globalDeferredPrompt = e as BeforeInstallPromptEvent;
+    // Offered again, so it is not installed (any more)
+    rememberInstalled(false);
     promptListeners.forEach((cb) => cb());
   });
 
   window.addEventListener('appinstalled', () => {
     globalDeferredPrompt = null;
+    rememberInstalled(true);
     promptListeners.forEach((cb) => cb());
   });
+}
+
+/** Asks Chrome / Edge whether this app is installed on the device (needs related_applications in the manifest) */
+async function installedOnDevice(): Promise<boolean> {
+  try {
+    const nav = navigator as any;
+    if (typeof nav.getInstalledRelatedApps !== 'function') return false;
+    const apps: unknown[] = await nav.getInstalledRelatedApps();
+    return apps.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -42,6 +81,8 @@ export function usePwaInstall() {
     () => globalDeferredPrompt,
   );
   const [isInstalled, setIsInstalled] = useState<boolean>(() => isStandalonePwa());
+  // Installed on this device, seen from the browser (not running inside the app)
+  const [installedHere, setInstalledHere] = useState<boolean>(() => rememberedInstalled());
 
   const isIos =
     typeof navigator !== 'undefined' &&
@@ -51,7 +92,12 @@ export function usePwaInstall() {
   useEffect(() => {
     const sync = () => {
       setDeferredPrompt(globalDeferredPrompt);
+      setInstalledHere(rememberedInstalled());
     };
+    let alive = true;
+    void installedOnDevice().then((yes) => {
+      if (alive && yes) setInstalledHere(true);
+    });
     promptListeners.add(sync);
 
     const handleAppInstalled = () => {
@@ -65,9 +111,16 @@ export function usePwaInstall() {
     sync();
 
     return () => {
+      alive = false;
       promptListeners.delete(sync);
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
+  }, []);
+
+  /** For browsers that cannot tell: the person says it is already on their home screen */
+  const markInstalled = useCallback(() => {
+    rememberInstalled(true);
+    setInstalledHere(true);
   }, []);
 
   const triggerInstall = useCallback(async (): Promise<boolean> => {
@@ -84,11 +137,20 @@ export function usePwaInstall() {
     return false;
   }, [deferredPrompt]);
 
+  const canInstall = Boolean(deferredPrompt || globalDeferredPrompt);
   return {
-    canInstall: Boolean(deferredPrompt || globalDeferredPrompt),
+    canInstall,
     isInstalled,
+    /** Installed on this device although we are in the browser (known or told) */
+    installedHere: !canInstall && installedHere,
+    /**
+     * Whether to offer installing at all. Chrome / Edge: only while they offer their prompt.
+     * Safari / Firefox (no prompt): until the person says it is installed.
+     */
+    shouldOffer: !isInstalled && (canInstall || (!browserHasInstallPrompt && !installedHere)),
     isIos,
     triggerInstall,
+    markInstalled,
   };
 }
 

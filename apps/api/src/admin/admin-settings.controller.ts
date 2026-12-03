@@ -3,6 +3,7 @@ import {
   Get,
   Patch,
   Post,
+  Delete,
   Body,
   Param,
   UseGuards,
@@ -110,6 +111,29 @@ export class AdminSettingsController {
   @ApiOperation({ summary: 'Super Admin: Upload branding logo or favicon image' })
   uploadLogo(@UploadedFile() file: Express.Multer.File) {
     return this.settingsService.uploadLogo(file);
+  }
+
+  @Post('admin/settings/app-icon/:app')
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
+  @ApiBearerAuth()
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Super Admin: Home-screen icon for the restaurant app (owner) or the customer storefront (customer)' })
+  uploadAppIcon(
+    @Param('app') app: string,
+    @UploadedFile() file: Express.Multer.File,
+    @Body('background') background: string | undefined,
+    @CurrentUser() user: any,
+  ) {
+    return this.settingsService.uploadAppIcon(app, file, background, user?.id || 'admin');
+  }
+
+  @Delete('admin/settings/app-icon/:app')
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Super Admin: Go back to the built-in InstaDine home-screen icon' })
+  resetAppIcon(@Param('app') app: string, @CurrentUser() user: any) {
+    return this.settingsService.resetAppIcon(app, user?.id || 'admin');
   }
 
   // 3. ADMIN ENDPOINTS: Global Stripe Payment Gateway Settings

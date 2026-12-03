@@ -18,11 +18,10 @@ import { NotificationsBell } from '../../features/ai-images/NotificationsBell';
 import { AppLogo } from '../ui/AppLogo';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useThemeStore } from '../../store/useThemeStore';
-import { ProfileModal } from './ProfileModal';
 import { MobileLoginModal } from './MobileLoginModal';
 import { InstallAppButton } from '../common/InstallAppButton';
 import { ScopePicker } from './ScopePicker';
-import { AccountMenu } from './AccountMenu';
+import { SoundToggle } from './SoundToggle';
 import { PushToggle } from './PushToggle';
 import { ROUTES } from '../../constants/routes';
 
@@ -38,7 +37,6 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
   const { theme, toggleTheme, setTheme } = useThemeStore();
 
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
-  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isMobileLoginOpen, setIsMobileLoginOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
 
@@ -85,6 +83,8 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
         return 'Quick Setup';
       case ROUTES.HELP:
         return 'Help & Guides';
+      case ROUTES.PROFILE:
+        return 'My profile';
       case ROUTES.DASHBOARD:
         return 'Overview';
       default:
@@ -92,6 +92,21 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
         return 'Overview';
     }
   };
+
+  // Phones: shorter names, so the title fits next to the icons
+  const PHONE_LABELS: Record<string, string> = {
+    'Digital Menu': 'Menu',
+    'Kitchen (KDS)': 'Kitchen',
+    'TV Order Board': 'TV Board',
+    'Sales & Analytics': 'Sales',
+    'Staff & Roles': 'Staff',
+    'Payment Settings': 'Payments',
+    'Help & Guides': 'Help',
+    'My profile': 'Profile',
+    'Plans & Credits': 'Plans',
+    'Storefront Theme': 'Theme',
+  };
+  const phoneLabel = () => PHONE_LABELS[getRouteLabel()] || getRouteLabel();
 
   const handleLogout = () => {
     setIsUserMenuOpen(false);
@@ -112,16 +127,20 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
           <div className="flex items-center gap-3 min-w-0">
             {/* Mobile View: Hamburger Button + Logo Title */}
             {/* Phones: menu button and the page title (the logo is in the menu) */}
-            <div className="flex lg:hidden items-center gap-1 min-w-0">
+            <div className="flex lg:hidden items-center gap-0.5 min-w-0">
               <button
                 type="button"
                 onClick={onMenuClick}
                 aria-label="Open navigation menu"
-                className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer"
+                className="w-10 h-11 min-[380px]:w-11 shrink-0 rounded-xl flex items-center justify-center text-muted hover:text-text hover:bg-surface-2 transition-colors cursor-pointer"
               >
                 <Menu size={22} />
               </button>
-              <h1 className="text-base font-bold text-text truncate">{getRouteLabel()}</h1>
+              {/* Wraps to a second line rather than being cut off */}
+              {/* Centred by the letters themselves: the Tamil-first font leaves extra room below English text */}
+              <h1 className="text-[15px] min-[380px]:text-base font-bold text-text leading-tight line-clamp-2 break-words [text-box:trim-both_cap_alphabetic]">
+                {phoneLabel()}
+              </h1>
             </div>
 
             {/* Desktop View: Dynamic Breadcrumb */}
@@ -149,12 +168,15 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
               <InstallAppButton variant="header" />
             </div>
 
-            {/* Phones and tablets: restaurant/outlet and notifications. Sound and the account are in the menu;
-                pulling the page down refreshes it. */}
-            <div className="lg:hidden flex items-center">
+            {/* Phones and tablets: restaurant/outlet, sound and notifications. The account is at the top
+                of the side menu; pulling the page down refreshes it. */}
+            {/* Narrow phones: slightly smaller icons, so the page name has room */}
+            <div className="lg:hidden flex items-center gap-1 min-[380px]:gap-1.5 max-[379px]:[&>button]:w-9 max-[379px]:[&>button]:h-9 max-[379px]:[&>div>button]:w-9 max-[379px]:[&>div>button]:h-9">
+              {/* Install: only in the browser, gone once the app is installed */}
+              <InstallAppButton variant="icon" />
               <ScopePicker variant="icon" />
+              <SoundToggle />
               <NotificationsBell />
-              <AccountMenu />
             </div>
 
             {/* Desktop Only: Theme Toggle & Notifications */}
@@ -232,49 +254,6 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
                   </div>
                 </div>
 
-                {/* Mobile-Only Controls Section (Theme Changer & Notifications) */}
-                <div className="lg:hidden p-3 border-b border-border bg-surface space-y-2">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-muted px-1">
-                    Quick Controls
-                  </div>
-
-                  {/* Theme Switcher in Popover */}
-                  <div className="flex items-center justify-between px-2.5 py-2 rounded-[8px] bg-surface-2 text-xs">
-                    <span className="text-muted font-medium">Theme Mode</span>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setTheme('light')}
-                        className={`p-1.5 rounded-[6px] transition-colors cursor-pointer ${
-                          theme === 'light'
-                            ? 'bg-surface text-primary font-bold shadow-xs'
-                            : 'text-muted hover:text-text'
-                        }`}
-                        title="Light Theme"
-                      >
-                        <Sun size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setTheme('dark')}
-                        className={`p-1.5 rounded-[6px] transition-colors cursor-pointer ${
-                          theme === 'dark'
-                            ? 'bg-surface text-primary font-bold shadow-xs'
-                            : 'text-muted hover:text-text'
-                        }`}
-                        title="Dark Theme"
-                      >
-                        <Moon size={14} />
-                      </button>
-                    </div>
-                  </div>
-                  {/* Notifications in Popover */}
-                  <div className="flex items-center justify-between px-2.5 py-1 rounded-[8px] bg-surface-2 text-xs text-text">
-                    <span>Notifications</span>
-                    <NotificationsBell listen={false} />
-                  </div>
-                </div>
-
                 {/* Account Actions */}
                 <div className="p-2 space-y-1">
                   <PushToggle
@@ -285,14 +264,14 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
                     type="button"
                     onClick={() => {
                       setIsUserMenuOpen(false);
-                      setIsProfileModalOpen(true);
+                      navigate(ROUTES.PROFILE);
                     }}
                     className="w-full flex items-center gap-2.5 px-3 py-2 rounded-[8px] text-xs font-medium text-text hover:bg-surface-2 transition-colors cursor-pointer text-left"
                   >
                     <UserIcon size={15} className="text-primary shrink-0" />
                     <div className="flex-1">
-                      <span>View & Edit Profile</span>
-                      <p className="text-[10px] text-muted">Name, email, phone & password</p>
+                      <span>My profile</span>
+                      <p className="text-[10px] text-muted">Details, password, sound and sign-in on a phone</p>
                     </div>
                   </button>
 
@@ -314,11 +293,6 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
 
       <MobileLoginModal isOpen={isMobileLoginOpen} onClose={() => setIsMobileLoginOpen(false)} />
 
-      {/* Profile & Security Modal */}
-      <ProfileModal
-        isOpen={isProfileModalOpen}
-        onClose={() => setIsProfileModalOpen(false)}
-      />
     </>
   );
 };

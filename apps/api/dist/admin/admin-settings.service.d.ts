@@ -12,7 +12,20 @@ export interface SiteBrandingConfig {
     poweredByLink: string;
     showPoweredByBadge: boolean;
     customFooterNote: string;
+    appIcons: {
+        owner: AppIconSet | null;
+        customer: AppIconSet | null;
+    };
 }
+export interface AppIconSet {
+    icon192: string;
+    icon512: string;
+    maskable512: string;
+    apple180: string;
+    background: string;
+    updatedAt: string;
+}
+export type AppIconTarget = 'owner' | 'customer';
 export declare const DEFAULT_BRANDING: SiteBrandingConfig;
 export interface StripeConfig {
     mode: 'test' | 'live';
@@ -38,6 +51,13 @@ export declare class AdminSettingsService {
     uploadLogo(file: Express.Multer.File): Promise<{
         url: string;
     }>;
+    uploadAppIcon(target: string, file: Express.Multer.File, background: string | undefined, userId: string): Promise<AppIconSet>;
+    resetAppIcon(target: string, userId: string): Promise<{
+        reset: boolean;
+    }>;
+    private appIconTarget;
+    private saveAppIcons;
+    private deleteIconFiles;
     getPublicBranding(): Promise<SiteBrandingConfig & {
         enableGraceCredits: boolean;
     }>;

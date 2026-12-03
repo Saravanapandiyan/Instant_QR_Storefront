@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { setOwnerAppIcons } from '../lib/appIcons';
 
 const FAVICON_KEY = 'instadine-favicon';
 
@@ -108,6 +109,8 @@ export const useBrandStore = create<BrandState>()(
 
               // Tab icon: the favicon set in the admin panel, otherwise the same logo as the sidebar
               applyFavicon(data.faviconUrl || resolvedLogo);
+              // Home-screen icon of the installed app, if the admin uploaded one
+              setOwnerAppIcons((data as any).appIcons?.owner ?? null);
             }
 
             set((state) => ({

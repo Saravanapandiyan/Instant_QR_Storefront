@@ -15,13 +15,14 @@ import {
   FolderPlus,
 } from 'lucide-react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
-import { Button, ConfirmModal, Sheet, toast, useToastStore } from '../../components/ui';
+import { Button, ConfirmModal, Sheet, toast } from '../../components/ui';
 import { useBranches } from '../branches/hooks/useBranches';
 import { useScope } from '../../hooks/useScope';
 import { useCurrencyStore } from '../../store/useCurrencyStore';
 import { SUPPORTED_CURRENCIES } from '../../config/currencies.config';
 import { useMenu } from './hooks/useMenu';
-import { useRestaurantMatrix } from '../branches/hooks/useRestaurantMatrix';
+import { useInstantStock } from './hooks/useInstantStock';
+import { StockControl } from './components/StockControl';
 import { CategoryModal } from './components/CategoryModal';
 import { DishModal } from './components/DishModal';
 import { BranchMatrixTable } from './components/BranchMatrixTable';
@@ -35,6 +36,7 @@ import { ROUTES } from '../../constants/routes';
 import { usePermissions } from '../../hooks/usePermissions';
 import type { Category, Product } from './api/menu-api';
 import { useUrlTab } from '../../hooks/useUrlTab';
+import { useIsMobile } from '../../hooks/useIsMobile';
 
 export const MenuPage: React.FC = () => {
   const queryClient = useQueryClient();
@@ -55,9 +57,11 @@ export const MenuPage: React.FC = () => {
     restaurant: activeRestaurant,
     restaurantId: effectiveRestaurantId,
     isLoading: isScopeLoading,
+    branchId: scopeBranchId,
     setRestaurantId,
     setBranchId,
   } = useScope();
+  const isMobile = useIsMobile();
   useEffect(() => {
     const rId = searchParams.get('restaurantId');
     const bId = searchParams.get('branchId');
@@ -104,7 +108,7 @@ export const MenuPage: React.FC = () => {
   // Fetch Categories & Dishes for active restaurant
   const {
     categories,
-    products,
+    products: serverProducts,
     isProductsLoading,
     createCategory,
     updateCategory,
@@ -123,12 +127,28 @@ export const MenuPage: React.FC = () => {
     .sort((a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime());
 
   // Master product toggle across branches
-  const { toggleMasterProductAvailability } = useRestaurantMatrix(effectiveRestaurantId);
+  const { setStock, applyTaps } = useInstantStock(effectiveRestaurantId);
+  // A tap on a dish row uses that row's switch (so both move at once)
+  const rowToggles = React.useRef<Record<string, () => void>>({});
+  // The dishes as the owner last set them (taps show at once, before the server answers)
+  const products = applyTaps(serverProducts);
 
-  // A new restaurant starts with an empty search
-  useEffect(() => {
-    setSearchQuery('');
-  }, [effectiveRestaurantId]);
+  // One outlet picked in the top bar (restaurants with several outlets): the list shows and changes
+  // that outlet's price and stock. Otherwise a change applies to every outlet.
+  const hasSeveralOutlets = restaurantBranches.length > 1;
+  const focusBranch =
+    hasSeveralOutlets && scopeBranchId !== 'ALL' ? restaurantBranches.find((b) => b.id === scopeBranchId) || null : null;
+  // The side-by-side outlet table is for larger screens and only when there is more than one outlet
+  const showTabs = !isMobile && hasSeveralOutlets;
+  const activeView = showTabs ? viewMode : 'catalog';
+
+  /** In stock where it matters: at the chosen outlet, or at every outlet */
+  const isDishAvailable = (dish: Product) => {
+    const map = new Map((dish.branchProducts || []).map((bp) => [bp.branchId, bp]));
+    const at = (id: string) => map.get(id)?.isAvailable ?? true;
+    if (focusBranch) return at(focusBranch.id);
+    return restaurantBranches.every((b) => at(b.id));
+  };
 
   const handleSwitchMode = (mode: 'catalog' | 'branch') => {
     setViewMode(mode);
@@ -223,20 +243,8 @@ export const MenuPage: React.FC = () => {
   let soldOutDishesCount = 0;
 
   products.forEach((dish) => {
-    const branchProductsMap = new Map(
-      (dish.branchProducts || []).map((bp) => [bp.branchId, bp]),
-    );
-    const inStock = restaurantBranches.filter((b) => {
-      const bp = branchProductsMap.get(b.id);
-      return bp ? bp.isAvailable : true;
-    }).length;
-
-    // A dish is considered fully available when all branches have it in stock (or no branches exist yet)
-    if (restaurantBranches.length === 0 || inStock === restaurantBranches.length) {
-      availableDishesCount++;
-    } else {
-      soldOutDishesCount++;
-    }
+    if (isDishAvailable(dish)) availableDishesCount++;
+    else soldOutDishesCount++;
   });
 
   // Currency resolution
@@ -258,7 +266,8 @@ export const MenuPage: React.FC = () => {
           </p>
         </div>
 
-        {/* Tab Switcher with Underline Indicator */}
+        {/* Tabs: larger screens with more than one outlet. Phones use the outlet picker in the top bar. */}
+        {showTabs && (
         <div className="flex items-center gap-6 border-b border-border text-sm font-semibold md:pt-1 overflow-x-auto scrollbar-none whitespace-nowrap">
           <button
             type="button"
@@ -293,9 +302,10 @@ export const MenuPage: React.FC = () => {
             )}
           </button>
         </div>
+        )}
 
         {/* TAB 1: MASTER CATALOG VIEW */}
-        {viewMode === 'catalog' && (
+        {activeView === 'catalog' && (
           <div className="space-y-4 pb-20 md:pb-0">
             {/* Filter & Actions Bar */}
             <div className="flex flex-col gap-2 md:gap-3 p-2.5 md:p-3.5 rounded-[12px] bg-surface border border-border">
@@ -438,18 +448,8 @@ export const MenuPage: React.FC = () => {
                     .filter((p) => p.categoryId === cat.id)
                     .filter((dish) => {
                       if (stockFilter === 'all') return true;
-                      const branchProductsMap = new Map(
-                        (dish.branchProducts || []).map((bp) => [bp.branchId, bp]),
-                      );
-                      const inStock = restaurantBranches.filter((b) => {
-                        const bp = branchProductsMap.get(b.id);
-                        return bp ? bp.isAvailable : true;
-                      }).length;
-                      const isFullyAvailable =
-                        restaurantBranches.length === 0 || inStock === restaurantBranches.length;
-                      if (stockFilter === 'available') return isFullyAvailable;
-                      if (stockFilter === 'sold_out') return !isFullyAvailable;
-                      return true;
+                      const available = isDishAvailable(dish);
+                      return stockFilter === 'available' ? available : !available;
                     });
 
                   return (
@@ -532,36 +532,27 @@ export const MenuPage: React.FC = () => {
                               return { branch: b, isAvailable };
                             });
 
-                            const isAvailableMaster =
-                              inStockCount > 0 || restaurantBranches.length === 0;
+                            const focusRow = focusBranch ? branchProductsMap.get(focusBranch.id) : undefined;
+                            const isAvailableMaster = focusBranch
+                              ? (focusRow?.isAvailable ?? true)
+                              : inStockCount > 0 || restaurantBranches.length === 0;
+                            const shownPrice =
+                              focusRow?.priceOverride != null
+                                ? Number(focusRow.priceOverride)
+                                : Number(dish.basePrice ?? dish.price ?? 0);
+                            const priceText = `${brandCurrencyObj.symbol}${shownPrice.toFixed(0)}`;
 
-                            // Used by both the switch and a click on the row
-                            const toggleAvailability = async () => {
-                              if (!can('menu', 'toggleStock')) return;
-                              const branchIds = restaurantBranches.map((b) => b.id);
-                              if (branchIds.length === 0) return;
-                              const next = !isAvailableMaster;
-                              const setStock = (isAvailable: boolean) =>
-                                toggleMasterProductAvailability({ productId: dish.id, isAvailable, branchIds, silent: true });
-                              try {
-                                await setStock(next);
-                              } catch {
-                                return; // the stock hook already shows the error
-                              }
-                              // A tap while scrolling is easy to make, so offer to take it back
-                              useToastStore.getState().addToast({
-                                type: 'success',
-                                title: next ? 'Available' : 'Sold out',
-                                message: `${dish.name} is ${next ? 'available again' : 'marked sold out'}.`,
-                                duration: 6000,
-                                action: {
-                                  label: 'Undo',
-                                  onClick: () => {
-                                    setStock(!next).catch(() => undefined);
-                                  },
-                                },
-                              });
+                            // Called by the switch after it has already moved on screen
+                            const saveStock = (next: boolean, current: boolean) => {
+                              const branchIds = (focusBranch ? [focusBranch] : restaurantBranches).map((b) => b.id);
+                              setStock(
+                                { id: dish.id, name: dish.name, where: focusBranch ? ` at ${focusBranch.name}` : '' },
+                                branchIds,
+                                next,
+                                current,
+                              );
                             };
+                            const toggleAvailability = () => rowToggles.current[dish.id]?.();
 
                             return (
                               <div
@@ -569,7 +560,7 @@ export const MenuPage: React.FC = () => {
                                 onClick={() => {
                                   // Clicking the row switches the dish between available and sold out.
                                   // The photo, the switch and the menu button stop the click themselves.
-                                  void toggleAvailability();
+                                  toggleAvailability();
                                 }}
                                 title={
                                   can('menu', 'toggleStock')
@@ -579,12 +570,12 @@ export const MenuPage: React.FC = () => {
                                     : undefined
                                 }
                                 className={cn(
-                                  'p-2.5 md:p-3 rounded-[12px] bg-surface border border-border hover:border-border/80 hover:bg-surface-2/40 transition-all cursor-pointer flex items-center justify-between gap-2 md:gap-3 shadow-2xs group',
+                                  'p-3 rounded-[12px] bg-surface border border-border hover:border-border/80 hover:bg-surface-2/40 transition-all cursor-pointer flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 md:gap-3 shadow-2xs group',
                                   !isAvailableMaster && 'opacity-70',
                                 )}
                               >
-                                {/* Left: Food thumbnail + Name + Description */}
-                                <div className="flex items-center gap-2.5 md:gap-3 min-w-0 flex-1">
+                                {/* Left: photo, full name, description (phones: price on the right) */}
+                                <div className="flex items-start md:items-center gap-3 min-w-0 flex-1">
                                   <button
                                     type="button"
                                     title={
@@ -623,87 +614,74 @@ export const MenuPage: React.FC = () => {
                                   </button>
 
                                   <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-1.5">
-                                      <h4 className="text-xs font-bold text-text truncate">
-                                        {dish.name}
-                                      </h4>
-                                    </div>
+                                    <h4 className="text-sm md:text-xs font-bold text-text leading-snug break-words md:truncate">
+                                      {dish.name}
+                                    </h4>
                                     {dish.description && (
-                                      <p className="text-[11px] text-muted truncate max-w-md mt-0.5">
+                                      <p className="text-xs md:text-[11px] text-muted leading-snug line-clamp-2 md:line-clamp-none md:truncate max-w-md mt-0.5">
                                         {dish.description}
                                       </p>
                                     )}
                                   </div>
+                                  <span className="md:hidden shrink-0 text-sm font-bold text-text font-mono pt-0.5">{priceText}</span>
                                 </div>
 
                                 {/* Right: Branch Dots + Price + Switch + Menu */}
                                 <div
-                                  className="flex items-center gap-1.5 md:gap-4 shrink-0"
+                                  className="flex items-center gap-2 md:gap-4 md:shrink-0 pt-2 md:pt-0 border-t border-border/60 md:border-0"
                                   onClick={(e) => e.stopPropagation()}
                                 >
-                                  {/* Branch Dots Indicator matching Sample Image 1 */}
-                                  {restaurantBranches.length > 0 && (
-                                    <div
-                                      className="hidden sm:flex items-center gap-1.5"
-                                      title={`${inStockCount} of ${restaurantBranches.length} branches in stock`}
-                                    >
-                                      <div className="flex items-center gap-1">
-                                        {branchStatuses.map((st, i) => (
-                                          <span
-                                            key={st.branch.id || i}
-                                            className={cn(
-                                              'w-2 h-2 rounded-full',
-                                              st.isAvailable
-                                                ? 'bg-emerald-600'
-                                                : 'bg-neutral-300 dark:bg-neutral-700',
-                                            )}
-                                            title={`${st.branch.name}: ${st.isAvailable ? 'In Stock' : 'Out of Stock'}`}
-                                          />
-                                        ))}
-                                      </div>
-                                      <span className="text-[11px] text-muted font-mono font-bold">
-                                        {inStockCount}/{restaurantBranches.length}
-                                      </span>
-                                    </div>
-                                  )}
-
-                                  {/* Base Price */}
-                                  <span className="text-xs font-bold text-text font-mono">
-                                    {brandCurrencyObj.symbol}
-                                    {Number(dish.basePrice ?? dish.price ?? 0).toFixed(0)}
-                                  </span>
-
-                                  {/* Stock Switch Toggle */}
-                                  <button
-                                    type="button"
-                                    disabled={!can('menu', 'toggleStock')}
-                                    onClick={async (e) => {
-                                      e.stopPropagation();
-                                      await toggleAvailability();
-                                    }}
-                                    role="switch"
-                                    aria-checked={isAvailableMaster}
-                                    aria-label={`${dish.name} available`}
-                                    className={cn(
-                                      'relative inline-flex h-6 w-11 md:h-5 md:w-9 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none',
-                                      can('menu', 'toggleStock') ? 'cursor-pointer' : 'cursor-not-allowed opacity-60',
-                                      isAvailableMaster ? 'bg-emerald-600' : 'bg-neutral-300 dark:bg-neutral-700',
-                                    )}
+                                  {/* Phones: Available / Sold out, then the switch and the menu */}
+                                  <StockControl
+                                    dishName={dish.name}
+                                    available={isAvailableMaster}
+                                    canToggle={can('menu', 'toggleStock') && restaurantBranches.length > 0}
+                                    note={
+                                      focusBranch
+                                        ? ` · ${focusBranch.name}`
+                                        : hasSeveralOutlets && inStockCount > 0 && inStockCount < restaurantBranches.length
+                                          ? ` · ${inStockCount} of ${restaurantBranches.length} outlets`
+                                          : undefined
+                                    }
                                     title={
                                       !can('menu', 'toggleStock')
                                         ? 'You do not have permission to change dish availability'
-                                        : isAvailableMaster
-                                        ? 'Click to mark sold out across all branches'
-                                        : 'Click to mark in stock across all branches'
+                                        : `Mark ${isAvailableMaster ? 'sold out' : 'in stock'} ${focusBranch ? `at ${focusBranch.name}` : 'at all outlets'}`
                                     }
+                                    onChange={saveStock}
+                                    registerToggle={(t) => {
+                                      rowToggles.current[dish.id] = t;
+                                    }}
                                   >
-                                    <span
-                                      className={cn(
-                                        'pointer-events-none inline-block h-5 w-5 md:h-4 md:w-4 transform rounded-full bg-white shadow-xs ring-0 transition duration-200 ease-in-out',
-                                        isAvailableMaster ? 'translate-x-5 md:translate-x-4' : 'translate-x-0',
-                                      )}
-                                    />
-                                  </button>
+                                    {/* Branch Dots Indicator matching Sample Image 1 */}
+                                    {restaurantBranches.length > 0 && !focusBranch && (
+                                      <div
+                                        className="hidden md:flex items-center gap-1.5"
+                                        title={`${inStockCount} of ${restaurantBranches.length} branches in stock`}
+                                      >
+                                        <div className="flex items-center gap-1">
+                                          {branchStatuses.map((st, i) => (
+                                            <span
+                                              key={st.branch.id || i}
+                                              className={cn(
+                                                'w-2 h-2 rounded-full',
+                                                st.isAvailable
+                                                  ? 'bg-emerald-600'
+                                                  : 'bg-neutral-300 dark:bg-neutral-700',
+                                              )}
+                                              title={`${st.branch.name}: ${st.isAvailable ? 'In Stock' : 'Out of Stock'}`}
+                                            />
+                                          ))}
+                                        </div>
+                                        <span className="text-[11px] text-muted font-mono font-bold">
+                                          {inStockCount}/{restaurantBranches.length}
+                                        </span>
+                                      </div>
+                                    )}
+
+                                    {/* Price (the chosen outlet's own price when it has one) */}
+                                    <span className="hidden md:inline text-xs font-bold text-text font-mono">{priceText}</span>
+                                  </StockControl>
 
                                   {/* 3-dots Menu Button */}
                                   {(can('menu', 'edit') || can('menu', 'delete')) && (
@@ -781,7 +759,7 @@ export const MenuPage: React.FC = () => {
         )}
 
         {/* TAB 2: BRANCH AVAILABILITY MATRIX VIEW */}
-        {viewMode === 'branch' && (
+        {activeView === 'branch' && (
           <div className="space-y-4">
             <BranchMatrixTable
               restaurantId={effectiveRestaurantId}
@@ -792,7 +770,7 @@ export const MenuPage: React.FC = () => {
       </div>
 
       {/* Phones: Add Dish as a round button at the bottom right */}
-      {viewMode === 'catalog' && can('menu', 'create') && (
+      {activeView === 'catalog' && can('menu', 'create') && (
         <button
           type="button"
           onClick={() => handleOpenNewDish()}

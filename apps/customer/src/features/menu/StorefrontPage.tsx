@@ -18,7 +18,6 @@ import {
   Bell,
   ChefHat,
   ChevronRight,
-  Download,
   QrCode,
   Globe,
   Volume2,
@@ -32,7 +31,8 @@ import {
   MapPin,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
-import { usePWAInstall } from '../../hooks/usePWAInstall.ts';
+import { InstallAppButton } from './InstallAppButton';
+import { rememberStore, setStoreAsInstallTarget } from '../../lib/installTarget';
 import {
   fetchStorefrontBySlug,
   fetchBranchBySlug,
@@ -40,8 +40,7 @@ import {
   fetchPlatformBranding,
   type PlatformBranding,
 } from '../../api/storefrontApi.ts';
-import { placeCashOrder, fetchOrderDetails } from '../../api/ordersApi.ts';
-import { getCustomerSocket } from '../../lib/socket.ts';
+import { placeCashOrder } from '../../api/ordersApi.ts';
 import { useStorefrontTheme } from '../../store/useStorefrontTheme.ts';
 import { useCartStore } from '../../store/useCartStore.ts';
 import { DishDetailModal } from './DishDetailModal.tsx';
@@ -52,7 +51,6 @@ import { CustomerHelpDrawer } from '../help/CustomerHelpDrawer.tsx';
 import { useCustomerOrders } from '../order/useCustomerOrders.ts';
 import {
   requestNotificationPermission,
-  notifyCustomerOrderReady,
   unlockCustomerAudio,
 } from '../../utils/customerAudio.ts';
 import type {
@@ -62,6 +60,7 @@ import type {
 } from '../../types/storefront.ts';
 
 import { getAssetUrl } from '../../lib/assets.ts';
+import { closeOnBackdrop } from '../../lib/backdrop.ts';
 
 const STOREFRONT_LANGUAGES = [
   { code: 'en', name: 'English', nativeName: 'English', flag: '🇬🇧' },
@@ -86,7 +85,13 @@ export function StorefrontPage() {
   const [storefrontToken, setStorefrontToken] = useState<string | null>(null);
   const branchSlug = paramBranchSlug || resolvedBranchSlug;
   const navigate = useNavigate();
-  const { isInstallable, installApp } = usePWAInstall();
+
+  // Installing the app from here (or opening it later) starts at this restaurant
+  useEffect(() => {
+    if (!branchSlug) return;
+    rememberStore(branchSlug);
+    return setStoreAsInstallTarget(branchSlug);
+  }, [branchSlug]);
 
   const [menuData, setMenuData] = useState<StorefrontMenuData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -416,64 +421,13 @@ export function StorefrontPage() {
   const {
     orders: customerOrders,
     activeOrder,
+    activeOrders,
+    readyOrders,
     savePlacedOrder,
     updateOrderStatus,
   } = useCustomerOrders(branchSlug);
 
-  // Subscribe to real-time WebSocket updates for activeOrder even when tracking modal is closed
-  useEffect(() => {
-    const orderId = activeOrder?.id;
-    if (!orderId) return;
-
-    const socket = getCustomerSocket();
-    const joinRoom = () => {
-      socket.emit('join:order', { orderId });
-    };
-
-    const handleOrderUpdated = (updated: any) => {
-      if (!updated || updated.id !== orderId) return;
-      updateOrderStatus(updated.id, updated.status, updated.paymentStatus);
-    };
-
-    const syncLatestStatus = () => {
-      fetchOrderDetails(orderId)
-        .then((latest) => {
-          if (latest?.id) {
-            updateOrderStatus(latest.id, latest.status, latest.paymentStatus);
-          }
-        })
-        .catch(() => {});
-    };
-
-    const handleReconnect = () => {
-      joinRoom();
-      syncLatestStatus();
-    };
-
-    joinRoom();
-    syncLatestStatus();
-    socket.on('order:updated', handleOrderUpdated);
-    socket.on('connect', handleReconnect);
-
-    return () => {
-      socket.off('order:updated', handleOrderUpdated);
-      socket.off('connect', handleReconnect);
-      socket.emit('leave:order', { orderId });
-    };
-  }, [activeOrder?.id, updateOrderStatus]);
-
-  // Play melodic ready chime and alert when active order is ready
-  useEffect(() => {
-    if (activeOrder && activeOrder.status === 'READY') {
-      notifyCustomerOrderReady({
-        orderId: activeOrder.id,
-        orderNumber: activeOrder.orderNumber,
-        orderType: activeOrder.orderType,
-        tableNumber: activeOrder.tableNumber,
-        restaurantName: activeOrder.restaurantName,
-      });
-    }
-  }, [activeOrder?.id, activeOrder?.status]);
+  // Every open order is watched live (and rings when ready) inside useCustomerOrders
 
   // Load menu data (supporting both legacy /r/:branchSlug and encrypted /s/:qrToken)
   useEffect(() => {
@@ -760,22 +714,7 @@ export function StorefrontPage() {
             <QrCode className="w-4 h-4 shrink-0" style={{ color: 'var(--sf-primary)' }} />
           </button>
 
-          {/* PWA Install Button (Icon only) */}
-          {isInstallable && (
-            <button
-              onClick={installApp}
-              aria-label="Install App"
-              className="p-2 rounded-lg border transition-all cursor-pointer shrink-0 flex items-center justify-center"
-              style={{
-                backgroundColor: 'var(--sf-surface)',
-                borderColor: 'var(--sf-border)',
-                color: 'var(--sf-text)',
-              }}
-              title="Install Storefront as PWA on your device"
-            >
-              <Download className="w-4 h-4 shrink-0" style={{ color: 'var(--sf-primary)' }} />
-            </button>
-          )}
+          <InstallAppButton restaurantName={restaurant.name} />
 
           {/* Language Selector (Themed Popover) */}
           <div ref={langMenuRef} className="relative shrink-0">
@@ -871,11 +810,11 @@ export function StorefrontPage() {
           MOBILE TOP HEADER (< 768px)
          ========================================================================= */}
       <div className="md:hidden px-3 sm:px-4 pt-3 pb-2">
-        {/* Brand Row */}
-        <div className="flex items-center justify-between gap-2 mb-2.5">
-          <div className="flex items-center gap-2 min-w-0 flex-1">
+        {/* Brand Row: logo, name, then table and address on one line; icons on the right */}
+        <div className="flex items-center justify-between gap-2.5 mb-2.5">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <div
-              className="w-9 h-9 rounded-xl flex items-center justify-center text-base font-bold shadow-sm shrink-0 overflow-hidden"
+              className="w-10 h-10 rounded-xl flex items-center justify-center text-base font-bold shadow-sm shrink-0 overflow-hidden"
               style={{
                 backgroundColor: 'var(--sf-primary)',
                 color: 'var(--sf-primary-contrast)',
@@ -893,30 +832,33 @@ export function StorefrontPage() {
             </div>
 
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <h1 className="text-xs sm:text-sm font-bold tracking-tight leading-tight truncate" style={{ color: 'var(--sf-text)' }}>
-                  {restaurant.name}
-                </h1>
-                {tableNumber && (
-                  <span className="px-1.5 py-0.5 rounded-full text-[9px] font-black bg-primary/10 text-primary border border-primary/20 whitespace-nowrap shrink-0">
-                    🍽️ {tableNumber.startsWith('Table') ? tableNumber : `Table ${tableNumber}`}
-                  </span>
-                )}
-              </div>
-              {branch.address && (
-                <p className="text-[10px] mt-0.5 truncate" style={{ color: 'var(--sf-muted)' }}>
-                  {branch.address}
-                </p>
+              <h1 className="text-sm font-bold tracking-tight leading-tight truncate" style={{ color: 'var(--sf-text)' }}>
+                {restaurant.name}
+              </h1>
+              {(tableNumber || branch.address) && (
+                <div className="flex items-center gap-1.5 mt-1 min-w-0">
+                  {tableNumber && (
+                    <span className="px-1.5 py-px rounded-md text-[10px] font-bold bg-primary/10 text-primary border border-primary/25 whitespace-nowrap shrink-0">
+                      {/^table/i.test(tableNumber) ? tableNumber : `Table ${tableNumber}`}
+                    </span>
+                  )}
+                  {branch.address && (
+                    <span className="text-[11px] truncate min-w-0" style={{ color: 'var(--sf-muted)' }}>
+                      {branch.address}
+                    </span>
+                  )}
+                </div>
               )}
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <InstallAppButton restaurantName={restaurant.name} />
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(true)}
               aria-label="Open menu"
-              className="p-2 rounded-xl border relative flex items-center justify-center transition-all cursor-pointer shrink-0"
+              className="w-10 h-10 rounded-xl border relative flex items-center justify-center transition-all cursor-pointer shrink-0"
               style={{
                 backgroundColor: 'var(--sf-surface)',
                 borderColor: 'var(--sf-border)',
@@ -1026,22 +968,23 @@ export function StorefrontPage() {
         </div>
       </div>
 
-      {/* Order Ready In-App Banner (Works on both HTTP LAN and HTTPS) */}
-      {activeOrder?.status === 'READY' && !placedOrderId && (
-        <div className="px-3 lg:px-6 pt-2.5">
-          <button
-            type="button"
-            onClick={() => setPlacedOrderId(activeOrder.id)}
-            className="w-full px-3.5 py-2.5 rounded-xl bg-emerald-500/15 border-2 border-emerald-500 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center justify-between gap-2 cursor-pointer shadow-md"
-          >
-            <span className="flex items-center gap-2 min-w-0">
-              <Bell className="w-4 h-4 text-emerald-500 animate-bounce shrink-0" />
-              <span className="truncate">
-                🎉 Order #{activeOrder.orderNumber} is Ready! Tap to view your ticket.
+      {/* Order Ready In-App Banners: one for every order that is ready (works on HTTP LAN and HTTPS) */}
+      {readyOrders.length > 0 && !placedOrderId && (
+        <div className="px-3 lg:px-6 pt-2.5 space-y-2">
+          {readyOrders.map((ready) => (
+            <button
+              key={ready.id}
+              type="button"
+              onClick={() => setPlacedOrderId(ready.id)}
+              className="w-full px-3.5 py-2.5 rounded-xl bg-emerald-500/15 border-2 border-emerald-500 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center justify-between gap-2 cursor-pointer shadow-md"
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <Bell className="w-4 h-4 text-emerald-500 animate-bounce shrink-0" />
+                <span className="truncate">🎉 Order #{ready.orderNumber} is ready · Tap to view</span>
               </span>
-            </span>
-            <ChevronRight className="w-4 h-4 shrink-0" />
-          </button>
+              <ChevronRight className="w-4 h-4 shrink-0" />
+            </button>
+          ))}
         </div>
       )}
 
@@ -1661,7 +1604,7 @@ export function StorefrontPage() {
           ORDER CHECKOUT DRAWER / MODAL (Mobile + Desktop)
          ========================================================================= */}
       {isMobileCartOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-fade-in" {...closeOnBackdrop(() => setIsMobileCartOpen(false), !isPlacingOrder)}>
           <div
             className="rounded-t-3xl sm:rounded-3xl max-h-[92vh] w-full sm:max-w-lg overflow-y-auto p-4 sm:p-6 flex flex-col shadow-2xl"
             style={{
@@ -2428,6 +2371,7 @@ export function StorefrontPage() {
                 <p className="text-[11px] opacity-75 truncate mt-0.5">
                   {activeOrder.itemCount} {activeOrder.itemCount === 1 ? 'dish' : 'dishes'} • {currencySymbol}
                   {activeOrder.totalAmount.toFixed(2)}
+                  {activeOrders.length > 1 && <span className="font-bold"> • +{activeOrders.length - 1} more</span>}
                   <span className="hidden sm:inline">
                     {' '}• {activeOrder.status === 'READY' ? 'Tap to view' : 'Tap to track'}
                   </span>
@@ -2702,28 +2646,6 @@ export function StorefrontPage() {
                 <ChevronRight className="w-4 h-4 opacity-50" />
               </button>
 
-              {/* Install App (PWA) */}
-              {isInstallable && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsMobileMenuOpen(false);
-                    installApp();
-                  }}
-                  className="w-full flex items-center justify-between px-3.5 py-3 rounded-xl border text-xs font-bold transition-all cursor-pointer"
-                  style={{
-                    backgroundColor: 'var(--sf-bg)',
-                    borderColor: 'var(--sf-border)',
-                    color: 'var(--sf-text)',
-                  }}
-                >
-                  <span className="flex items-center gap-2.5">
-                    <Download className="w-4 h-4 text-orange-500 shrink-0" />
-                    <span>Install App</span>
-                  </span>
-                  <ChevronRight className="w-4 h-4 opacity-50" />
-                </button>
-              )}
             </div>
           </div>
         </div>

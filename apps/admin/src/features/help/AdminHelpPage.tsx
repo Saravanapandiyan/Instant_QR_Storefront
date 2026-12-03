@@ -22,6 +22,7 @@ import { useBodyScrollLock } from '../../hooks/useBodyScrollLock.ts';
 import { adminHelpApi, type HelpArticle } from '../../api/adminHelpApi.ts';
 import { RichTextEditor } from './components/RichTextEditor.tsx';
 import { toast } from '../../components/ui/toast/useAdminToastStore.ts';
+import { closeOnBackdrop } from '../../lib/backdrop.ts';
 
 const CATEGORIES = [
   'General',
@@ -419,7 +420,7 @@ export function AdminHelpPage() {
 
       {/* CREATE / EDIT MODAL */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm" {...closeOnBackdrop(handleCloseModal, !saveMutation.isPending)}>
           <div className="bg-[var(--adm-surface)] border border-[var(--adm-border)] rounded-2xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             {/* Header */}
             <div className="px-6 py-4 border-b border-[var(--adm-border)] flex items-center justify-between">
@@ -589,7 +590,7 @@ export function AdminHelpPage() {
 
       {/* ARTICLE PREVIEW MODAL */}
       {previewArticle && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm" {...closeOnBackdrop(() => setPreviewArticle(null))}>
           <div className="bg-[var(--adm-surface)] border border-[var(--adm-border)] rounded-2xl w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
             <div className="px-6 py-4 border-b border-[var(--adm-border)] flex items-center justify-between">
               <div>
@@ -618,7 +619,7 @@ export function AdminHelpPage() {
 
       {/* DELETE CONFIRMATION MODAL */}
       {deleteConfirmArticle && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm" {...closeOnBackdrop(() => setDeleteConfirmArticle(null), !deleteMutation.isPending)}>
           <div className="bg-[var(--adm-surface)] border border-[var(--adm-border)] rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-4">
             <h3 className="text-base font-bold text-rose-500 flex items-center gap-2">
               <Trash2 className="w-5 h-5" />

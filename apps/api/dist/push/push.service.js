@@ -87,7 +87,7 @@ let PushService = PushService_1 = class PushService {
         if (!this.messaging)
             return;
         const userIds = await this.recipients(order, (perms) => Boolean(perms?.pages?.orders || perms?.orders?.accept));
-        const where = [order.tableNumber, order.branch?.name].filter(Boolean).join(' · ');
+        const where = [order.tableNumber, order.restaurant?.name, order.branch?.name].filter(Boolean).join(' · ');
         const count = Array.isArray(order.items) ? order.items.length : 0;
         await this.sendToUsers(userIds, {
             title: `New order #${order.orderNumber}`,
@@ -122,16 +122,17 @@ let PushService = PushService_1 = class PushService {
         if (!watches.length)
             return;
         const ready = status === client_1.OrderStatus.READY;
+        const n = order.orderNumber;
+        const restaurantName = order.restaurant?.name?.trim();
         const payload = (link) => ({
-            title: ready ? `Your order #${order.orderNumber} is ready` : `Order #${order.orderNumber} was cancelled`,
+            title: restaurantName || (ready ? `Your order #${n} is ready` : `Order #${n} was cancelled`),
             body: ready
-                ? order.orderType === 'DINE_IN'
-                    ? 'It is on its way to your table.'
-                    : 'Please collect it at the counter.'
-                : order.cancelReason || 'Please speak to the restaurant staff.',
+                ? `Your order #${n} is ready. ${order.orderType === 'DINE_IN' ? 'It is on its way to your table.' : 'Please collect it at the counter.'}`
+                : `Order #${n} was cancelled. ${order.cancelReason || 'Please speak to the restaurant staff.'}`,
             link: link || '/',
             tag: `order-${order.id}`,
             audience: 'customer',
+            icon: this.safeIcon(order.restaurant?.logoUrl),
         });
         const dead = [];
         for (const w of watches) {
@@ -183,7 +184,7 @@ let PushService = PushService_1 = class PushService {
             try {
                 const res = await this.messaging.sendEachForMulticast({
                     tokens: batch,
-                    data: { ...payload },
+                    data: Object.fromEntries(Object.entries(payload).filter(([, v]) => typeof v === 'string' && v !== '')),
                     webpush: { headers: { Urgency: 'high', TTL: '3600' } },
                 });
                 res.responses.forEach((r, idx) => {
@@ -206,6 +207,14 @@ let PushService = PushService_1 = class PushService {
             throw new common_1.BadRequestException('Invalid notification token.');
         }
         return clean;
+    }
+    safeIcon(url) {
+        const clean = String(url || '').trim();
+        if (!clean || clean.length > 1000)
+            return undefined;
+        if (clean.startsWith('/') && !clean.startsWith('//'))
+            return clean;
+        return /^https:\/\//i.test(clean) ? clean : undefined;
     }
     safeLink(link) {
         if (!link)

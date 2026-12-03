@@ -21,4 +21,5 @@ export const ROUTES = {
   BILLING_HISTORY: '/billing/history',
   PAYMENTS: '/payments',
   HELP: '/help',
+  PROFILE: '/profile',
 } as const;

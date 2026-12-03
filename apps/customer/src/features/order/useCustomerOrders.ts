@@ -122,24 +122,28 @@ export function useCustomerOrders(branchSlug?: string) {
       )
     : orders;
 
-  // The latest active order (pending, confirmed, preparing, or ready)
-  const activeOrder =
-    branchOrders.find(
-      (o) => o.status === 'PENDING' || o.status === 'CONFIRMED' || o.status === 'PREPARING' || o.status === 'READY',
-    ) || null;
+  // Every order still open (pending, confirmed, preparing or ready). Ready ones first, so the one to
+  // collect is shown first; otherwise newest first (the stored list is newest first).
+  const isOpen = (o: StoredCustomerOrder) =>
+    o.status === 'PENDING' || o.status === 'CONFIRMED' || o.status === 'PREPARING' || o.status === 'READY';
+  const activeOrders = [...branchOrders.filter(isOpen)].sort(
+    (a, b) => Number(b.status === 'READY') - Number(a.status === 'READY'),
+  );
+  const readyOrders = activeOrders.filter((o) => o.status === 'READY');
+  const activeOrder = activeOrders[0] || null;
+  // Watch all of them (not only the newest), so each one tells the customer when it is ready
+  const watchedIds = activeOrders.map((o) => o.id).sort().join(',');
 
-  // Real-time Socket.IO subscription to keep active order status fresh in localStorage
   useEffect(() => {
-    if (!activeOrder) return;
-
+    if (!watchedIds) return;
     let isMounted = true;
-    const orderId = activeOrder.id;
+    const ids = watchedIds.split(',');
 
     const handleFreshOrder = (fresh: PlacedOrder) => {
-      if (!isMounted || !fresh || fresh.id !== orderId) return;
+      if (!isMounted || !fresh || !ids.includes(fresh.id)) return;
       updateOrderStatus(fresh.id, fresh.status, fresh.paymentStatus);
-
       if (fresh.status === 'READY') {
+        // Each order rings once (remembered per order)
         notifyCustomerOrderReady({
           orderId: fresh.id,
           orderNumber: fresh.orderNumber,
@@ -150,43 +154,47 @@ export function useCustomerOrders(branchSlug?: string) {
       }
     };
 
-    const checkActive = async () => {
-      try {
-        const fresh = await fetchOrderDetails(orderId);
-        handleFreshOrder(fresh);
-      } catch {
-        // quiet error on sync
+    const checkAll = () => {
+      for (const id of ids) {
+        fetchOrderDetails(id)
+          .then(handleFreshOrder)
+          .catch(() => undefined);
       }
     };
 
-    // Initial sync
-    checkActive();
-
     const socket = getCustomerSocket();
-    const joinRoom = () => {
-      socket.emit('join:order', { orderId });
-    };
+    const joinRooms = () => ids.forEach((orderId) => socket.emit('join:order', { orderId }));
     const handleReconnect = () => {
-      joinRoom();
-      checkActive();
+      joinRooms();
+      checkAll();
     };
+    // A push about one of these orders arrived while the page is open: refresh at once
+    const onWorkerMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'instadine-push' && event.data?.data?.audience === 'customer') checkAll();
+    };
+    const workers = typeof navigator !== 'undefined' && 'serviceWorker' in navigator ? navigator.serviceWorker : null;
 
-    joinRoom();
+    joinRooms();
+    checkAll();
     socket.on('order:updated', handleFreshOrder);
     socket.on('connect', handleReconnect);
+    workers?.addEventListener('message', onWorkerMessage);
 
     return () => {
       isMounted = false;
       socket.off('order:updated', handleFreshOrder);
       socket.off('connect', handleReconnect);
-      socket.emit('leave:order', { orderId });
+      workers?.removeEventListener('message', onWorkerMessage);
+      ids.forEach((orderId) => socket.emit('leave:order', { orderId }));
     };
-  }, [activeOrder?.id, updateOrderStatus]);
+  }, [watchedIds, updateOrderStatus]);
 
   return {
     orders: branchOrders,
     allOrders: orders,
     activeOrder,
+    activeOrders,
+    readyOrders,
     savePlacedOrder,
     updateOrderStatus,
   };

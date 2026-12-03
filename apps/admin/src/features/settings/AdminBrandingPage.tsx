@@ -17,6 +17,7 @@ import { AdminLayout } from '../../components/layout/AdminLayout.tsx';
 import { AdminPageHeader } from '../../components/layout/AdminPageHeader.tsx';
 import { adminSettingsApi, type SiteBrandingConfig } from '../../api/adminSettingsApi.ts';
 import { toast } from '../../components/ui/toast/useAdminToastStore.ts';
+import { AppIconsCard } from './AppIconsCard.tsx';
 
 interface AssetUploaderProps {
   label: string;
@@ -441,8 +442,8 @@ export function AdminBrandingPage() {
               />
 
               <BrandAssetUploader
-                label="Favicon / App Icon"
-                description="Browser tab bookmark icon and mobile home screen PWA icon (.png, .ico, .svg)."
+                label="Favicon (browser tab)"
+                description="The small icon on browser tabs and bookmarks (.png, .ico, .svg). Installed app icons are set below."
                 value={form.faviconUrl}
                 onChange={(url) => setForm({ ...form, faviconUrl: url })}
                 bgMode="checker"
@@ -450,6 +451,15 @@ export function AdminBrandingPage() {
               />
             </div>
           </div>
+
+          {/* Installed app icons: saved by their own upload, not by Publish */}
+          <AppIconsCard
+            icons={initialData?.appIcons}
+            onChanged={() => {
+              void queryClient.invalidateQueries({ queryKey: ['admin-branding-settings'] });
+              void queryClient.invalidateQueries({ queryKey: ['public-branding'] });
+            }}
+          />
 
           {/* Card 3: Footer Values & Referral Link Settings */}
           <div

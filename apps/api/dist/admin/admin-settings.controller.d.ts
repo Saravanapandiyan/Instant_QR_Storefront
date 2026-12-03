@@ -260,6 +260,10 @@ export declare class AdminSettingsController {
     uploadLogo(file: Express.Multer.File): Promise<{
         url: string;
     }>;
+    uploadAppIcon(app: string, file: Express.Multer.File, background: string | undefined, user: any): Promise<import("./admin-settings.service").AppIconSet>;
+    resetAppIcon(app: string, user: any): Promise<{
+        reset: boolean;
+    }>;
     getStripeConfig(): Promise<any>;
     updateStripeConfig(dto: any, user: any): Promise<any>;
     testStripeConnection(): Promise<{

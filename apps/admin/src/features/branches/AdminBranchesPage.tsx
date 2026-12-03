@@ -30,6 +30,7 @@ import {
 import { adminRestaurantsApi } from '../../api/adminRestaurantsApi.ts';
 import { useAdminScopeStore } from '../../store/useAdminScopeStore.ts';
 import { toast } from '../../components/ui/toast/useAdminToastStore.ts';
+import { closeOnBackdrop } from '../../lib/backdrop.ts';
 
 export function AdminBranchesPage() {
   const queryClient = useQueryClient();
@@ -732,7 +733,7 @@ export function AdminBranchesPage() {
 
       {/* Modal: Provision Branch */}
       {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in" {...closeOnBackdrop(() => setIsCreateModalOpen(false), !createMutation.isPending)}>
           <div
             className="w-full max-w-lg rounded-2xl border shadow-2xl p-6"
             style={{
@@ -875,7 +876,7 @@ export function AdminBranchesPage() {
 
       {/* Modal: Edit Branch */}
       {editingBranch && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in" {...closeOnBackdrop(() => setEditingBranch(null), !updateMutation.isPending)}>
           <div
             className="w-full max-w-lg rounded-2xl border shadow-2xl p-6"
             style={{
@@ -1012,7 +1013,7 @@ export function AdminBranchesPage() {
 
       {/* Modal: Delete Branch Confirmation */}
       {deletingBranch && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-fade-in" {...closeOnBackdrop(() => setDeletingBranch(null), !deleteMutation.isPending)}>
           <div
             className="w-full max-w-md rounded-2xl border shadow-2xl p-6"
             style={{

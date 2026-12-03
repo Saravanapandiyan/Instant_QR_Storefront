@@ -1,7 +1,7 @@
 import sharp from 'sharp';
 import { GeminiApiError, GeminiBatchClient } from './gemini-batch.client';
 import { cleanDishName } from './image-search.service';
-import { classifyCloudflareError, CloudflareImageProvider } from './providers/cloudflare.provider';
+import { classifyCloudflareError, CloudflareImageProvider, msUntilNextUtcMidnight } from './providers/cloudflare.provider';
 import { toProviderError } from './providers/gemini.provider';
 import { redact } from './providers/provider.types';
 import { isPrivateAddress, isStockPhotoUrl, validateGeneratedImage } from '../../common/storage/dish-image.util';
@@ -121,5 +121,25 @@ describe('Gemini adapter and helpers', () => {
       expect(isPrivateAddress(ip)).toBe(true);
     }
     expect(isStockPhotoUrl('https://images.unsplash.com.evil.test/a')).toBe(false);
+  });
+});
+
+describe('Cloudflare daily free allowance', () => {
+  it('is a quota that waits until just after the 00:00 UTC reset', () => {
+    const now = new Date('2026-12-03T07:13:55Z');
+    const err = classifyCloudflareError(
+      429,
+      undefined,
+      'AiError: you have used up your daily free allocation of 10,000 neurons, please upgrade',
+      now,
+    );
+    expect(err.kind).toBe('quota');
+    const resumeAt = now.getTime() + (err.details.retryAfterMs ?? 0);
+    expect(new Date(resumeAt).toISOString()).toBe('2026-12-04T00:02:00.000Z');
+    expect(msUntilNextUtcMidnight(new Date('2026-12-03T23:59:00Z'))).toBe(3 * 60 * 1000);
+  });
+
+  it('still treats a plain 429 as a short rate limit', () => {
+    expect(classifyCloudflareError(429, undefined, 'Too many requests').kind).toBe('rate_limit');
   });
 });
