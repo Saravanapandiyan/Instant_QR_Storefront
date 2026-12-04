@@ -52,6 +52,9 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
     null,
   );
   const [tempPrice, setTempPrice] = useState('');
+  // Switches being saved: they show the new state at once and ignore further taps until saved.
+  // (Declared before the early returns below: hooks must run in the same order on every render.)
+  const [savingCells, setSavingCells] = useState<Record<string, boolean>>({});
 
   if (isLoading) {
     return (
@@ -229,8 +232,6 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
 
   const priceText = (value: any, b: any) => formatPrice(value, b.currency || brandCurrency);
 
-  // Switches being saved: they show the new state at once and ignore further taps until saved
-  const [savingCells, setSavingCells] = useState<Record<string, boolean>>({});
   const setCellStock = async (dish: any, b: any, next: boolean) => {
     const key = `${b.id}:${dish.id}`;
     if (key in savingCells) return;
