@@ -369,17 +369,42 @@ export function StorefrontPage() {
     }
   }, [isTableFromQr, rawTableParam]);
 
-  // Sync default payment method with restaurant configuration
+  // Payment choice follows the restaurant's settings, also when they change while this page is open:
+  // a method that was switched off is never kept, and the customer's own choice is kept otherwise
+  const paymentChosenRef = useRef(false);
+  const choosePayment = (method: 'CASH' | 'UPI') => {
+    paymentChosenRef.current = true;
+    setSelectedPaymentMethod(method);
+  };
   useEffect(() => {
-    if (menuData?.restaurant) {
-      const cfg = (menuData.restaurant as any)?.paymentConfig || {};
-      if (cfg.enableUpi && cfg.upiId) {
-        setSelectedPaymentMethod('UPI');
-      } else {
-        setSelectedPaymentMethod('CASH');
-      }
-    }
+    if (!menuData?.restaurant) return;
+    const cfg = (menuData.restaurant as any)?.paymentConfig || {};
+    const upiOn = Boolean(cfg.enableUpi && cfg.upiId);
+    const cashOn = cfg.enableCash !== false;
+    setSelectedPaymentMethod((current) => {
+      if (current === 'UPI' && !upiOn) return 'CASH';
+      if (current === 'CASH' && !cashOn && upiOn) return 'UPI';
+      if (!paymentChosenRef.current) return upiOn ? 'UPI' : 'CASH';
+      return current;
+    });
   }, [menuData]);
+
+  // Pick up changes the restaurant made (payment methods, stock, prices) when the customer comes
+  // back to this page and when they open the cart, without reloading the page
+  const refreshMenu = useCallback(() => {
+    if (!branchSlug) return;
+    fetchStorefrontBySlug(branchSlug).then(setMenuData).catch(() => {});
+  }, [branchSlug]);
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshMenu();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refreshMenu]);
+  useEffect(() => {
+    if (isMobileCartOpen) refreshMenu();
+  }, [isMobileCartOpen, refreshMenu]);
 
   // Initialize invisible Cloudflare Turnstile verification
   useEffect(() => {
@@ -1901,7 +1926,7 @@ export function StorefrontPage() {
                 {/* UPI Option */}
                 {isUpiEnabled && (
                   <div
-                    onClick={() => setSelectedPaymentMethod('UPI')}
+                    onClick={() => choosePayment('UPI')}
                     className={`flex items-center justify-between p-2.5 rounded-xl border text-xs cursor-pointer transition-all ${
                       selectedPaymentMethod === 'UPI'
                         ? 'ring-2 ring-orange-500 shadow-xs'
@@ -1943,7 +1968,7 @@ export function StorefrontPage() {
                 {/* Cash Option */}
                 {isCashEnabled && (
                   <div
-                    onClick={() => setSelectedPaymentMethod('CASH')}
+                    onClick={() => choosePayment('CASH')}
                     className={`flex items-center justify-between p-2.5 rounded-xl border text-xs cursor-pointer transition-all ${
                       selectedPaymentMethod === 'CASH'
                         ? 'ring-2 ring-orange-500 shadow-xs'
@@ -2241,6 +2266,8 @@ export function StorefrontPage() {
                   requestNotificationPermission().catch(() => {});
                 } catch (err: any) {
                   setCheckoutError(err.message || 'Failed to place order.');
+                  // The restaurant may have just changed its payment methods: load them again
+                  if (/not enabled/i.test(String(err?.message || ''))) refreshMenu();
                 } finally {
                   setIsPlacingOrder(false);
                 }
@@ -2453,7 +2480,7 @@ export function StorefrontPage() {
         isOpen={isHelpOpen}
         onClose={() => setIsHelpOpen(false)}
         branchSlug={branchSlug || ''}
-        brandName={menuData?.branch?.restaurant?.name || 'InstaDine'}
+        brandName={menuData?.restaurant?.name || 'InstaDine'}
       />
 
       {/* Mobile Right-Side Navigation Drawer */}

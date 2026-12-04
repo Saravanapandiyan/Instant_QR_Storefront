@@ -8,7 +8,6 @@ import {
   Loader2,
   UtensilsCrossed,
   ArrowLeft,
-  BookOpen,
 } from 'lucide-react';
 import { fetchStorefrontBySlug } from '../../api/storefrontApi.ts';
 import { useStorefrontTheme } from '../../store/useStorefrontTheme.ts';
