@@ -3,7 +3,9 @@ import {
   Injectable,
   NotFoundException,
   ConflictException,
+  ForbiddenException,
 } from '@nestjs/common';
+import { RestaurantAccessService } from '../common/access/restaurant-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../common/storage/storage.service';
 import { CreateRestaurantDto } from './dto/create-restaurant.dto';
@@ -14,6 +16,7 @@ export class RestaurantsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storageService: StorageService,
+    private readonly access: RestaurantAccessService,
   ) {}
 
   // Helper 1: Convert text into a clean URL slug (e.g. "Ananda Pure Veg" -> "ananda-pure-veg")
@@ -137,6 +140,7 @@ export class RestaurantsService {
           branches: filteredBranches,
           _staffRole: sm.role,
           _staffPermissions: sm.permissions,
+          _assignedBranches: isAllBranches ? ['ALL'] : assigned,
         };
       });
 
@@ -156,7 +160,7 @@ export class RestaurantsService {
       },
     });
 
-    if (!restaurant) {
+    if (!restaurant || restaurant.isDeleted) {
       throw new NotFoundException(`Restaurant with ID "${id}" not found`);
     }
 
@@ -171,6 +175,18 @@ export class RestaurantsService {
     file?: Express.Multer.File,
   ) {
     const restaurant = await this.findOne(id);
+
+    // The owner changes everything. Staff with "Edit restaurant" (Restaurants page) may change the
+    // details, logo and look. Staff who may edit outlets may only change the look (themeConfig).
+    // Deleting a restaurant stays owner-only (see remove).
+    const access = await this.access.get(ownerId, id);
+    const onlyLook = Object.keys(updateDto).every((k) => k === 'themeConfig') && !file;
+    const canEdit =
+      this.access.allows(access, 'restaurants.edit') ||
+      (onlyLook && this.access.allows(access, 'branches.edit'));
+    if (!access.isOwner && !access.isSuperAdmin && !canEdit) {
+      throw new ForbiddenException('Only the restaurant owner can change these settings');
+    }
 
     const { serviceType, ...fields } = updateDto;
     const dataToUpdate: any = { ...fields };
@@ -216,10 +232,30 @@ export class RestaurantsService {
   }
 
   // 5. Delete restaurant
+  /**
+   * Only the owner. Kept in the database (hidden, storefront closed) instead of erased, so orders,
+   * credits and history survive a mistaken delete.
+   */
   async remove(id: string, ownerId: string) {
     await this.findOne(id);
-    return this.prisma.restaurant.delete({
-      where: { id },
+    await this.access.assert(ownerId, id, 'owner');
+    const now = new Date();
+    return this.prisma.$transaction(async (tx) => {
+      await tx.branch.updateMany({
+        where: { restaurantId: id, isDeleted: false },
+        data: { isDeleted: true, deletedAt: now, deletedBy: ownerId },
+      });
+      return tx.restaurant.update({
+        where: { id },
+        data: { isDeleted: true, isActive: false, deletedAt: now, deletedBy: ownerId },
+        select: { id: true, name: true, isDeleted: true },
+      });
     });
+  }
+
+  /** A restaurant as its members see it */
+  async findOneFor(id: string, userId: string) {
+    await this.access.assert(userId, id, 'member');
+    return this.findOne(id);
   }
 }

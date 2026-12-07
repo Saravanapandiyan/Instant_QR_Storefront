@@ -2,7 +2,7 @@ import { useSoundMuted } from '../../hooks/useSoundMuted';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useUrlTab } from '../../hooks/useUrlTab';
-import { getOwnerSocket } from '../../lib/socket';
+import { getOwnerSocket, joinRoom } from '../../lib/socket';
 import {
   ClipboardList,
   CheckCircle2,
@@ -47,6 +47,7 @@ import { useCurrencyStore } from '../../store/useCurrencyStore';
 import { usePermissions } from '../../hooks/usePermissions';
 import { ThermalReceiptModal } from './components/ThermalReceiptModal';
 import { PrepTimeModal } from './components/PrepTimeModal';
+import { acknowledgeOrderLocally } from './components/GlobalOrderAlertManager';
 import { TableLiveView } from './components/TableLiveView';
 import {
   startContinuousAlarm,
@@ -222,9 +223,12 @@ export const OrdersPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, isScopeLoading]);
 
-  // Fetch orders
+  // Fetch orders. Each request gets a number; an answer for an older request (another
+  // restaurant, outlet, tab or date range) is ignored so it cannot overwrite the current list.
+  const requestIdRef = useRef(0);
   const fetchOrders = useCallback(async (showLoading = false) => {
     if (!selectedRestaurantId) return;
+    const requestId = ++requestIdRef.current;
     if (showLoading) setIsRefreshing(true);
 
     try {
@@ -234,13 +238,23 @@ export const OrdersPage: React.FC = () => {
         branchId: selectedBranchId === 'ALL' ? undefined : selectedBranchId,
         ...dateParams,
       });
+      if (requestId !== requestIdRef.current) return;
       setData(res);
     } catch (err: any) {
+      if (requestId !== requestIdRef.current) return;
       console.error('Failed to load orders', err);
     } finally {
-      if (showLoading) setIsRefreshing(false);
+      if (showLoading && requestId === requestIdRef.current) setIsRefreshing(false);
     }
   }, [selectedRestaurantId, selectedBranchId, activeTab, datePreset, customStartDate, customEndDate]);
+
+  // Another restaurant / outlet: clear the previous one's orders while the new list loads
+  useEffect(() => {
+    setData({
+      counts: { all: 0, pending: 0, preparing: 0, ready: 0, completed: 0, cancelled: 0 },
+      orders: [],
+    });
+  }, [selectedRestaurantId, selectedBranchId]);
 
   useEffect(() => {
     fetchOrders(true);
@@ -252,17 +266,12 @@ export const OrdersPage: React.FC = () => {
     window.addEventListener('instadine:new_order', handleOrdersUpdated);
 
     const socket = getOwnerSocket();
-    const joinRoom = () => {
-      if (selectedRestaurantId) {
-        socket.emit('join:restaurant', { restaurantId: selectedRestaurantId });
-      }
-    };
+    const release = joinRoom('restaurant', selectedRestaurantId);
+    // Catch up after a reconnect (joinRoom rejoins the room itself)
     const handleReconnect = () => {
-      joinRoom();
       fetchOrders(false);
     };
 
-    joinRoom();
     socket.on('order:created', handleOrdersUpdated);
     socket.on('order:updated', handleOrdersUpdated);
     socket.on('connect', handleReconnect);
@@ -273,9 +282,7 @@ export const OrdersPage: React.FC = () => {
       socket.off('order:created', handleOrdersUpdated);
       socket.off('order:updated', handleOrdersUpdated);
       socket.off('connect', handleReconnect);
-      if (selectedRestaurantId) {
-        socket.emit('leave:restaurant', { restaurantId: selectedRestaurantId });
-      }
+      release();
     };
   }, [fetchOrders, selectedRestaurantId]);
 
@@ -284,6 +291,7 @@ export const OrdersPage: React.FC = () => {
     setIsSubmittingAction(true);
     try {
       await ordersApi.updateOrderStatus(orderId, nextStatus);
+      acknowledgeOrderLocally(orderId);
       toast.success(`Order status updated to ${nextStatus}.`);
       await fetchOrders(false);
     } catch (err: any) {
@@ -299,12 +307,15 @@ export const OrdersPage: React.FC = () => {
     setPreppingOrder(order);
   };
 
-  // Confirm prep time, payment status & deduct 1 credit
+  // Confirm prep time, payment status & deduct 1 credit.
+  // Rejects on failure so the accept modal stays open with the error.
   const handleConfirmPrep = async (orderId: string, prepTimeMinutes: number, paymentStatus?: string) => {
     setIsSubmittingAction(true);
     try {
       const targetPaymentStatus = (paymentStatus === 'PENDING' ? 'PENDING' : 'PAID') as 'PAID' | 'PENDING';
       await ordersApi.updateOrderStatus(orderId, 'PREPARING', undefined, prepTimeMinutes, targetPaymentStatus);
+      // Accepted on this terminal: the pop-up alert for it closes without "another terminal" toast
+      acknowledgeOrderLocally(orderId);
       try {
         await ordersApi.updatePaymentStatus(orderId, targetPaymentStatus);
       } catch {
@@ -315,7 +326,8 @@ export const OrdersPage: React.FC = () => {
       await fetchOrders(false);
       window.dispatchEvent(new CustomEvent('instadine:orders_updated'));
     } catch (err: any) {
-      toast.error(err.message || 'Failed to accept order.');
+      toast.error(err?.message || 'Failed to accept order.');
+      throw err;
     } finally {
       setIsSubmittingAction(false);
     }
@@ -351,6 +363,7 @@ export const OrdersPage: React.FC = () => {
     setIsSubmittingAction(true);
     try {
       await ordersApi.updateOrderStatus(cancellingOrder.id, 'CANCELLED', finalReason);
+      acknowledgeOrderLocally(cancellingOrder.id);
       toast.info(`Order #${cancellingOrder.orderNumber} cancelled.`);
       setCancellingOrder(null);
       await fetchOrders(false);
@@ -1164,7 +1177,7 @@ export const OrdersPage: React.FC = () => {
                           {isPaid ? (
                             <>
                               <CheckCircle2 className="w-3.5 h-3.5 text-success" />
-                              <span>{order.paymentMethod === 'UPI' ? 'UPI Verified' : 'Cash Paid'}</span>
+                              <span>{order.paymentMethod === 'UPI' ? 'UPI Verified' : order.paymentMethod === 'STRIPE' ? 'Paid Online' : 'Cash Paid'}</span>
                             </>
                           ) : (
                             <>
@@ -1173,7 +1186,7 @@ export const OrdersPage: React.FC = () => {
                               ) : (
                                 <Clock className="w-3.5 h-3.5 text-warning" />
                               )}
-                              <span>{order.paymentMethod === 'UPI' ? 'UPI Pending' : 'Cash Pending'}</span>
+                              <span>{order.paymentMethod === 'UPI' ? 'UPI Pending' : order.paymentMethod === 'STRIPE' ? 'Online Pending' : 'Cash Pending'}</span>
                             </>
                           )}
                         </button>
@@ -1341,7 +1354,7 @@ export const OrdersPage: React.FC = () => {
                                   : 'bg-warning/10 text-warning border-warning/20'
                               }`}
                             >
-                              {order.paymentMethod === 'UPI' ? 'UPI' : 'Cash'} • {isPaid ? 'Paid' : 'Unpaid'}
+                              {order.paymentMethod === 'UPI' ? 'UPI' : order.paymentMethod === 'STRIPE' ? 'Online' : 'Cash'} • {isPaid ? 'Paid' : 'Unpaid'}
                             </span>
                             {order.status !== 'CANCELLED' && !isPaid && can('orders', 'collectCash') && (
                               <button

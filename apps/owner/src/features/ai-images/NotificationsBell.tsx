@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Bell, Clock, Coins, ImageOff, ImagePlus, Loader2, AlertTriangle, CheckCheck } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../lib/api-client';
-import { getOwnerSocket } from '../../lib/socket';
+import { getOwnerSocket, joinRoom } from '../../lib/socket';
 import { useScope } from '../../hooks/useScope';
 import { useAiImageEvents, useAiImageJobs } from './hooks';
 
@@ -66,18 +66,21 @@ export const NotificationsBell: React.FC<{ listen?: boolean }> = ({ listen = tru
   useEffect(() => {
     if (!restaurantId || !listen) return;
     const socket = getOwnerSocket();
-    const reload = () => void queryClient.invalidateQueries({ queryKey: ['notifications'] });
-    const join = () => socket.emit('join:restaurant', { restaurantId });
-    const onConnect = () => {
-      join();
+    const reload = () => void queryClient.invalidateQueries({ queryKey: ['notifications', restaurantId] });
+    const release = joinRoom('restaurant', restaurantId);
+    // Only this restaurant's notifications (the socket may be in other restaurants' rooms too)
+    const onNotification = (event?: { restaurantId?: string }) => {
+      if (event?.restaurantId && event.restaurantId !== restaurantId) return;
       reload();
     };
-    join();
-    socket.on('notification:new', reload);
+    // After a reconnect (joinRoom rejoins the room), reload in case one was missed
+    const onConnect = () => reload();
+    socket.on('notification:new', onNotification);
     socket.on('connect', onConnect);
     return () => {
-      socket.off('notification:new', reload);
+      socket.off('notification:new', onNotification);
       socket.off('connect', onConnect);
+      release();
     };
   }, [restaurantId, listen, queryClient]);
 

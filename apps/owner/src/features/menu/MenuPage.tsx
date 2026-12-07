@@ -44,7 +44,10 @@ export const MenuPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { branches } = useBranches();
   const { currentCurrency, formatPrice } = useCurrencyStore();
-  const { can, isOwner } = usePermissions();
+  const { can, isOwner, isBranchAllowed, canEditCatalog } = usePermissions();
+  // Shared dishes and categories change every outlet: only for owners and staff with all outlets.
+  // Staff limited to some outlets keep stock, outlet price and show/hide for their own outlets.
+  const canManageCatalog = can('menu', 'edit') && canEditCatalog;
 
   // Mode View: 'catalog' (Master Brand Catalog) OR 'branch' (Branch Availability Matrix)
   // Dishes or By branch, kept in the address (?tab=branch) so a reload stays there
@@ -123,7 +126,7 @@ export const MenuPage: React.FC = () => {
 
   // Filter and stably sort branches belonging to this active restaurant (oldest first, matching matrix columns)
   const restaurantBranches = branches
-    .filter((b) => b.restaurantId === effectiveRestaurantId)
+    .filter((b) => b.restaurantId === effectiveRestaurantId && isBranchAllowed(b.id))
     .sort((a, b) => new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime());
 
   // Master product toggle across branches
@@ -139,7 +142,8 @@ export const MenuPage: React.FC = () => {
   const focusBranch =
     hasSeveralOutlets && scopeBranchId !== 'ALL' ? restaurantBranches.find((b) => b.id === scopeBranchId) || null : null;
   // The side-by-side outlet table is for larger screens and only when there is more than one outlet
-  const showTabs = !isMobile && hasSeveralOutlets;
+  // (Outlet-limited staff also get it with one outlet: it is where they set their outlet's prices)
+  const showTabs = !isMobile && (hasSeveralOutlets || (!canManageCatalog && can('menu', 'edit') && restaurantBranches.length > 0));
   const activeView = showTabs ? viewMode : 'catalog';
 
   /** In stock where it matters: at the chosen outlet, or at every outlet */
@@ -266,6 +270,14 @@ export const MenuPage: React.FC = () => {
           </p>
         </div>
 
+        {can('menu', 'view') && !canManageCatalog && (
+          <div className="p-3 rounded-[10px] bg-primary/5 border border-primary/20 text-xs text-muted leading-relaxed">
+            <span className="font-semibold text-text">You can change stock{showTabs ? ', outlet prices' : ''} for your outlets.</span>{' '}
+            Adding, editing or deleting dishes and categories (and AI import or translation) changes the menu of every
+            outlet, so it needs access to all outlets. Ask the owner if you need it.
+          </div>
+        )}
+
         {/* Tabs: larger screens with more than one outlet. Phones use the outlet picker in the top bar. */}
         {showTabs && (
         <div className="flex items-center gap-6 border-b border-border text-sm font-semibold md:pt-1 overflow-x-auto scrollbar-none whitespace-nowrap">
@@ -327,7 +339,7 @@ export const MenuPage: React.FC = () => {
                   />
                 </div>
 
-                {(can('menu', 'create') || can('menu', 'edit')) && (
+                {canManageCatalog && (
                   <button
                     type="button"
                     onClick={() => setIsMoreOpen(true)}
@@ -338,7 +350,7 @@ export const MenuPage: React.FC = () => {
                   </button>
                 )}
 
-                {can('menu', 'create') && (
+                {canManageCatalog && (
                   <div className="hidden md:flex flex-wrap items-center gap-2 md:w-auto md:justify-end shrink-0">
                     <button
                       type="button"
@@ -368,7 +380,7 @@ export const MenuPage: React.FC = () => {
                 )}
               </div>
 
-              {can('menu', 'edit') && (
+              {canManageCatalog && (
                 <AiPhotoToolbar
                   restaurantId={effectiveRestaurantId}
                   products={products}
@@ -435,7 +447,7 @@ export const MenuPage: React.FC = () => {
                     Create food categories (e.g. Starters, Main Dish) to organize your dishes.
                   </p>
                 </div>
-                {can('menu', 'create') && (
+                {canManageCatalog && (
                   <Button variant="primary" size="sm" onClick={handleOpenNewCategory}>
                     + Create First Category
                   </Button>
@@ -462,7 +474,7 @@ export const MenuPage: React.FC = () => {
                           </h3>
                           {/* Hover Edit & Delete Category */}
                           <div className="flex md:hidden md:group-hover/cathead:flex md:group-focus-within/cathead:flex items-center gap-0.5 md:gap-1 shrink-0">
-                            {can('menu', 'edit') && (
+                            {canManageCatalog && (
                               <button
                                 type="button"
                                 onClick={() => handleOpenEditCategory(cat)}
@@ -473,7 +485,7 @@ export const MenuPage: React.FC = () => {
                                 <Pencil size={11} />
                               </button>
                             )}
-                            {can('menu', 'delete') && (
+                            {canManageCatalog && (
                               <button
                                 type="button"
                                 onClick={() => setDeletingCategory(cat)}
@@ -487,7 +499,7 @@ export const MenuPage: React.FC = () => {
                           </div>
                         </div>
 
-                        {can('menu', 'create') && (
+                        {canManageCatalog && (
                           <button
                             type="button"
                             onClick={() => handleOpenNewDish(cat.id)}
@@ -504,7 +516,7 @@ export const MenuPage: React.FC = () => {
                       {catProducts.length === 0 ? (
                         <div className="p-4 rounded-[10px] bg-surface-2/40 border border-dashed border-border text-center text-xs text-muted">
                           No dishes in {cat.name} yet.{' '}
-                          {can('menu', 'create') && (
+                          {canManageCatalog && (
                             <button
                               type="button"
                               onClick={() => handleOpenNewDish(cat.id)}
@@ -588,7 +600,7 @@ export const MenuPage: React.FC = () => {
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       if (imageSrc) setViewingPhoto({ name: dish.name, src: imageSrc, dish });
-                                      else handleOpenEditDish(dish);
+                                      else if (canManageCatalog) handleOpenEditDish(dish);
                                     }}
                                     className="relative w-12 h-12 rounded-[10px] bg-amber-600 overflow-hidden shrink-0 flex items-center justify-center text-white font-bold text-sm shadow-2xs cursor-pointer"
                                   >
@@ -684,7 +696,7 @@ export const MenuPage: React.FC = () => {
                                   </StockControl>
 
                                   {/* 3-dots Menu Button */}
-                                  {(can('menu', 'edit') || can('menu', 'delete')) && (
+                                  {canManageCatalog && (
                                     <div className="relative">
                                       <button
                                         type="button"
@@ -703,7 +715,7 @@ export const MenuPage: React.FC = () => {
                                       {/* Popover Action Menu */}
                                       {openActionDishId === dish.id && (
                                         <div className="absolute right-0 top-full mt-1 w-32 rounded-[8px] bg-surface border border-border shadow-lg py-1 z-30 text-xs">
-                                          {can('menu', 'edit') && (
+                                          {canManageCatalog && (
                                             <button
                                               type="button"
                                               onClick={() => {
@@ -716,7 +728,7 @@ export const MenuPage: React.FC = () => {
                                               <span>Edit Dish</span>
                                             </button>
                                           )}
-                                          {can('menu', 'delete') && (
+                                          {canManageCatalog && (
                                             <button
                                               type="button"
                                               onClick={() => {
@@ -770,7 +782,7 @@ export const MenuPage: React.FC = () => {
       </div>
 
       {/* Phones: Add Dish as a round button at the bottom right */}
-      {activeView === 'catalog' && can('menu', 'create') && (
+      {activeView === 'catalog' && canManageCatalog && (
         <button
           type="button"
           onClick={() => handleOpenNewDish()}
@@ -784,28 +796,28 @@ export const MenuPage: React.FC = () => {
       <Sheet isOpen={isMoreOpen} onClose={() => setIsMoreOpen(false)} title="Menu tools" size="sm">
         <div className="space-y-1 -mx-1">
           {[
-            can('menu', 'create') && {
+            canManageCatalog && {
               key: 'category',
               icon: <FolderPlus size={18} />,
               label: 'Add category',
               hint: 'Group dishes, for example Starters',
               onClick: handleOpenNewCategory,
             },
-            can('menu', 'create') && {
+            canManageCatalog && {
               key: 'import',
               icon: <FileUp size={18} />,
               label: 'AI Menu Import',
               hint: 'Add dishes from a photo or PDF of your menu',
               onClick: () => setIsAiImportModalOpen(true),
             },
-            can('menu', 'create') && {
+            canManageCatalog && {
               key: 'translate',
               icon: <Globe size={18} />,
               label: 'Translate Menu',
               hint: 'Show your menu in other languages',
               onClick: () => setIsTranslateModalOpen(true),
             },
-            can('menu', 'edit') && aiOptions?.enabled && {
+            canManageCatalog && aiOptions?.enabled && {
               key: 'photos',
               icon: <ImagePlus size={18} />,
               label: 'Generate AI photos',
@@ -887,7 +899,7 @@ export const MenuPage: React.FC = () => {
           item={{ name: viewingPhoto.name }}
           src={viewingPhoto.src}
           onClose={() => setViewingPhoto(null)}
-          onChange={() => handleOpenEditDish(viewingPhoto.dish)}
+          onChange={canManageCatalog ? () => handleOpenEditDish(viewingPhoto.dish) : undefined}
         />
       )}
 

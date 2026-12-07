@@ -19,6 +19,7 @@ const swagger_1 = require("@nestjs/swagger");
 const ai_service_1 = require("./ai.service");
 const ai_dto_1 = require("./dto/ai.dto");
 const rate_limit_guard_1 = require("../common/guards/rate-limit.guard");
+const super_admin_guard_1 = require("../auth/guards/super-admin.guard");
 const ai_image_job_service_1 = require("./images/ai-image-job.service");
 const jwt_auth_guard_1 = require("../auth/guards/jwt-auth.guard");
 const current_user_decorator_1 = require("../auth/decorators/current-user.decorator");
@@ -222,7 +223,8 @@ __decorate([
 ], AiController.prototype, "markImageJobsSeen", null);
 __decorate([
     (0, common_1.Post)('quick-setup'),
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, rate_limit_guard_1.RateLimitGuard),
+    (0, rate_limit_guard_1.RateLimit)({ limit: 5, windowMs: 60_000 }),
     (0, swagger_1.ApiBearerAuth)(),
     (0, swagger_1.ApiOperation)({ summary: 'Execute atomic 5-minute setup (Restaurant + 100 Credits + Branch + Categories + Dishes + Staff PIN)' }),
     __param(0, (0, current_user_decorator_1.CurrentUser)()),
@@ -233,7 +235,8 @@ __decorate([
 ], AiController.prototype, "quickSetup", null);
 __decorate([
     (0, common_1.Post)('bulk-import-menu'),
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, rate_limit_guard_1.RateLimitGuard),
+    (0, rate_limit_guard_1.RateLimit)({ limit: 10, windowMs: 60_000 }),
     (0, swagger_1.ApiBearerAuth)(),
     (0, swagger_1.ApiOperation)({ summary: 'Bulk import dishes & categories into an existing restaurant concept' }),
     __param(0, (0, current_user_decorator_1.CurrentUser)()),
@@ -251,7 +254,7 @@ __decorate([
 ], AiController.prototype, "getSupportedLanguages", null);
 __decorate([
     (0, common_1.Post)('languages'),
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, super_admin_guard_1.SuperAdminGuard),
     (0, swagger_1.ApiBearerAuth)(),
     (0, swagger_1.ApiOperation)({ summary: 'Add a custom language to the platform' }),
     __param(0, (0, common_1.Body)()),
@@ -261,7 +264,7 @@ __decorate([
 ], AiController.prototype, "addLanguage", null);
 __decorate([
     (0, common_1.Delete)('languages/:code'),
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, super_admin_guard_1.SuperAdminGuard),
     (0, swagger_1.ApiBearerAuth)(),
     (0, swagger_1.ApiOperation)({ summary: 'Delete a custom language' }),
     __param(0, (0, common_1.Param)('code')),
@@ -271,7 +274,8 @@ __decorate([
 ], AiController.prototype, "deleteLanguage", null);
 __decorate([
     (0, common_1.Post)('translate-menu'),
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, rate_limit_guard_1.RateLimitGuard),
+    (0, rate_limit_guard_1.RateLimit)({ limit: 3, windowMs: 60_000 }),
     (0, swagger_1.ApiBearerAuth)(),
     (0, swagger_1.ApiOperation)({ summary: 'Translate all dishes and categories using Gemini AI into selected regional languages' }),
     __param(0, (0, common_1.Body)()),

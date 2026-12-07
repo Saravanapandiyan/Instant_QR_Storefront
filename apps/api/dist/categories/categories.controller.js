@@ -25,17 +25,17 @@ let CategoriesController = class CategoriesController {
     constructor(categoriesService) {
         this.categoriesService = categoriesService;
     }
-    create(createCategoryDto) {
-        return this.categoriesService.create(createCategoryDto);
+    create(createCategoryDto, user) {
+        return this.categoriesService.create(createCategoryDto, user.id);
     }
-    findAllByRestaurant(restaurantId) {
-        return this.categoriesService.findAllByRestaurant(restaurantId);
+    findAllByRestaurant(restaurantId, user) {
+        return this.categoriesService.findAllByRestaurant(restaurantId, user.id);
     }
-    findOne(id) {
-        return this.categoriesService.findOne(id);
+    findOne(id, user) {
+        return this.categoriesService.findOneFor(id, user.id);
     }
-    update(id, updateCategoryDto) {
-        return this.categoriesService.update(id, updateCategoryDto);
+    update(id, updateCategoryDto, user) {
+        return this.categoriesService.update(id, updateCategoryDto, user.id);
     }
     remove(id, user) {
         return this.categoriesService.remove(id, user.id);
@@ -49,17 +49,21 @@ __decorate([
     (0, swagger_1.ApiOperation)({ summary: 'Create a new category for a restaurant branch' }),
     (0, swagger_1.ApiResponse)({ status: 201, description: 'Category created successfully' }),
     __param(0, (0, common_1.Body)()),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [create_category_dto_1.CreateCategoryDto]),
+    __metadata("design:paramtypes", [create_category_dto_1.CreateCategoryDto, Object]),
     __metadata("design:returntype", void 0)
 ], CategoriesController.prototype, "create", null);
 __decorate([
     (0, common_1.Get)('restaurant/:restaurantId'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, swagger_1.ApiBearerAuth)(),
     (0, swagger_1.ApiOperation)({ summary: 'Get all active categories for a restaurant' }),
     (0, swagger_1.ApiResponse)({ status: 200, description: 'List of categories ordered by sortOrder' }),
     __param(0, (0, common_1.Param)('restaurantId')),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String]),
+    __metadata("design:paramtypes", [String, Object]),
     __metadata("design:returntype", void 0)
 ], CategoriesController.prototype, "findAllByRestaurant", null);
 __decorate([
@@ -69,8 +73,9 @@ __decorate([
     (0, swagger_1.ApiOperation)({ summary: 'Get category details by ID' }),
     (0, swagger_1.ApiResponse)({ status: 200, description: 'Category found' }),
     __param(0, (0, common_1.Param)('id')),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String]),
+    __metadata("design:paramtypes", [String, Object]),
     __metadata("design:returntype", void 0)
 ], CategoriesController.prototype, "findOne", null);
 __decorate([
@@ -81,8 +86,9 @@ __decorate([
     (0, swagger_1.ApiResponse)({ status: 200, description: 'Category updated successfully' }),
     __param(0, (0, common_1.Param)('id')),
     __param(1, (0, common_1.Body)()),
+    __param(2, (0, current_user_decorator_1.CurrentUser)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, update_category_dto_1.UpdateCategoryDto]),
+    __metadata("design:paramtypes", [String, update_category_dto_1.UpdateCategoryDto, Object]),
     __metadata("design:returntype", void 0)
 ], CategoriesController.prototype, "update", null);
 __decorate([

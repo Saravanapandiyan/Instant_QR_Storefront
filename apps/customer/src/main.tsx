@@ -21,11 +21,20 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   }
 }
 
-// Fail-safe: If a rogue service worker served customer index.html on admin or owner URLs, redirect immediately
+// Fail-safe: if a rogue service worker served the customer page on admin or owner URLs, reload once.
+// Shares index.html's one-shot flag, so the two together reload at most once per tab and never loop.
 if (typeof window !== 'undefined') {
   const path = window.location.pathname;
-  if (path.startsWith('/admin') || path.startsWith('/owner')) {
-    window.location.reload();
+  const key = 'iqr_wrong_app_reload';
+  try {
+    if (path.startsWith('/admin') || path.startsWith('/owner')) {
+      if (!sessionStorage.getItem(key)) {
+        sessionStorage.setItem(key, '1');
+        window.location.reload();
+      }
+    }
+  } catch {
+    // storage blocked: never reload blindly
   }
 }
 

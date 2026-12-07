@@ -28,16 +28,18 @@ export class CategoriesController {
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Create a new category for a restaurant branch' })
     @ApiResponse({ status: 201, description: 'Category created successfully' })
-    create(@Body() createCategoryDto: CreateCategoryDto) {
-        return this.categoriesService.create(createCategoryDto);
+    create(@Body() createCategoryDto: CreateCategoryDto, @CurrentUser() user: any) {
+        return this.categoriesService.create(createCategoryDto, user.id);
     }
 
-    // 2. GET /api/v1/categories/restaurant/:restaurantId (Public - Customers & Owner)
+    // 2. GET /api/v1/categories/restaurant/:restaurantId (members; customers use the storefront menu)
     @Get('restaurant/:restaurantId')
+    @UseGuards(JwtAuthGuard)
+    @ApiBearerAuth()
     @ApiOperation({ summary: 'Get all active categories for a restaurant' })
     @ApiResponse({ status: 200, description: 'List of categories ordered by sortOrder' })
-    findAllByRestaurant(@Param('restaurantId') restaurantId: string) {
-        return this.categoriesService.findAllByRestaurant(restaurantId);
+    findAllByRestaurant(@Param('restaurantId') restaurantId: string, @CurrentUser() user: any) {
+        return this.categoriesService.findAllByRestaurant(restaurantId, user.id);
     }
 
     // 3. GET /api/v1/categories/:id (Protected)
@@ -46,8 +48,8 @@ export class CategoriesController {
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Get category details by ID' })
     @ApiResponse({ status: 200, description: 'Category found' })
-    findOne(@Param('id') id: string) {
-        return this.categoriesService.findOne(id);
+    findOne(@Param('id') id: string, @CurrentUser() user: any) {
+        return this.categoriesService.findOneFor(id, user.id);
     }
 
     // 4. PATCH /api/v1/categories/:id (Protected)
@@ -59,8 +61,9 @@ export class CategoriesController {
     update(
         @Param('id') id: string,
         @Body() updateCategoryDto: UpdateCategoryDto,
+        @CurrentUser() user: any,
     ) {
-        return this.categoriesService.update(id, updateCategoryDto);
+        return this.categoriesService.update(id, updateCategoryDto, user.id);
     }
 
     // 5. DELETE /api/v1/categories/:id (Protected - Soft delete with audit)

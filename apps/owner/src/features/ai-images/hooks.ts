@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { aiImagesApi, type AiImageOptions } from './aiImagesApi';
-import { getOwnerSocket } from '../../lib/socket';
+import { getOwnerSocket, joinRoom } from '../../lib/socket';
 import { toast } from '../../components/ui';
 
 export function useAiImageOptions(restaurantId?: string, active = true) {
@@ -44,25 +44,26 @@ export function useAiImageEvents(restaurantIds: string[]) {
   useEffect(() => {
     if (!key) return;
     const socket = getOwnerSocket();
-    const join = () =>
-      key.split(',').forEach((restaurantId) => socket.emit('join:restaurant', { restaurantId }));
-    const handle = (event: { done: number; failed: number }) => {
+    const ids = new Set(key.split(','));
+    const releases = Array.from(ids).map((restaurantId) => joinRoom('restaurant', restaurantId));
+    const handle = (event: { restaurantId?: string; done: number; failed: number }) => {
+      // The socket may also be in other restaurants' rooms (other screens): only ours count
+      if (!event?.restaurantId || !ids.has(event.restaurantId)) return;
       if (event.done) toast.success(`${event.done} AI dish photo(s) added to your menu.`);
       if (event.failed) toast.error(`${event.failed} AI dish photo(s) could not be generated.`);
       void queryClient.invalidateQueries(); // dishes and job status
     };
 
-    // After a reconnect, rejoin and check at once instead of waiting for the slow check
+    // After a reconnect (joinRoom rejoins the rooms), check at once instead of waiting for the slow check
     const onReconnect = () => {
-      join();
       void queryClient.invalidateQueries({ queryKey: ['ai-image-jobs'] });
     };
-    join();
     socket.on('connect', onReconnect);
     socket.on('ai-images:updated', handle);
     return () => {
       socket.off('connect', onReconnect);
       socket.off('ai-images:updated', handle);
+      releases.forEach((release) => release());
     };
   }, [key]);
 }

@@ -63,6 +63,10 @@ let PushService = PushService_1 = class PushService {
         await this.prisma.pushDevice.deleteMany({ where: { userId, token: this.cleanToken(token) } });
         return { removed: true };
     }
+    async removeDeviceByToken(token) {
+        await this.prisma.pushDevice.deleteMany({ where: { token: this.cleanToken(token) } });
+        return { removed: true };
+    }
     async watchOrder(orderId, token, link) {
         const clean = this.cleanToken(token);
         const order = await this.prisma.order.findUnique({ where: { id: orderId }, select: { id: true, status: true } });

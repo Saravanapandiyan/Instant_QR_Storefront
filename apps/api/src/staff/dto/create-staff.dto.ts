@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { STAFF_ROLES } from '../role-presets';
-import { IsEmail, IsIn, IsNotEmpty, IsOptional, IsString, IsArray, IsObject, MinLength } from 'class-validator';
+import { IsEmail, IsIn, IsNotEmpty, IsOptional, IsString, IsArray, IsObject, MinLength, Matches } from 'class-validator';
 
 export class CreateStaffDto {
   @ApiProperty({ example: 'Ramesh Kumar', description: 'Staff member full name' })
@@ -22,15 +22,16 @@ export class CreateStaffDto {
   @IsOptional()
   phone?: string;
 
-  @ApiPropertyOptional({ example: 'StaffPass123!', description: 'Password (min 6 characters)' })
+  @ApiPropertyOptional({ example: 'StaffPass123!', description: 'Password (min 8 characters). Required for a new account.' })
   @IsString()
   @IsOptional()
-  @MinLength(6, { message: 'Password must be at least 6 characters' })
+  @MinLength(8, { message: 'Password must be at least 8 characters' })
   password?: string;
 
   @ApiPropertyOptional({ example: '1234', description: 'Optional 4-digit quick POS PIN' })
   @IsString()
   @IsOptional()
+  @Matches(/^(\d{4,6})?$/, { message: 'PIN must be 4 to 6 digits' })
   pinCode?: string;
 
   @ApiProperty({ example: 'CASHIER', description: 'Role preset (MANAGER, CASHIER, KITCHEN, CUSTOM)' })
@@ -39,6 +40,7 @@ export class CreateStaffDto {
 
   @ApiProperty({ example: ['ALL'], description: 'Assigned branch IDs or ["ALL"]' })
   @IsArray()
+  @IsString({ each: true })
   assignedBranches!: string[];
 
   @ApiPropertyOptional({ description: 'Granular permissions. Taken from the role when left out.' })

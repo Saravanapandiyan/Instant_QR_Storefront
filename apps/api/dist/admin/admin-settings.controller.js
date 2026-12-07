@@ -22,6 +22,7 @@ const super_admin_guard_1 = require("../auth/guards/super-admin.guard");
 const current_user_decorator_1 = require("../auth/decorators/current-user.decorator");
 const rate_limit_guard_1 = require("../common/guards/rate-limit.guard");
 const admin_service_1 = require("../ai/images/admin.service");
+const upload_limits_1 = require("../common/storage/upload-limits");
 let AdminSettingsController = class AdminSettingsController {
     settingsService;
     aiImages;
@@ -174,7 +175,7 @@ __decorate([
     (0, common_1.Post)('admin/settings/upload-logo'),
     (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, super_admin_guard_1.SuperAdminGuard),
     (0, swagger_1.ApiBearerAuth)(),
-    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('file')),
+    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('file', { limits: upload_limits_1.UPLOAD_LIMITS })),
     (0, swagger_1.ApiConsumes)('multipart/form-data'),
     (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Upload branding logo or favicon image' }),
     __param(0, (0, common_1.UploadedFile)()),
@@ -186,7 +187,7 @@ __decorate([
     (0, common_1.Post)('admin/settings/app-icon/:app'),
     (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, super_admin_guard_1.SuperAdminGuard),
     (0, swagger_1.ApiBearerAuth)(),
-    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('file', { limits: { fileSize: 5 * 1024 * 1024 } })),
+    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('file', { limits: upload_limits_1.UPLOAD_LIMITS })),
     (0, swagger_1.ApiConsumes)('multipart/form-data'),
     (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Home-screen icon for the restaurant app (owner) or the customer storefront (customer)' }),
     __param(0, (0, common_1.Param)('app')),

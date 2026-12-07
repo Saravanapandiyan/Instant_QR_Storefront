@@ -18,6 +18,7 @@ import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RateLimit, RateLimitGuard } from '../common/guards/rate-limit.guard';
 import { AiImageAdminService } from '../ai/images/admin.service';
+import { UPLOAD_LIMITS } from '../common/storage/upload-limits';
 
 @ApiTags('admin-settings')
 @Controller()
@@ -99,14 +100,14 @@ export class AdminSettingsController {
   @UseGuards(JwtAuthGuard, SuperAdminGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Super Admin: Update site title, logos, and footer attribution' })
-  updateBranding(@Body() dto: any, @CurrentUser() user: any) {
+  updateBranding(@Body() dto: Record<string, any>, @CurrentUser() user: any) {
     return this.settingsService.updateBranding(dto, user?.id || 'admin');
   }
 
   @Post('admin/settings/upload-logo')
   @UseGuards(JwtAuthGuard, SuperAdminGuard)
   @ApiBearerAuth()
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', { limits: UPLOAD_LIMITS }))
   @ApiConsumes('multipart/form-data')
   @ApiOperation({ summary: 'Super Admin: Upload branding logo or favicon image' })
   uploadLogo(@UploadedFile() file: Express.Multer.File) {
@@ -116,7 +117,7 @@ export class AdminSettingsController {
   @Post('admin/settings/app-icon/:app')
   @UseGuards(JwtAuthGuard, SuperAdminGuard)
   @ApiBearerAuth()
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
+  @UseInterceptors(FileInterceptor('file', { limits: UPLOAD_LIMITS }))
   @ApiConsumes('multipart/form-data')
   @ApiOperation({ summary: 'Super Admin: Home-screen icon for the restaurant app (owner) or the customer storefront (customer)' })
   uploadAppIcon(

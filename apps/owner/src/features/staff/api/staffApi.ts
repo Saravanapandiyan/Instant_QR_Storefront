@@ -1,10 +1,16 @@
 import { apiClient } from '../../../lib/api-client';
 import { API_ENDPOINTS } from '../../../constants/api-endpoints';
 import type {
-  StaffMember,
+  StaffMember as SharedStaffMember,
   CreateStaffInput,
-  UpdateStaffInput,
+  UpdateStaffInput as SharedUpdateStaffInput,
 } from '@instant-qr/shared-types';
+
+/** The API never sends the PIN itself, only whether one is set */
+export type StaffMember = Omit<SharedStaffMember, 'pinCode'> & { hasPin?: boolean };
+
+/** pinCode sets a new PIN, clearPin removes it, leaving both out keeps it */
+export type UpdateStaffInput = SharedUpdateStaffInput & { clearPin?: boolean };
 
 export const staffApi = {
   getByRestaurant: async (restaurantId: string): Promise<StaffMember[]> => {

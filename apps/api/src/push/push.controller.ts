@@ -33,12 +33,14 @@ export class PushController {
     return this.push.registerStaffDevice(user.id, dto.token, userAgent);
   }
 
+  // Works without a login: a shared tablet must stop getting alerts after its session ran out.
+  // The device's own FCM token identifies the row, so the result is the same signed in or not.
   @Post('devices/remove')
-  @UseGuards(JwtAuthGuard)
-  @ApiBearerAuth()
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ limit: 20, windowMs: 60_000 })
   @ApiOperation({ summary: 'Stop notifications on this browser' })
-  remove(@CurrentUser() user: any, @Body() dto: PushTokenDto) {
-    return this.push.removeStaffDevice(user.id, dto.token);
+  remove(@Body() dto: PushTokenDto) {
+    return this.push.removeDeviceByToken(dto.token);
   }
 
   // Customers are not signed in; knowing the order id is what lets them follow it (as with order tracking)

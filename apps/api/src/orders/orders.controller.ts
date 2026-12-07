@@ -17,6 +17,7 @@ import {
   UpdateOrderStatusDto,
   UpdatePaymentStatusDto,
   UpdatePaymentSettingsDto,
+  OwnerOrdersQueryDto,
 } from './dto/order.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -38,11 +39,13 @@ export class OrdersController {
     return this.ordersService.createOrder(dto, storefrontToken);
   }
 
-  // 2. TV Order Ready Board: Wall displays & pickup screens
+  // 2. TV Order Ready Board: Wall displays & pickup screens (signed-in restaurant members only)
   @Get('tv-board/:targetId')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Get active cooking and ready orders for TV Order Ready Board' })
-  async getTvBoardOrders(@Param('targetId') targetId: string) {
-    return this.ordersService.getTvBoardOrders(targetId);
+  async getTvBoardOrders(@Param('targetId') targetId: string, @CurrentUser() user: any) {
+    return this.ordersService.getTvBoardOrders(targetId, user);
   }
 
   // 3. Customer: Live order status tracking
@@ -62,17 +65,9 @@ export class OrdersController {
   async getOwnerOrders(
     @Param('restaurantId') restaurantId: string,
     @CurrentUser() user: any,
-    @Query('status') status?: string,
-    @Query('branchId') branchId?: string,
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
+    @Query() query: OwnerOrdersQueryDto,
   ) {
-    return this.ordersService.getOwnerOrders(restaurantId, user.id, {
-      status,
-      branchId,
-      startDate,
-      endDate,
-    });
+    return this.ordersService.getOwnerOrders(restaurantId, user.id, query);
   }
 
   // 4. Owner: Update order status (Confirm, Prep, Ready, Complete, Cancel)

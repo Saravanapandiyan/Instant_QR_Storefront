@@ -5,14 +5,41 @@ import { AppModule } from './app.module';
 import * as express from 'express';
 import * as path from 'path';
 import { createLicenseGuard } from './common/license/appkodes-license';
+import { assertProductionSecrets, isProduction } from './common/config/secrets';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  assertProductionSecrets();
+  // rawBody: Stripe webhooks are verified against the exact bytes Stripe sent
+  const app = await NestFactory.create<import('@nestjs/platform-express').NestExpressApplication>(AppModule, {
+    rawBody: true,
+  });
 
-  // 1. Enable CORS so React frontend on port 5173 can call this API and load static assets
+  // Behind nginx / a load balancer: take the visitor's address from the proxy, never from a
+  // header the visitor writes themselves (rate limits rely on it). TRUST_PROXY: hops or a subnet.
+  const trustProxy = process.env.TRUST_PROXY ?? 'loopback';
+  app.set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
+
+  // 1. CORS: the listed sites only (comma separated CORS_ORIGINS); without the list any site may
+  //    call the API, which is only acceptable while developing.
+  const allowed = (process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+  if (!allowed.length && isProduction()) {
+    console.warn('⚠️  CORS_ORIGINS is not set: any website may call this API. Set it to your app addresses.');
+  }
   app.enableCors({
-    origin: true,
+    origin: allowed.length ? allowed : true,
     credentials: true,
+  });
+
+  // Basic security headers on every API answer
+  app.use((_req: express.Request, res: express.Response, next: express.NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.removeHeader('X-Powered-By');
+    next();
   });
 
   // AppKodes Store License Enforcement Middleware
@@ -31,6 +58,9 @@ async function bootstrap() {
       setHeaders: (res: express.Response) => {
         res.setHeader('Access-Control-Allow-Origin', '*');
         res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+        // Uploaded files are pictures: never let one run as a page or script, whatever it contains
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox");
       },
     })
   );
@@ -57,14 +87,18 @@ async function bootstrap() {
     .addBearerAuth()
     .build();
 
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api/docs', app, document);
+  // API docs: always while developing; in production only when ENABLE_SWAGGER=true
+  const showDocs = !isProduction() || process.env.ENABLE_SWAGGER === 'true';
+  if (showDocs) {
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup('api/docs', app, document);
+  }
 
   // 4. Start listening on port 3000
   const port = process.env.PORT ?? 3000;
   await app.listen(port, '0.0.0.0');
   console.log(`🚀 API is running on: http://0.0.0.0:${port}/api/v1`);
-  console.log(`📚 Swagger Docs available at: http://localhost:${port}/api/docs`);
+  if (showDocs) console.log(`📚 Swagger Docs available at: http://localhost:${port}/api/docs`);
 }
 
 void bootstrap();

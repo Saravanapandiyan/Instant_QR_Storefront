@@ -48,6 +48,11 @@ const class_validator_1 = require("class-validator");
 const bcrypt = __importStar(require("bcrypt"));
 const prisma_service_1 = require("../prisma/prisma.service");
 const client_1 = require("@prisma/client");
+const pin_util_1 = require("../staff/pin.util");
+function withoutPin(profile) {
+    const { pinCode, ...rest } = profile;
+    return { ...rest, hasPin: Boolean(pinCode) };
+}
 class AdminUsersQuery {
     search;
     role;
@@ -123,6 +128,7 @@ __decorate([
 __decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsString)(),
+    (0, class_validator_1.Matches)(pin_util_1.PIN_PATTERN, { message: 'PIN must be 4 to 6 digits' }),
     __metadata("design:type", String)
 ], CreateAdminUserDto.prototype, "pinCode", void 0);
 class UpdateAdminUserDto {
@@ -168,6 +174,7 @@ __decorate([
 __decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsString)(),
+    (0, class_validator_1.Matches)(pin_util_1.PIN_PATTERN, { message: 'PIN must be 4 to 6 digits' }),
     __metadata("design:type", String)
 ], UpdateAdminUserDto.prototype, "pinCode", void 0);
 const RoleEnum = client_1.Role || {
@@ -296,7 +303,7 @@ let AdminUsersService = class AdminUsersService {
             createdAt: u.createdAt,
             updatedAt: u.updatedAt,
             restaurants: u.restaurants,
-            staffProfiles: u.staffProfiles,
+            staffProfiles: u.staffProfiles.map(withoutPin),
         }));
         return {
             counts: {
@@ -364,6 +371,7 @@ let AdminUsersService = class AdminUsersService {
         }
         return {
             ...user,
+            staffProfiles: user.staffProfiles.map(withoutPin),
             isActive: !user.isDeleted,
             formattedPhone: user.phone ? `${user.countryCode || '+91'} ${user.phone}` : null,
         };
@@ -394,7 +402,7 @@ let AdminUsersService = class AdminUsersService {
                     restaurantId: dto.restaurantId,
                     userId: user.id,
                     role: dto.role === client_1.Role.MANAGER ? 'MANAGER' : 'CASHIER',
-                    pinCode: dto.pinCode?.trim() || '1234',
+                    pinCode: dto.pinCode?.trim() ? await (0, pin_util_1.hashPin)(dto.pinCode.trim()) : null,
                     assignedBranches: ['ALL'],
                     permissions: {
                         canCreateOrders: true,
@@ -439,9 +447,12 @@ let AdminUsersService = class AdminUsersService {
             data,
         });
         if (dto.pinCode && dto.pinCode.trim().length > 0) {
+            const pin = dto.pinCode.trim();
+            if (!pin_util_1.PIN_PATTERN.test(pin))
+                throw new common_1.BadRequestException('PIN must be 4 to 6 digits');
             await this.prisma.staffMember.updateMany({
                 where: { userId: id },
-                data: { pinCode: dto.pinCode.trim() },
+                data: { pinCode: await (0, pin_util_1.hashPin)(pin) },
             });
         }
         return this.getUserById(id);

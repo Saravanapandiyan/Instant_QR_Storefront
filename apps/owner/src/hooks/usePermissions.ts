@@ -36,6 +36,8 @@ export const usePermissions = () => {
   const assignedBranches: string[] = useMemo(() => {
     if (isOwner) return ['ALL'];
     if (staffProfile?.assignedBranches) return (staffProfile.assignedBranches as string[]) || ['ALL'];
+    const fromList = (activeRestaurant as any)?._assignedBranches;
+    if (Array.isArray(fromList)) return fromList as string[];
     if ((activeRestaurant as any)?.branches) {
       return (activeRestaurant as any).branches.map((b: any) => b.id);
     }
@@ -51,6 +53,30 @@ export const usePermissions = () => {
     return null;
   }, [isOwner, staffProfile, activeRestaurant]);
 
+  const hasMenuPage = useMemo(() => {
+    if (isOwner) return true;
+    if (!permissions) return false;
+    const pages = (permissions as any).pages;
+    if (pages && typeof pages.menu === 'boolean') return pages.menu;
+    return Boolean(permissions.menu?.view);
+  }, [isOwner, permissions]);
+
+  /**
+   * Set to "All outlets" (owners always are). Same rule as the server: a list of outlet ids is
+   * outlet-limited even when it names every outlet, because staff only see their own outlets here.
+   */
+  const hasAllBranches = useMemo(
+    () => isOwner || assignedBranches.includes('ALL') || assignedBranches.length === 0,
+    [isOwner, assignedBranches],
+  );
+
+  /**
+   * Adding / editing / deleting the shared dishes and categories (also AI import, translate, reorder)
+   * changes every outlet, so it needs the menu page AND access to all outlets.
+   * Outlet-limited staff keep stock, outlet price and show/hide for their own outlets.
+   */
+  const canEditCatalog = isOwner || (hasMenuPage && hasAllBranches);
+
   // Helper: check if a specific action in a module is permitted
   const can = (
     moduleName: keyof StaffPermissions,
@@ -58,6 +84,8 @@ export const usePermissions = () => {
   ): boolean => {
     if (isOwner) return true;
     if (!permissions) return false;
+    // "Digital Menu" page on = full menu access (the API decides what outlet-limited staff may change)
+    if (moduleName === 'menu') return hasMenuPage;
     const modulePerms = permissions[moduleName] as Record<string, boolean> | undefined;
     if (!modulePerms) return false;
     return Boolean(modulePerms[action]);
@@ -106,8 +134,9 @@ export const usePermissions = () => {
         if (pages && typeof pages.staff === 'boolean') return pages.staff;
         return Boolean(permissions.staff?.view);
       case ROUTES.RESTAURANTS:
-        // Only direct owners can manage restaurant brands
-        return isOwner;
+        // Owners, and staff given the Restaurants page (edit is a separate tick; delete is owner-only)
+        if (pages && typeof pages.restaurants === 'boolean') return pages.restaurants;
+        return Boolean((permissions as any).restaurants?.view);
       default:
         return true;
     }
@@ -150,5 +179,7 @@ export const usePermissions = () => {
     hasPageAccess,
     getDefaultAccessibleRoute,
     isBranchAllowed,
+    hasAllBranches,
+    canEditCatalog,
   };
 };

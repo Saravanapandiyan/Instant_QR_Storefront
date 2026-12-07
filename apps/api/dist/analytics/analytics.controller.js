@@ -24,6 +24,9 @@ let AnalyticsController = class AnalyticsController {
         this.analyticsService = analyticsService;
     }
     async getRestaurantAnalytics(restaurantId, user, branchId, period, startDate, endDate) {
+        if (period && !['today', '7d', '30d', 'all', 'custom'].includes(period)) {
+            throw new common_1.BadRequestException('Unknown period');
+        }
         return this.analyticsService.getRestaurantAnalytics(restaurantId, user.id, {
             branchId,
             period,

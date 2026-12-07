@@ -1,18 +1,14 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  HelpCircle,
   Plus,
   Edit2,
   Trash2,
   Search,
   BookOpen,
   Eye,
-  CheckCircle2,
-  Clock,
   X,
   FileText,
-  Filter,
   RefreshCw,
   Tag,
 } from 'lucide-react';
@@ -23,6 +19,7 @@ import { adminHelpApi, type HelpArticle } from '../../api/adminHelpApi.ts';
 import { RichTextEditor } from './components/RichTextEditor.tsx';
 import { toast } from '../../components/ui/toast/useAdminToastStore.ts';
 import { closeOnBackdrop } from '../../lib/backdrop.ts';
+import { sanitizeHtml } from '../../lib/sanitizeHtml.ts';
 
 const CATEGORIES = [
   'General',
@@ -609,7 +606,7 @@ export function AdminHelpPage() {
             </div>
             <div className="p-6 overflow-y-auto flex-1 text-[var(--adm-text)]">
               <div
-                dangerouslySetInnerHTML={{ __html: previewArticle.content }}
+                dangerouslySetInnerHTML={{ __html: sanitizeHtml(previewArticle.content) }}
                 className="rich-text-rendered"
               />
             </div>

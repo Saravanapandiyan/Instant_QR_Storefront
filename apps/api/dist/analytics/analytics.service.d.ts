@@ -1,18 +1,26 @@
 import { PrismaService } from '../prisma/prisma.service';
+import { RestaurantAccessService, RestaurantAccess } from '../common/access/restaurant-access.service';
 export interface AnalyticsQueryDto {
     branchId?: string;
     period?: 'today' | '7d' | '30d' | 'all' | 'custom';
     startDate?: string;
     endDate?: string;
 }
+export declare function canSeeAnalytics(access: RestaurantAccess): boolean;
 export declare class AnalyticsService {
     private readonly prisma;
-    constructor(prisma: PrismaService);
+    private readonly access;
+    constructor(prisma: PrismaService, access: RestaurantAccessService);
     getRestaurantAnalytics(restaurantId: string, userId: string, query: AnalyticsQueryDto): Promise<{
         restaurantId: string;
         restaurantName: string;
         currency: string;
-        period: "all" | "7d" | "today" | "30d" | "custom";
+        period: NonNullable<"all" | "7d" | "today" | "30d" | "custom" | undefined>;
+        timeZone: string;
+        range: {
+            from: Date | null;
+            to: Date | null;
+        };
         summary: {
             totalGrossRevenue: number;
             totalTax: number;
@@ -26,6 +34,8 @@ export declare class AnalyticsService {
             onlineCollected: number;
             averageOrderValue: number;
             averagePrepTimeMinutes: number;
+            pendingOrders: number;
+            cancelledOrders: number;
         };
         hourlyPeak: {
             hour: number;
@@ -39,9 +49,9 @@ export declare class AnalyticsService {
             revenue: number;
         }[];
         timeline: {
+            revenue: number;
             date: string;
             count: number;
-            revenue: number;
         }[];
         recentOrders: {
             id: string;
@@ -58,4 +68,5 @@ export declare class AnalyticsService {
             branchName: string;
         }[];
     }>;
+    private localBuckets;
 }

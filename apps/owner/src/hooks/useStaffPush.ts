@@ -91,15 +91,28 @@ export async function refreshStaffPush() {
   localStorage.setItem(STORAGE_KEY, token);
 }
 
-/** On sign-out: stop sending this person's alerts to this browser */
+/**
+ * On sign-out: stop sending this person's alerts to this browser (shared tills, kitchen tablets).
+ * The remove call works without a session, so it is sent even when the login has already expired,
+ * and the browser's FCM token is deleted too so the old registration can never be used again.
+ */
 export function forgetStaffPush(authToken: string | null) {
   const token = localStorage.getItem(STORAGE_KEY);
   localStorage.removeItem(STORAGE_KEY);
-  if (!token || !authToken) return;
+  if (!token) return;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (authToken) headers.Authorization = `Bearer ${authToken}`;
   void fetch(`${API_BASE}/push/devices/remove`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+    headers,
     body: JSON.stringify({ token }),
     keepalive: true,
-  }).catch(() => undefined);
+  })
+    .catch(() => undefined)
+    // Only after the server was told: delete the token on this device as well
+    .finally(() => {
+      void disablePush()
+        .catch(() => undefined)
+        .finally(announce);
+    });
 }

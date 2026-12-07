@@ -12,6 +12,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.AdminDashboardService = void 0;
 const common_1 = require("@nestjs/common");
 const prisma_service_1 = require("../prisma/prisma.service");
+const client_1 = require("@prisma/client");
 let AdminDashboardService = class AdminDashboardService {
     prisma;
     constructor(prisma) {
@@ -108,23 +109,20 @@ let AdminDashboardService = class AdminDashboardService {
         const numDays = Math.max(1, Math.min(days || 30, 90));
         const startDate = new Date();
         startDate.setDate(startDate.getDate() - numDays);
-        const orderWhere = {
-            createdAt: { gte: startDate },
-        };
-        if (isRestaurantScoped) {
-            orderWhere.restaurantId = restaurantId;
-        }
-        if (isBranchScoped) {
-            orderWhere.branchId = branchId;
-        }
-        const orders = await this.prisma.order.findMany({
-            where: orderWhere,
-            select: {
-                totalAmount: true,
-                createdAt: true,
-            },
-            orderBy: { createdAt: 'asc' },
-        });
+        const conditions = [
+            client_1.Prisma.sql `"createdAt" >= (${startDate.toISOString()}::timestamptz AT TIME ZONE 'UTC')`,
+        ];
+        if (isRestaurantScoped)
+            conditions.push(client_1.Prisma.sql `"restaurantId" = ${restaurantId}`);
+        if (isBranchScoped)
+            conditions.push(client_1.Prisma.sql `"branchId" = ${branchId}`);
+        const rows = await this.prisma.$queryRaw `
+      SELECT to_char("createdAt", 'YYYY-MM-DD') AS "day",
+             COUNT(*)::int AS "orders",
+             COALESCE(SUM("totalAmount"), 0)::float8 AS "gmv"
+      FROM "orders"
+      WHERE ${client_1.Prisma.join(conditions, ' AND ')}
+      GROUP BY 1`;
         const dayMap = new Map();
         const now = new Date();
         for (let i = numDays - 1; i >= 0; i--) {
@@ -133,12 +131,11 @@ let AdminDashboardService = class AdminDashboardService {
             const key = d.toISOString().slice(0, 10);
             dayMap.set(key, { orders: 0, gmv: 0 });
         }
-        for (const ord of orders) {
-            const key = ord.createdAt.toISOString().slice(0, 10);
-            if (dayMap.has(key)) {
-                const cur = dayMap.get(key);
-                cur.orders += 1;
-                cur.gmv += Number(ord.totalAmount || 0);
+        for (const row of rows) {
+            const cur = dayMap.get(row.day);
+            if (cur) {
+                cur.orders += Number(row.orders);
+                cur.gmv += Number(row.gmv);
             }
         }
         const points = [];

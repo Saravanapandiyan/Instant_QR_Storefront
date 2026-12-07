@@ -31,6 +31,9 @@ export declare class PushService implements OnModuleInit {
     removeStaffDevice(userId: string, token: string): Promise<{
         removed: boolean;
     }>;
+    removeDeviceByToken(token: string): Promise<{
+        removed: boolean;
+    }>;
     watchOrder(orderId: string, token: string, link?: string): Promise<{
         watching: boolean;
         message: string;

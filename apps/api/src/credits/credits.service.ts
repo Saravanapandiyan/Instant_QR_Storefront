@@ -1,46 +1,56 @@
 import {
   Injectable,
   NotFoundException,
-  ForbiddenException,
   BadRequestException,
+  Logger,
 } from '@nestjs/common';
 import Stripe from 'stripe';
 import { PrismaService } from '../prisma/prisma.service';
-import { PurchasePackDto } from './dto/purchase-pack.dto';
+import { CreateCheckoutDto, PurchasePackDto } from './dto/purchase-pack.dto';
 import { AdjustCreditsDto } from './dto/adjust-credits.dto';
+import { RestaurantAccessService } from '../common/access/restaurant-access.service';
+import { openStripeSecrets } from '../admin/stripe-secrets.util';
+
+type PackPrice = { priceInr: unknown; priceUsd: unknown };
+
+/** Amount in the smallest unit (paise / cents) for each currency the pack is priced in */
+export function packAmounts(pack: PackPrice): Record<string, number> {
+  const out: Record<string, number> = {};
+  const inr = Math.round(Number(pack.priceInr || 0) * 100);
+  const usd = Math.round(Number(pack.priceUsd || 0) * 100);
+  if (Number.isFinite(inr) && inr > 0) out.inr = inr;
+  if (Number.isFinite(usd) && usd > 0) out.usd = usd;
+  return out;
+}
+
+/** True only when a Stripe session was paid in full, in a currency and amount that match the pack */
+export function sessionMatchesPack(
+  session: Pick<Stripe.Checkout.Session, 'payment_status' | 'amount_total' | 'currency'>,
+  pack: PackPrice,
+): boolean {
+  if (session.payment_status !== 'paid') return false;
+  const currency = String(session.currency || '').toLowerCase();
+  const expected = packAmounts(pack)[currency];
+  return Boolean(expected) && session.amount_total === expected;
+}
 
 @Injectable()
 export class CreditsService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(CreditsService.name);
 
-  /**
-   * Helper: verify user has ownership or staff management access to restaurant
-   */
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly access: RestaurantAccessService,
+  ) {}
+
+  /** The user must be a member (owner, active staff or super admin) of the restaurant */
   private async verifyRestaurantAccess(restaurantId: string, userId: string) {
+    await this.access.assert(userId, restaurantId, 'member');
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { id: restaurantId },
-      include: {
-        staffMembers: {
-          where: { userId },
-        },
-      },
+      select: { id: true, name: true, creditBalance: true },
     });
-
-    if (!restaurant) {
-      throw new NotFoundException(`Restaurant with ID ${restaurantId} not found.`);
-    }
-
-    const isOwner = restaurant.ownerId === userId;
-    const isStaff = restaurant.staffMembers.length > 0;
-
-    if (!isOwner && !isStaff) {
-      // Also check if user is a system SUPER_ADMIN
-      const user = await this.prisma.user.findUnique({ where: { id: userId } });
-      if (user?.role !== 'SUPER_ADMIN') {
-        throw new ForbiddenException(`You do not have access to this restaurant's credit ledger.`);
-      }
-    }
-
+    if (!restaurant) throw new NotFoundException('Restaurant not found');
     return restaurant;
   }
 
@@ -110,6 +120,15 @@ export class CreditsService {
     };
   }
 
+  /** Stripe config with secrets decrypted (server-side only, never returned) */
+  private async loadStripeConfig(): Promise<Record<string, any> | null> {
+    const setting = await this.prisma.platformSetting.findUnique({
+      where: { key: 'STRIPE_CONFIG' },
+    });
+    const value = setting?.value as Record<string, any> | null;
+    return value ? openStripeSecrets(value) : null;
+  }
+
   /**
    * Helper: Retrieve Stripe client with configuration from platform settings
    */
@@ -119,31 +138,24 @@ export class CreditsService {
       mode: 'test' | 'live';
       defaultCurrency: string;
       isActive: boolean;
+      webhookSecret: string;
     };
   }> {
-    const setting = await this.prisma.platformSetting.findUnique({
-      where: { key: 'STRIPE_CONFIG' },
-    });
-
-    const config = setting?.value as any;
+    const config = await this.loadStripeConfig();
 
     if (!config || !config.isActive) {
-      throw new BadRequestException(
-        'Stripe payment gateway is currently disabled. Please contact the platform administrator to enable online payments.'
-      );
+      throw new BadRequestException('Online payments are turned off. Please contact support.');
     }
 
     const mode = config.mode === 'live' ? 'live' : 'test';
-    const activeSecretKey = mode === 'live' ? config.liveSecretKey : config.testSecretKey;
+    const activeSecretKey = String((mode === 'live' ? config.liveSecretKey : config.testSecretKey) || '').trim();
 
-    if (!activeSecretKey || activeSecretKey.trim() === '') {
-      throw new BadRequestException(
-        `Stripe ${mode.toUpperCase()} Secret Key is not configured in Admin Panel. Please configure keys under Platform Configuration > Stripe Gateway.`
-      );
+    if (!activeSecretKey) {
+      throw new BadRequestException('Online payments are not set up yet. Please contact support.');
     }
 
     try {
-      const stripe = new Stripe(activeSecretKey.trim(), {
+      const stripe = new Stripe(activeSecretKey, {
         apiVersion: '2023-10-16' as any,
       });
       return {
@@ -151,21 +163,43 @@ export class CreditsService {
         config: {
           mode,
           defaultCurrency: config.defaultCurrency || 'INR',
-          isActive: config.isActive,
+          isActive: Boolean(config.isActive),
+          webhookSecret: String((mode === 'live' ? config.liveWebhookSecret : config.testWebhookSecret) || '').trim(),
         },
       };
-    } catch (err: any) {
-      throw new BadRequestException(`Failed to initialize Stripe client: ${err.message}`);
+    } catch {
+      throw new BadRequestException('Online payments are not available right now. Please try again later.');
     }
+  }
+
+  /**
+   * Where Stripe sends the owner back: the billing page the app asked for when it is on the same
+   * origin as the request, otherwise the owner app's billing page on that origin.
+   */
+  resolveReturnUrl(returnUrl: string | undefined, origin: string | undefined): string {
+    const base = (origin && /^https?:\/\//i.test(origin) ? origin : 'http://localhost:5173').replace(/\/+$/, '');
+    if (returnUrl && origin) {
+      try {
+        const url = new URL(returnUrl);
+        if (url.origin === origin.replace(/\/+$/, '')) {
+          url.search = '';
+          url.hash = '';
+          return url.toString();
+        }
+      } catch {
+        // fall through to the default page
+      }
+    }
+    return `${base}/owner/billing`;
   }
 
   /**
    * 3. Create a Real Stripe Checkout Session for Pack Top-Up
    */
   async createStripeCheckoutSession(
-    dto: { restaurantId: string; packId: string; currency?: string },
+    dto: Pick<CreateCheckoutDto, 'restaurantId' | 'packId' | 'currency'>,
     userId: string,
-    rawOrigin?: string,
+    returnUrl: string,
   ): Promise<{ checkoutUrl: string; sessionId: string }> {
     const restaurant = await this.verifyRestaurantAccess(dto.restaurantId, userId);
 
@@ -174,40 +208,41 @@ export class CreditsService {
     });
 
     if (!pack || !pack.isActive) {
-      throw new BadRequestException('Selected credit pack is not available for purchase.');
+      throw new BadRequestException('This credit pack is not available.');
+    }
+
+    const amounts = packAmounts(pack);
+    const allowed = Object.keys(amounts);
+    if (allowed.length === 0) {
+      throw new BadRequestException('This credit pack cannot be bought online.');
     }
 
     const { stripe, config } = await this.getStripeClient();
 
-    // Read platform currency from Site Branding settings first, fallback to Stripe config
-    const brandingSetting = await this.prisma.platformSetting.findUnique({
-      where: { key: 'SITE_BRANDING' },
-    });
-    const brandingCurrency = (brandingSetting?.value as any)?.defaultCurrency;
-    const targetCurrency = (
-      dto.currency ||
-      brandingCurrency ||
-      config.defaultCurrency ||
-      'INR'
-    ).toLowerCase();
-
-    // Determine unit amount in smallest currency unit (e.g. paise/cents)
-    let unitAmount: number;
-    if (targetCurrency === 'usd') {
-      unitAmount = Math.round(Number(pack.priceUsd || pack.priceInr) * 100);
+    // Only currencies the pack has a price for. An asked-for currency must be one of them;
+    // the platform default is used when it is, otherwise the pack's first price.
+    let targetCurrency: string;
+    if (dto.currency) {
+      targetCurrency = dto.currency.toLowerCase();
+      if (!allowed.includes(targetCurrency)) {
+        throw new BadRequestException('This pack cannot be paid in that currency.');
+      }
     } else {
-      unitAmount = Math.round(Number(pack.priceInr || pack.priceUsd) * 100);
+      const brandingSetting = await this.prisma.platformSetting.findUnique({
+        where: { key: 'SITE_BRANDING' },
+      });
+      const preferred = String(
+        (brandingSetting?.value as any)?.defaultCurrency || config.defaultCurrency || 'INR',
+      ).toLowerCase();
+      targetCurrency = allowed.includes(preferred) ? preferred : allowed[0];
     }
-
-    if (unitAmount <= 0) {
-      throw new BadRequestException('Pack price must be greater than zero for card checkout.');
-    }
+    const unitAmount = amounts[targetCurrency];
 
     const totalCredits = pack.ordersCount + (pack.bonusCredits || 0);
-    const origin = (rawOrigin || 'http://localhost:5173').replace(/\/+$/, '');
+    const sep = returnUrl.includes('?') ? '&' : '?';
 
     try {
-      const user = await this.prisma.user.findUnique({ where: { id: userId } });
+      const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
 
       const session = await stripe.checkout.sessions.create({
         line_items: [
@@ -224,8 +259,8 @@ export class CreditsService {
           },
         ],
         mode: 'payment',
-        success_url: `${origin}/billing?session_id={CHECKOUT_SESSION_ID}&success=true`,
-        cancel_url: `${origin}/billing?canceled=true`,
+        success_url: `${returnUrl}${sep}session_id={CHECKOUT_SESSION_ID}&success=true`,
+        cancel_url: `${returnUrl}${sep}canceled=true`,
         client_reference_id: restaurant.id,
         customer_email: user?.email || undefined,
         metadata: {
@@ -243,7 +278,7 @@ export class CreditsService {
       });
 
       if (!session.url) {
-        throw new BadRequestException('Stripe failed to return a checkout redirect URL.');
+        throw new Error('No checkout URL');
       }
 
       return {
@@ -251,12 +286,13 @@ export class CreditsService {
         sessionId: session.id,
       };
     } catch (err: any) {
-      throw new BadRequestException(err.message || 'Failed to create Stripe Checkout session.');
+      this.logger.warn(`Stripe checkout failed: ${err?.type || err?.name || 'error'} ${err?.code || ''}`.trim());
+      throw new BadRequestException('Could not start the payment. Please try again.');
     }
   }
 
   /**
-   * 4. Verify and Fulfill Paid Stripe Checkout Session (Atomically & Idempotently)
+   * 4. Verify and Fulfill Paid Stripe Checkout Session (owner app, after coming back from Stripe)
    */
   async verifyAndFulfillStripeSession(sessionId: string, userId: string) {
     if (!sessionId || !sessionId.trim()) {
@@ -268,40 +304,102 @@ export class CreditsService {
     let session: Stripe.Checkout.Session;
     try {
       session = await stripe.checkout.sessions.retrieve(sessionId.trim());
-    } catch (err: any) {
-      throw new BadRequestException(`Unable to retrieve Stripe session: ${err.message}`);
-    }
-
-    if (session.payment_status !== 'paid') {
-      throw new BadRequestException(
-        `Payment has not been completed. Status: ${session.payment_status}`
-      );
+    } catch {
+      throw new BadRequestException('This payment could not be found.');
     }
 
     const restaurantId = session.metadata?.restaurantId || session.client_reference_id;
     if (!restaurantId) {
-      throw new BadRequestException('Missing restaurant reference in Stripe session.');
+      throw new BadRequestException('This payment is not linked to a restaurant.');
     }
 
     // Verify user has access to this restaurant
-    const restaurant = await this.verifyRestaurantAccess(restaurantId, userId);
+    await this.verifyRestaurantAccess(restaurantId, userId);
 
-    const totalCredits = Number(session.metadata?.totalCredits || 0);
-    const packName = session.metadata?.packName || 'Order Credit Pack';
+    return this.fulfilSession(session);
+  }
 
-    if (totalCredits <= 0) {
-      throw new BadRequestException('Invalid credit amount in session metadata.');
+  /** Stripe webhook: verified with the signing secret of the active mode, then the same fulfilment */
+  async handleStripeWebhook(rawBody: Buffer, signature: string) {
+    const { stripe, config } = await this.getStripeClient();
+    if (!config.webhookSecret) {
+      this.logger.warn('Stripe webhook received but no webhook signing secret is set');
+      throw new BadRequestException('Webhook is not set up');
     }
+
+    let event: Stripe.Event;
+    try {
+      event = stripe.webhooks.constructEvent(rawBody, signature, config.webhookSecret);
+    } catch {
+      throw new BadRequestException('Invalid signature');
+    }
+
+    // A test-mode payment never adds credits in live mode (and the other way round)
+    if (Boolean(event.livemode) !== (config.mode === 'live')) {
+      return { received: true, ignored: true };
+    }
+
+    if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
+      const session = event.data.object as Stripe.Checkout.Session;
+      if (session.payment_status === 'paid') {
+        try {
+          await this.fulfilSession(session);
+        } catch (err: any) {
+          // Not a payment of ours, or one that does not match its pack: acknowledge so Stripe stops retrying
+          if (err instanceof BadRequestException || err instanceof NotFoundException) {
+            this.logger.warn(`Stripe session ${session.id} not fulfilled: ${err.message}`);
+            return { received: true, fulfilled: false };
+          }
+          throw err;
+        }
+      }
+    }
+    return { received: true };
+  }
+
+  /** Adds the pack's credits once per Stripe session, after checking the payment matches the pack */
+  private async fulfilSession(session: Stripe.Checkout.Session) {
+    if (session.payment_status !== 'paid') {
+      throw new BadRequestException('Payment has not been completed.');
+    }
+
+    const restaurantId = session.metadata?.restaurantId || session.client_reference_id;
+    const packId = session.metadata?.packId;
+    if (!restaurantId || !packId) {
+      throw new BadRequestException('This payment is not linked to a credit pack.');
+    }
+
+    const [restaurant, pack] = await Promise.all([
+      this.prisma.restaurant.findUnique({ where: { id: restaurantId }, select: { id: true } }),
+      this.prisma.pack.findUnique({ where: { id: packId } }),
+    ]);
+    if (!restaurant) throw new NotFoundException('Restaurant not found');
+    if (!pack) throw new BadRequestException('This payment is not linked to a credit pack.');
+
+    // Credits come from the pack, not from the session's metadata; the amount paid must match it
+    if (!sessionMatchesPack(session, pack)) {
+      this.logger.warn(
+        `Stripe session ${session.id}: paid ${session.amount_total} ${session.currency} does not match pack ${pack.id}`,
+      );
+      throw new BadRequestException('This payment does not match the pack price. Please contact support.');
+    }
+
+    const totalCredits = pack.ordersCount + (pack.bonusCredits || 0);
+    const packName = pack.name || 'Order Credit Pack';
+    if (totalCredits <= 0) {
+      throw new BadRequestException('This pack has no credits.');
+    }
+
+    const idempotencyKey = `STRIPE_SESSION:${session.id}`;
 
     // Atomic execution with PostgreSQL transaction-scoped advisory lock + idempotency protection
     return this.prisma.$transaction(async (tx) => {
-      // Serialize concurrent verification requests for the same Stripe session ID
+      // Serialize concurrent fulfilment (owner app and webhook) for the same Stripe session ID
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${session.id}))`;
 
       const existing = await tx.creditLedger.findFirst({
         where: {
-          restaurantId: restaurant.id,
-          refId: session.id,
+          OR: [{ idempotencyKey }, { restaurantId: restaurant.id, refId: session.id }],
         },
       });
 
@@ -334,6 +432,7 @@ export class CreditsService {
           delta: totalCredits,
           reason: 'PACK_PURCHASE',
           refId: session.id,
+          idempotencyKey,
           balanceAfter: updatedRest.creditBalance,
         },
       });
@@ -354,15 +453,11 @@ export class CreditsService {
   /**
    * 5. Legacy / Direct Purchase Pack (Enforces Stripe Checkout)
    */
-  async purchasePack(dto: PurchasePackDto, userId: string, rawOrigin?: string) {
-    // Enforce real Stripe checkout session creation
+  async purchasePack(dto: PurchasePackDto, userId: string, returnUrl: string) {
     return this.createStripeCheckoutSession(
-      {
-        restaurantId: dto.restaurantId,
-        packId: dto.packId,
-      },
+      { restaurantId: dto.restaurantId, packId: dto.packId, currency: dto.currency },
       userId,
-      rawOrigin,
+      returnUrl,
     );
   }
 

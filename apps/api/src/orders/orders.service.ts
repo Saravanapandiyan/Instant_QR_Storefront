@@ -2,6 +2,7 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Logger,
   Optional,
@@ -12,12 +13,65 @@ import {
   UpdateOrderStatusDto,
   UpdatePaymentStatusDto,
   UpdatePaymentSettingsDto,
+  OwnerOrdersQueryDto,
 } from './dto/order.dto';
-import { OrderStatus, PaymentMethod, PaymentStatus, OrderType } from '@prisma/client';
+import { OrderStatus, PaymentMethod, PaymentStatus, OrderType, Prisma } from '@prisma/client';
+import { RestaurantAccessService } from '../common/access/restaurant-access.service';
 import { verifyStorefrontSession } from '../common/crypto/qr-token.util';
 import { OrdersGateway } from './orders.gateway';
 import { PushService } from '../push/push.service';
 import { NotificationsService } from '../notifications/notifications.service';
+
+/** Orders the staff see by default when no date range is given */
+const DEFAULT_ORDER_LIST_LIMIT = 200;
+const MAX_ORDER_LIST_LIMIT = 500;
+
+/** Lowest credit balance at which an order may still be accepted (grace buffer of 20 when enabled) */
+export function minAllowedCreditBalance(creditConfig: unknown): number {
+  return (creditConfig as Record<string, any> | null)?.enableGraceCredits !== false ? -20 : 0;
+}
+
+/**
+ * Gives out the next order number of a restaurant in one statement, so two orders placed at the
+ * same moment never share a number. Starts from the highest existing number the first time.
+ */
+export async function claimNextOrderNumber(
+  tx: Pick<Prisma.TransactionClient, '$queryRaw'>,
+  restaurantId: string,
+): Promise<number> {
+  const rows = await tx.$queryRaw<{ lastOrderNumber: number }[]>`
+    UPDATE "restaurants"
+    SET "lastOrderNumber" = GREATEST(
+      "lastOrderNumber",
+      (SELECT COALESCE(MAX("orderNumber"), 0) FROM "orders" WHERE "restaurantId" = ${restaurantId})
+    ) + 1
+    WHERE "id" = ${restaurantId}
+    RETURNING "lastOrderNumber"`;
+  const next = Number(rows?.[0]?.lastOrderNumber);
+  if (!Number.isInteger(next) || next < 1) throw new NotFoundException('Restaurant not found.');
+  return next;
+}
+
+const ORDER_PUBLIC_INCLUDE = {
+  items: {
+    include: {
+      product: { select: { id: true, name: true, imageUrl: true, translations: true } },
+    },
+  },
+  branch: {
+    select: { id: true, name: true, slug: true, currency: true, address: true, phone: true },
+  },
+  restaurant: {
+    select: {
+      id: true,
+      name: true,
+      slug: true,
+      defaultCurrency: true,
+      themeConfig: true,
+      paymentConfig: true,
+    },
+  },
+} satisfies Prisma.OrderInclude;
 
 @Injectable()
 export class OrdersService {
@@ -25,6 +79,7 @@ export class OrdersService {
 
   constructor(
     private readonly prisma: PrismaService,
+    private readonly access: RestaurantAccessService,
     private readonly ordersGateway?: OrdersGateway,
     @Optional() private readonly push?: PushService,
     @Optional() private readonly notifications?: NotificationsService,
@@ -71,6 +126,14 @@ export class OrdersService {
       }
     } else if (process.env.ENFORCE_STOREFRONT_TOKEN === 'true') {
       throw new BadRequestException('Missing storefront ordering session. Please open the menu from the QR code.');
+    }
+
+    // A retried "Place order" (slow network, double tap) returns the order already made.
+    // Checked before the human check because its answer can only be used once.
+    const clientRequestId = dto.clientRequestId?.trim() || undefined;
+    if (clientRequestId) {
+      const existing = await this.findOrderByClientRequestId(clientRequestId, dto.branchSlug);
+      if (existing) return existing;
     }
 
     // Verify Cloudflare Turnstile invisible CAPTCHA to stop bot/script orders
@@ -148,15 +211,16 @@ export class OrdersService {
       }
     }
 
-    // Extract product IDs
-    const productIds = dto.items.map((i) => i.productId);
+    // The same dish may appear twice in a cart (for example with different notes)
+    const productIds = [...new Set(dto.items.map((i) => i.productId))];
 
-    // Fetch products
+    // Fetch products (a dish in a hidden or deleted category cannot be ordered)
     const products = await this.prisma.product.findMany({
       where: {
         id: { in: productIds },
         restaurantId: branch.restaurantId,
         isDeleted: false,
+        category: { isActive: true, isDeleted: false },
       },
       include: {
         branchProducts: {
@@ -182,7 +246,7 @@ export class OrdersService {
 
       // Determine price (override or base)
       const unitPrice = bp?.priceOverride ? Number(bp.priceOverride) : Number(product.basePrice);
-      const totalPrice = unitPrice * cartItem.quantity;
+      const totalPrice = Math.round(unitPrice * cartItem.quantity * 100) / 100;
       subtotal += totalPrice;
 
       // Always store the restaurant's canonical/normal dish name so the kitchen, KDS, POS, and alert popups display as normal
@@ -211,21 +275,19 @@ export class OrdersService {
       ? paymentConfig.taxRate
       : 0;
 
+    subtotal = Math.round(subtotal * 100) / 100;
     const tax = taxRate > 0 ? Math.round(subtotal * (taxRate / 100) * 100) / 100 : 0;
     const totalAmount = Math.round((subtotal + tax) * 100) / 100;
 
-    // Calculate next orderNumber scoped per restaurant
-    const lastOrderForRestaurant = await this.prisma.order.findFirst({
-      where: { restaurantId: branch.restaurantId },
-      orderBy: { orderNumber: 'desc' },
-      select: { orderNumber: true },
-    });
-    const nextOrderNumber = (lastOrderForRestaurant?.orderNumber ?? 0) + 1;
-
-    // Create Order with nested items
-    const order = await this.prisma.order.create({
-      data: {
-        orderNumber: nextOrderNumber,
+    // Order number and order are made together: the number is claimed atomically per restaurant
+    let order;
+    try {
+      order = await this.prisma.$transaction(async (tx) => {
+        const orderNumber = await claimNextOrderNumber(tx, branch.restaurantId);
+        return tx.order.create({
+          data: {
+            orderNumber,
+            clientRequestId: clientRequestId ?? null,
         restaurantId: branch.restaurantId,
         branchId: branch.id,
         tableNumber: dto.tableNumber?.trim() || null,
@@ -242,42 +304,22 @@ export class OrdersService {
         items: {
           create: orderItemsData,
         },
-      },
-      include: {
-        items: {
-          include: {
-            product: {
-              select: {
-                id: true,
-                name: true,
-                imageUrl: true,
-                translations: true,
-              },
-            },
           },
-        },
-        branch: {
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            currency: true,
-            address: true,
-            phone: true,
-          },
-        },
-        restaurant: {
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            defaultCurrency: true,
-            themeConfig: true,
-            paymentConfig: true,
-          },
-        },
-      },
-    });
+          include: ORDER_PUBLIC_INCLUDE,
+        });
+      });
+    } catch (err) {
+      // Two identical requests at the same moment: the second one returns the first one's order
+      if (
+        clientRequestId &&
+        err instanceof Prisma.PrismaClientKnownRequestError &&
+        err.code === 'P2002'
+      ) {
+        const existing = await this.findOrderByClientRequestId(clientRequestId, dto.branchSlug);
+        if (existing) return existing;
+      }
+      throw err;
+    }
 
     this.ordersGateway?.emitOrderCreated(order);
     // Phones and browsers of the staff, even when the app is closed. Never blocks or fails the order.
@@ -289,6 +331,27 @@ export class OrdersService {
           ? 'Order placed with UPI. Please complete payment using your UPI app or scan the QR code.'
           : 'Order placed successfully. Please proceed with payment at the counter.',
       order,
+    };
+  }
+
+  /** The order made earlier by the same "Place order" request, in the same response shape */
+  private async findOrderByClientRequestId(clientRequestId: string, branchSlug: string) {
+    const order = await this.prisma.order.findUnique({
+      where: { clientRequestId },
+      include: ORDER_PUBLIC_INCLUDE,
+    });
+    if (!order) return null;
+    // Another storefront's id: never hand out someone else's order
+    if (order.branch?.slug !== branchSlug) {
+      throw new ConflictException('Please try placing your order again.');
+    }
+    return {
+      message:
+        order.paymentMethod === PaymentMethod.UPI
+          ? 'Order placed with UPI. Please complete payment using your UPI app or scan the QR code.'
+          : 'Order placed successfully. Please proceed with payment at the counter.',
+      order,
+      isDuplicate: true,
     };
   }
 
@@ -341,49 +404,22 @@ export class OrdersService {
   }
 
   // 3. Owner/Staff: Get orders for restaurant with filters
-  async getOwnerOrders(
-    restaurantId: string,
-    ownerUserId: string,
-    query?: { status?: string; branchId?: string; startDate?: string; endDate?: string },
-  ) {
-    // Verify ownership or staff permissions
-    const restaurant = await this.prisma.restaurant.findUnique({
-      where: { id: restaurantId },
-    });
+  async getOwnerOrders(restaurantId: string, userId: string, query?: OwnerOrdersQueryDto) {
+    const access = await this.access.assert(userId, restaurantId, 'orders.view');
+    const staffAssignedBranches = access.branches === 'ALL' ? null : access.branches;
 
-    if (!restaurant || restaurant.isDeleted) {
-      throw new NotFoundException('Restaurant not found.');
-    }
-
-    let staffAssignedBranches: string[] | null = null;
-
-    if (restaurant.ownerId !== ownerUserId) {
-      const staff = await this.prisma.staffMember.findUnique({
-        where: { restaurantId_userId: { restaurantId, userId: ownerUserId } },
-      });
-      const perms = staff?.permissions as Record<string, any>;
-      if (!staff || !staff.isActive || !perms?.orders?.view) {
-        throw new ForbiddenException('You do not have access to view orders for this restaurant.');
-      }
-      const assigned = Array.isArray(staff.assignedBranches)
-        ? (staff.assignedBranches as string[])
-        : [];
-      if (!assigned.includes('ALL') && assigned.length > 0) {
-        staffAssignedBranches = assigned;
-      }
-    }
-
-    const baseWhere: any = { restaurantId };
+    const baseWhere: Prisma.OrderWhereInput = { restaurantId };
 
     if (query?.branchId && query.branchId !== 'ALL') {
       if (staffAssignedBranches && !staffAssignedBranches.includes(query.branchId)) {
-        throw new ForbiddenException('You do not have access to this branch.');
+        throw new ForbiddenException('You do not have access to this outlet');
       }
       baseWhere.branchId = query.branchId;
     } else if (staffAssignedBranches) {
       baseWhere.branchId = { in: staffAssignedBranches };
     }
 
+    let hasDateRange = false;
     if (query?.startDate || query?.endDate) {
       const dateFilter: { gte?: Date; lte?: Date } = {};
       if (query.startDate) {
@@ -400,18 +436,31 @@ export class OrdersService {
       }
       if (dateFilter.gte || dateFilter.lte) {
         baseWhere.createdAt = dateFilter;
+        hasDateRange = true;
       }
     }
 
-    const where: any = { ...baseWhere };
+    const where: Prisma.OrderWhereInput = { ...baseWhere };
 
-    if (query?.status && query.status !== 'ALL') {
+    const statuses = (query?.statuses || '')
+      .split(',')
+      .map((v) => v.trim())
+      .filter((v): v is OrderStatus => (Object.values(OrderStatus) as string[]).includes(v));
+    if (statuses.length > 0) {
+      where.status = { in: [...new Set(statuses)] };
+    } else if (query?.status && query.status !== 'ALL') {
       if (query.status === OrderStatus.PREPARING) {
         where.status = { in: [OrderStatus.CONFIRMED, OrderStatus.PREPARING] };
       } else if (Object.values(OrderStatus).includes(query.status as OrderStatus)) {
         where.status = query.status as OrderStatus;
       }
     }
+
+    // Newest first, never unbounded: 200 by default, up to 500 when asked (or for a date range)
+    const take = Math.min(
+      MAX_ORDER_LIST_LIMIT,
+      Math.max(1, Number(query?.limit) || (hasDateRange ? MAX_ORDER_LIST_LIMIT : DEFAULT_ORDER_LIST_LIMIT)),
+    );
 
     // Counts for tabs
     const [
@@ -432,6 +481,7 @@ export class OrdersService {
       this.prisma.order.findMany({
         where,
         orderBy: { createdAt: 'desc' },
+        take,
         include: {
           items: {
             include: {
@@ -465,11 +515,12 @@ export class OrdersService {
         cancelled: cancelledCount,
       },
       orders,
+      limit: take,
     };
   }
 
-  // 3.1 Public TV Ready Board (Wall displays / pickup TV)
-  async getTvBoardOrders(targetId: string) {
+  // 3.1 TV Ready Board (wall displays / pickup TV): signed-in members of the restaurant only
+  async getTvBoardOrders(targetId: string, user: { id: string; role?: string | null }) {
     let restaurantId: string | null = null;
     let branchId: string | null = null;
     let restaurantName = 'Kitchen';
@@ -509,8 +560,10 @@ export class OrdersService {
       throw new NotFoundException('Branch or Restaurant not found for TV board.');
     }
 
+    const access = await this.access.assert(user, restaurantId, 'member', branchId);
+
     const twelveHoursAgo = new Date(Date.now() - 12 * 60 * 60 * 1000);
-    const whereClause: any = {
+    const whereClause: Prisma.OrderWhereInput = {
       restaurantId,
       status: { in: [OrderStatus.CONFIRMED, OrderStatus.PREPARING, OrderStatus.READY] },
       createdAt: { gte: twelveHoursAgo },
@@ -518,6 +571,8 @@ export class OrdersService {
 
     if (branchId) {
       whereClause.branchId = branchId;
+    } else if (access.branches !== 'ALL') {
+      whereClause.branchId = { in: access.branches };
     }
 
     const orders = await this.prisma.order.findMany({
@@ -551,7 +606,7 @@ export class OrdersService {
   // 4. Owner: Update order status (Accept, Prep, Ready, Complete, Cancel)
   async updateOrderStatus(
     orderId: string,
-    ownerUserId: string,
+    userId: string,
     dto: UpdateOrderStatusDto,
   ) {
     const order = await this.prisma.order.findUnique({
@@ -563,19 +618,15 @@ export class OrdersService {
       throw new NotFoundException('Order not found.');
     }
 
-    if (order.restaurant.ownerId !== ownerUserId) {
-      const staff = await this.prisma.staffMember.findUnique({
-        where: { restaurantId_userId: { restaurantId: order.restaurantId, userId: ownerUserId } },
-      });
-      const perms = staff?.permissions as Record<string, any>;
-      const isAllowed =
-        dto.status === OrderStatus.CANCELLED ? perms?.orders?.cancel : perms?.orders?.accept;
-      if (!staff || !staff.isActive || !isAllowed) {
-        throw new ForbiddenException('You do not have permission to manage this order.');
-      }
-    }
+    // Same permissions as before, now also limited to the staff member's outlets
+    await this.access.assert(
+      userId,
+      order.restaurantId,
+      dto.status === OrderStatus.CANCELLED ? 'orders.cancel' : 'orders.accept',
+      order.branchId,
+    );
 
-    const updateData: any = {
+    const updateData: Prisma.OrderUncheckedUpdateManyInput = {
       status: dto.status,
     };
 
@@ -599,67 +650,20 @@ export class OrdersService {
       }
     }
 
+    const chargesCredit =
+      (dto.status === OrderStatus.CONFIRMED || dto.status === OrderStatus.PREPARING) &&
+      order.status === OrderStatus.PENDING;
+
     const updated = await this.prisma.$transaction(async (tx) => {
-      // Atomic 1-Credit Deduction on Order Acceptance / Kitchen Prep
-      if (
-        (dto.status === OrderStatus.CONFIRMED || dto.status === OrderStatus.PREPARING) &&
-        order.status === OrderStatus.PENDING
-      ) {
-        const existingDebit = await tx.creditLedger.findFirst({
-          where: {
-            restaurantId: order.restaurantId,
-            refId: order.id,
-            reason: 'ORDER_CONFIRMED',
-          },
-        });
+      await this.claimOrderStatus(tx, orderId, order.status, updateData);
 
-        if (!existingDebit) {
-          const [currentRest, creditSetting] = await Promise.all([
-            tx.restaurant.findUnique({
-              where: { id: order.restaurantId },
-              select: { creditBalance: true, name: true },
-            }),
-            tx.platformSetting.findUnique({ where: { key: 'CREDIT_CONFIG' } }),
-          ]);
-
-          const enableGraceCredits =
-            (creditSetting?.value as Record<string, any> | null)?.enableGraceCredits !== false;
-          const minAllowedBalance = enableGraceCredits ? -20 : 0;
-
-          // Grace buffer rule: Up to 20 orders allowed after balance hits 0 when enabled
-          if ((currentRest?.creditBalance ?? 0) <= minAllowedBalance) {
-            throw new BadRequestException(
-              enableGraceCredits
-                ? `Credit balance exhausted (-20 grace buffer orders used). Please top up credits to accept new orders.`
-                : `Credit balance exhausted. Please top up credits to accept new orders.`,
-            );
-          }
-
-          const rest = await tx.restaurant.update({
-            where: { id: order.restaurantId },
-            data: {
-              creditBalance: {
-                decrement: 1,
-              },
-            },
-            select: { creditBalance: true },
-          });
-
-          await tx.creditLedger.create({
-            data: {
-              restaurantId: order.restaurantId,
-              delta: -1,
-              reason: 'ORDER_CONFIRMED',
-              refId: order.id,
-              balanceAfter: rest.creditBalance,
-            },
-          });
-        }
+      // Atomic 1-credit deduction on order acceptance / kitchen prep
+      if (chargesCredit) {
+        await this.chargeOrderCredit(tx, order.restaurantId, order.id);
       }
 
-      return tx.order.update({
+      return tx.order.findUniqueOrThrow({
         where: { id: orderId },
-        data: updateData,
         include: {
           items: {
             include: {
@@ -698,10 +702,7 @@ export class OrdersService {
 
     this.ordersGateway?.emitOrderUpdated(updated);
     // Kitchen hears about accepted orders; the customer hears when it is ready or cancelled
-    if (
-      order.status === OrderStatus.PENDING &&
-      (dto.status === OrderStatus.CONFIRMED || dto.status === OrderStatus.PREPARING)
-    ) {
+    if (chargesCredit) {
       void this.push?.notifyKitchen(updated).catch(() => undefined);
     }
     void this.push?.notifyCustomer(updated).catch(() => undefined);
@@ -718,40 +719,107 @@ export class OrdersService {
     };
   }
 
+  /**
+   * Writes the change only if the order is still in the status that was read, so two staff
+   * pressing "Accept" at the same moment cannot both go through (and both pay a credit).
+   */
+  async claimOrderStatus(
+    tx: Pick<Prisma.TransactionClient, 'order'>,
+    orderId: string,
+    readStatus: OrderStatus,
+    data: Prisma.OrderUncheckedUpdateManyInput,
+  ) {
+    const claimed = await tx.order.updateMany({ where: { id: orderId, status: readStatus }, data });
+    if (claimed.count !== 1) {
+      throw new ConflictException('This order was already updated');
+    }
+  }
+
+  /** Takes one credit for an accepted order, once per order, never below the allowed minimum */
+  async chargeOrderCredit(
+    tx: Pick<Prisma.TransactionClient, 'creditLedger' | 'restaurant' | 'platformSetting'>,
+    restaurantId: string,
+    orderId: string,
+  ) {
+    const idempotencyKey = `ORDER_CONFIRMED:${orderId}`;
+    const existingDebit = await tx.creditLedger.findFirst({
+      where: {
+        restaurantId,
+        OR: [{ idempotencyKey }, { refId: orderId, reason: 'ORDER_CONFIRMED' }],
+      },
+      select: { id: true },
+    });
+    if (existingDebit) return;
+
+    const creditSetting = await tx.platformSetting.findUnique({ where: { key: 'CREDIT_CONFIG' } });
+    const minAllowedBalance = minAllowedCreditBalance(creditSetting?.value);
+
+    // Grace buffer rule: up to 20 orders allowed after balance hits 0 when enabled.
+    // The floor is part of the update itself, so parallel accepts cannot pass it.
+    const debited = await tx.restaurant.updateMany({
+      where: { id: restaurantId, creditBalance: { gt: minAllowedBalance } },
+      data: { creditBalance: { decrement: 1 } },
+    });
+    if (debited.count !== 1) {
+      throw new BadRequestException(
+        minAllowedBalance < 0
+          ? `Credit balance exhausted (-20 grace buffer orders used). Please top up credits to accept new orders.`
+          : `Credit balance exhausted. Please top up credits to accept new orders.`,
+      );
+    }
+
+    const rest = await tx.restaurant.findUniqueOrThrow({
+      where: { id: restaurantId },
+      select: { creditBalance: true },
+    });
+
+    await tx.creditLedger.create({
+      data: {
+        restaurantId,
+        delta: -1,
+        reason: 'ORDER_CONFIRMED',
+        refId: orderId,
+        idempotencyKey,
+        balanceAfter: rest.creditBalance,
+      },
+    });
+  }
+
   // 5. Owner: Update payment status (Mark Cash Paid)
   async updatePaymentStatus(
     orderId: string,
-    ownerUserId: string,
+    userId: string,
     dto: UpdatePaymentStatusDto,
   ) {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
-      include: { restaurant: true },
+      select: { id: true, restaurantId: true, branchId: true, paymentStatus: true },
     });
 
     if (!order) {
       throw new NotFoundException('Order not found.');
     }
 
-    if (order.restaurant.ownerId !== ownerUserId) {
-      const staff = await this.prisma.staffMember.findUnique({
-        where: { restaurantId_userId: { restaurantId: order.restaurantId, userId: ownerUserId } },
-      });
-      const perms = staff?.permissions as Record<string, any>;
-      if (!staff || !staff.isActive || !perms?.orders?.collectCash) {
-        throw new ForbiddenException('You do not have permission to mark payment status for this order.');
-      }
-    }
+    await this.access.assert(userId, order.restaurantId, 'orders.collectCash', order.branchId);
 
     if (order.paymentStatus === PaymentStatus.PAID && dto.paymentStatus !== PaymentStatus.PAID) {
       throw new BadRequestException('A paid order cannot be changed back to unpaid.');
     }
 
-    const updated = await this.prisma.order.update({
-      where: { id: orderId },
-      data: {
-        paymentStatus: dto.paymentStatus,
+    // A paid order is never turned back into unpaid, even when two requests cross
+    const changed = await this.prisma.order.updateMany({
+      where: {
+        id: orderId,
+        ...(dto.paymentStatus !== PaymentStatus.PAID ? { paymentStatus: { not: PaymentStatus.PAID } } : {}),
       },
+      data: { paymentStatus: dto.paymentStatus },
+    });
+    if (changed.count !== 1) {
+      throw new ConflictException('This order was already updated');
+    }
+
+    const updated = await this.prisma.order.findUniqueOrThrow({
+      where: { id: orderId },
       include: {
         items: {
           include: {
@@ -778,31 +846,16 @@ export class OrdersService {
   }
 
   // 6. Owner/Staff: Get payment settings for restaurant
-  async getPaymentSettings(restaurantId: string, ownerUserId: string) {
-    const restaurant = await this.prisma.restaurant.findUnique({
+  async getPaymentSettings(restaurantId: string, userId: string) {
+    await this.access.assert(userId, restaurantId, 'payments.view');
+    const restaurant = await this.prisma.restaurant.findUniqueOrThrow({
       where: { id: restaurantId },
       select: {
         id: true,
         name: true,
-        ownerId: true,
         paymentConfig: true,
-        isDeleted: true,
       },
     });
-
-    if (!restaurant || restaurant.isDeleted) {
-      throw new NotFoundException('Restaurant not found.');
-    }
-
-    if (restaurant.ownerId !== ownerUserId) {
-      const staff = await this.prisma.staffMember.findUnique({
-        where: { restaurantId_userId: { restaurantId, userId: ownerUserId } },
-      });
-      const perms = staff?.permissions as Record<string, any>;
-      if (!staff || !staff.isActive || !perms?.payments?.view) {
-        throw new ForbiddenException('You do not have access to view payment settings.');
-      }
-    }
 
     const config = (restaurant.paymentConfig as any) || {};
 
@@ -822,36 +875,33 @@ export class OrdersService {
   // 7. Owner/Staff: Update payment and tax settings
   async updatePaymentSettings(
     restaurantId: string,
-    ownerUserId: string,
+    userId: string,
     dto: UpdatePaymentSettingsDto,
   ) {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    await this.access.assert(userId, restaurantId, 'payments.manage');
+    const restaurant = await this.prisma.restaurant.findUniqueOrThrow({
       where: { id: restaurantId },
+      select: { name: true, paymentConfig: true },
     });
 
-    if (!restaurant || restaurant.isDeleted) {
-      throw new NotFoundException('Restaurant not found.');
+    const enableCash = Boolean(dto.enableCash);
+    const enableUpi = Boolean(dto.enableUpi);
+    if (!enableCash && !enableUpi) {
+      throw new BadRequestException('Keep at least one way to pay');
     }
 
-    if (restaurant.ownerId !== ownerUserId) {
-      const staff = await this.prisma.staffMember.findUnique({
-        where: { restaurantId_userId: { restaurantId, userId: ownerUserId } },
-      });
-      const perms = staff?.permissions as Record<string, any>;
-      if (!staff || !staff.isActive || !perms?.payments?.manage) {
-        throw new ForbiddenException('You do not have permission to configure payment settings.');
-      }
-    }
+    const rawRate = Number(dto.taxRate ?? 0);
+    const taxRate = Number.isFinite(rawRate) ? Math.round(Math.min(100, Math.max(0, rawRate)) * 100) / 100 : 0;
 
     const currentConfig = (restaurant.paymentConfig as any) || {};
     const newConfig = {
       ...currentConfig,
-      enableCash: dto.enableCash,
-      enableUpi: Boolean(dto.enableUpi),
+      enableCash,
+      enableUpi,
       upiId: dto.upiId?.trim() || '',
       upiName: dto.upiName?.trim() || restaurant.name || '',
       enableTax: Boolean(dto.enableTax),
-      taxRate: Number(dto.taxRate || 0),
+      taxRate,
       gstNumber: dto.gstNumber?.trim() || '',
     };
 
@@ -872,25 +922,40 @@ export class OrdersService {
     };
   }
 
-  // Cloudflare Turnstile token verification helper
+  /**
+   * Cloudflare Turnstile check. A wrong or reused answer is refused. Only when Cloudflare itself
+   * cannot be reached (time-out, network failure, Cloudflare error) is the order let through.
+   */
   private async verifyTurnstile(token: string): Promise<boolean> {
     const secretKey =
       process.env.TURNSTILE_SECRET_KEY || '1x0000000000000000000000000000000AA'; // Cloudflare official testing secret
-    try {
-      const formData = new URLSearchParams();
-      formData.append('secret', secretKey);
-      formData.append('response', token);
+    const formData = new URLSearchParams();
+    formData.append('secret', secretKey);
+    formData.append('response', token);
 
-      const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+    let res: Response;
+    try {
+      res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: formData.toString(),
+        signal: AbortSignal.timeout(5000),
       });
-      const data = await res.json();
-      return Boolean(data.success);
     } catch (err: any) {
-      this.logger.warn(`Turnstile check network error: ${err.message}`);
-      return true; // Fail open on network errors so genuine diners are not blocked
+      this.logger.warn(`Turnstile could not be reached (${err?.name || 'error'}); order allowed without the check`);
+      return true;
+    }
+
+    if (res.status >= 500) {
+      this.logger.warn(`Turnstile answered ${res.status}; order allowed without the check`);
+      return true;
+    }
+
+    try {
+      const data: any = await res.json();
+      return data?.success === true;
+    } catch {
+      return false;
     }
   }
 }

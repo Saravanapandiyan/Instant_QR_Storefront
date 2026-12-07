@@ -54,6 +54,8 @@ const image_search_service_1 = require("./images/image-search.service");
 const ai_image_job_service_1 = require("./images/ai-image-job.service");
 require("multer");
 const bcrypt = __importStar(require("bcrypt"));
+const pin_util_1 = require("../staff/pin.util");
+const crypto_1 = require("crypto");
 const dish_image_util_1 = require("../common/storage/dish-image.util");
 function parsePrice(value) {
     if (typeof value === 'number')
@@ -558,8 +560,11 @@ Do NOT include markdown backticks (\`\`\`json), comments, or introductory text. 
             let staffPasswordHash = null;
             if (dto.staffName && (dto.staffPin || dto.staffEmail)) {
                 staffEmail = dto.staffEmail?.trim().toLowerCase() || null;
-                const staffPasswordToHash = dto.staffPassword?.trim() || dto.staffPin || '1234';
-                staffPasswordHash = await bcrypt.hash(staffPasswordToHash, 10);
+                const typed = dto.staffPassword?.trim() || '';
+                if (staffEmail && typed.length < 8) {
+                    throw new common_1.BadRequestException('Set a password of at least 8 characters for the staff login');
+                }
+                staffPasswordHash = await bcrypt.hash(typed || (0, crypto_1.randomBytes)(24).toString('hex'), 10);
             }
             const generate = [];
             const result = await this.prisma.$transaction(async (tx) => {
@@ -662,7 +667,7 @@ Do NOT include markdown backticks (\`\`\`json), comments, or introductory text. 
                             restaurantId: restaurant.id,
                             userId: staffUser.id,
                             role: dto.staffRole || 'CASHIER',
-                            pinCode: dto.staffPin || '1234',
+                            pinCode: dto.staffPin ? await (0, pin_util_1.hashPin)(dto.staffPin) : null,
                             assignedBranches: ['ALL'],
                             permissions: (0, role_presets_1.permissionsForRole)(dto.staffRole || 'CASHIER'),
                         },
@@ -694,7 +699,7 @@ Do NOT include markdown backticks (\`\`\`json), comments, or introductory text. 
                             name: dto.staffName,
                             email: dto.staffEmail || undefined,
                             role: staffCreated.role,
-                            pinCode: staffCreated.pinCode,
+                            pinCode: dto.staffPin || null,
                         }
                         : null,
                 };

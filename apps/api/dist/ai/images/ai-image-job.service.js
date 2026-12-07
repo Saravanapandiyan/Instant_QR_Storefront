@@ -14,6 +14,7 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AiImageJobService = void 0;
 const common_1 = require("@nestjs/common");
+const restaurant_access_service_1 = require("../../common/access/restaurant-access.service");
 const crypto_1 = require("crypto");
 const prisma_service_1 = require("../../prisma/prisma.service");
 const ai_image_config_service_1 = require("./ai-image-config.service");
@@ -26,6 +27,11 @@ const worker_service_1 = require("./worker.service");
 const UNAVAILABLE = 'AI image generation is not available right now';
 function dishKey(name, category) {
     return `${name.trim()}|${category || ''}`.toLowerCase();
+}
+function canEditSharedMenu(permissions, assignedBranches) {
+    const list = Array.isArray(assignedBranches) ? assignedBranches : [];
+    const everyOutlet = list.length === 0 || list.includes('ALL');
+    return everyOutlet && (0, restaurant_access_service_1.hasMenuPage)(permissions);
 }
 let AiImageJobService = class AiImageJobService {
     prisma;
@@ -52,11 +58,11 @@ let AiImageJobService = class AiImageJobService {
         }
         if (restaurant.ownerId === userId)
             return restaurant;
-        const menu = restaurant.staffMembers[0]?.permissions?.menu;
-        if (menu?.create || menu?.edit)
+        const staff = restaurant.staffMembers[0];
+        if (staff && canEditSharedMenu(staff.permissions, staff.assignedBranches))
             return restaurant;
         const user = await this.prisma.user.findUnique({ where: { id: userId } });
-        if (user?.role === 'SUPER_ADMIN')
+        if (user && !user.isDeleted && (user.role === 'SUPER_ADMIN' || user.isPlatformAdmin))
             return restaurant;
         throw new common_1.ForbiddenException('You do not have permission to edit this menu.');
     }
@@ -65,10 +71,7 @@ let AiImageJobService = class AiImageJobService {
             this.prisma.restaurant.findMany({ where: { ownerId: userId }, select: { id: true } }),
             this.prisma.staffMember.findMany({ where: { userId, isActive: true } }),
         ]);
-        const editable = staff.filter((s) => {
-            const menu = s.permissions?.menu;
-            return menu?.create || menu?.edit;
-        });
+        const editable = staff.filter((s) => canEditSharedMenu(s.permissions, s.assignedBranches));
         return [...new Set([...owned.map((r) => r.id), ...editable.map((s) => s.restaurantId)])];
     }
     usedThisMonth(db, ownerId) {

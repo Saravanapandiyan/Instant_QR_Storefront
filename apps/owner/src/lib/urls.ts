@@ -4,25 +4,21 @@
  */
 
 export function getCustomerBaseUrl(): string {
-  // 1. In browser runtime, dynamically adapt to whatever domain/origin the app is running on:
+  const envUrl = import.meta.env.VITE_CUSTOMER_APP_URL;
+  const configured = typeof envUrl === 'string' ? envUrl.trim().replace(/\/+$/, '') : '';
+
   if (typeof window !== 'undefined' && window.location?.origin) {
-    // In standalone local Vite development (where owner runs on port 5173), customer runs on 5174
+    // Standalone local Vite development: owner runs on 5173, customer on 5174
     if (window.location.port === '5173') {
       return `${window.location.protocol}//${window.location.hostname}:5174`;
     }
-    // In all live servers, Docker, custom domains, direct IPs, and reverse proxies (e.g. Caddy/Nginx),
-    // the customer storefront is served directly on the same origin (root /)
+    // A storefront on its own address (set VITE_CUSTOMER_APP_URL at build time)
+    if (configured) return configured;
+    // Empty (the production default): the storefront is served at the root of this same site
     return window.location.origin.replace(/\/+$/, '');
   }
 
-  // 2. Fallback if explicitly configured in environment variable
-  const envUrl = import.meta.env.VITE_CUSTOMER_APP_URL;
-  if (envUrl && typeof envUrl === 'string' && envUrl.trim() !== '') {
-    return envUrl.trim().replace(/\/+$/, '');
-  }
-
-  // 3. Fallback for local Vite development
-  return 'http://localhost:5174';
+  return configured || 'http://localhost:5174';
 }
 
 export const CUSTOMER_APP_URL: string = getCustomerBaseUrl();

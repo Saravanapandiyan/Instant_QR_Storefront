@@ -97,6 +97,7 @@ export declare class AdminOrdersService {
             cancelReason: string | null;
             cancelledAt: Date | null;
             waitingNotifiedAt: Date | null;
+            clientRequestId: string | null;
         };
     }>;
 }

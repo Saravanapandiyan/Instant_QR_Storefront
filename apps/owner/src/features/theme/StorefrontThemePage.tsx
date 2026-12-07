@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Palette, RotateCcw, Check, AlertCircle, SlidersHorizontal, Eye } from 'lucide-react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
@@ -36,9 +36,12 @@ export const StorefrontThemePage: React.FC = () => {
   // Phones only: show either the controls or the live preview
   const [mobileView, setMobileView] = useState<'edit' | 'preview'>('edit');
 
-  // Populate themeConfig once restaurant data is ready
+  // Populate themeConfig once per restaurant. A background refetch of the restaurant list must not
+  // wipe colours the owner has changed but not saved yet.
+  const initialisedForRef = useRef<string | null>(null);
   useEffect(() => {
-    if (restaurant) {
+    if (restaurant && initialisedForRef.current !== restaurant.id) {
+      initialisedForRef.current = restaurant.id;
       if (restaurant.themeConfig && restaurant.themeConfig.light && restaurant.themeConfig.dark) {
         setThemeConfig(restaurant.themeConfig);
       } else {

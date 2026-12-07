@@ -14,13 +14,14 @@ const common_1 = require("@nestjs/common");
 const passport_1 = require("@nestjs/passport");
 const passport_jwt_1 = require("passport-jwt");
 const prisma_service_1 = require("../prisma/prisma.service");
+const secrets_1 = require("../common/config/secrets");
 let JwtStrategy = class JwtStrategy extends (0, passport_1.PassportStrategy)(passport_jwt_1.Strategy) {
     prisma;
     constructor(prisma) {
         super({
             jwtFromRequest: passport_jwt_1.ExtractJwt.fromAuthHeaderAsBearerToken(),
             ignoreExpiration: false,
-            secretOrKey: process.env.JWT_SECRET ?? 'instant-qr-dev-secret-key-change-in-production-2026',
+            secretOrKey: (0, secrets_1.jwtSecret)(),
         });
         this.prisma = prisma;
     }
@@ -38,11 +39,14 @@ let JwtStrategy = class JwtStrategy extends (0, passport_1.PassportStrategy)(pas
                 },
             },
         });
-        if (!user) {
-            throw new common_1.UnauthorizedException('User no longer exists');
+        if (!user || user.isDeleted) {
+            throw new common_1.UnauthorizedException('This account is no longer active');
         }
         const { passwordHash, ...sanitizedUser } = user;
-        return sanitizedUser;
+        return {
+            ...sanitizedUser,
+            staffProfiles: sanitizedUser.staffProfiles.map(({ pinCode, ...sp }) => ({ ...sp, hasPin: Boolean(pinCode) })),
+        };
     }
 };
 exports.JwtStrategy = JwtStrategy;

@@ -1,41 +1,46 @@
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateOrderDto, UpdateOrderStatusDto, UpdatePaymentStatusDto, UpdatePaymentSettingsDto } from './dto/order.dto';
+import { CreateOrderDto, UpdateOrderStatusDto, UpdatePaymentStatusDto, UpdatePaymentSettingsDto, OwnerOrdersQueryDto } from './dto/order.dto';
+import { OrderStatus, Prisma } from '@prisma/client';
+import { RestaurantAccessService } from '../common/access/restaurant-access.service';
 import { OrdersGateway } from './orders.gateway';
 import { PushService } from '../push/push.service';
 import { NotificationsService } from '../notifications/notifications.service';
+export declare function minAllowedCreditBalance(creditConfig: unknown): number;
+export declare function claimNextOrderNumber(tx: Pick<Prisma.TransactionClient, '$queryRaw'>, restaurantId: string): Promise<number>;
 export declare class OrdersService {
     private readonly prisma;
+    private readonly access;
     private readonly ordersGateway?;
     private readonly push?;
     private readonly notifications?;
     private readonly logger;
-    constructor(prisma: PrismaService, ordersGateway?: OrdersGateway | undefined, push?: PushService | undefined, notifications?: NotificationsService | undefined);
+    constructor(prisma: PrismaService, access: RestaurantAccessService, ordersGateway?: OrdersGateway | undefined, push?: PushService | undefined, notifications?: NotificationsService | undefined);
     private calculateDistanceMeters;
     createOrder(dto: CreateOrderDto, storefrontToken?: string): Promise<{
         message: string;
         order: {
             restaurant: {
-                name: string;
-                slug: string;
-                defaultCurrency: string;
-                themeConfig: import("@prisma/client/runtime/library").JsonValue;
                 id: string;
-                paymentConfig: import("@prisma/client/runtime/library").JsonValue;
+                slug: string;
+                name: string;
+                defaultCurrency: string;
+                themeConfig: Prisma.JsonValue;
+                paymentConfig: Prisma.JsonValue;
             };
             branch: {
-                name: string;
-                slug: string;
                 id: string;
+                slug: string;
+                name: string;
                 address: string | null;
                 phone: string | null;
                 currency: string;
             };
             items: ({
                 product: {
-                    name: string;
                     id: string;
+                    name: string;
+                    translations: Prisma.JsonValue;
                     imageUrl: string | null;
-                    translations: import("@prisma/client/runtime/library").JsonValue;
                 };
             } & {
                 id: string;
@@ -43,8 +48,8 @@ export declare class OrdersService {
                 productId: string;
                 productName: string;
                 quantity: number;
-                unitPrice: import("@prisma/client/runtime/library").Decimal;
-                totalPrice: import("@prisma/client/runtime/library").Decimal;
+                unitPrice: Prisma.Decimal;
+                totalPrice: Prisma.Decimal;
                 notes: string | null;
             })[];
         } & {
@@ -62,41 +67,106 @@ export declare class OrdersService {
             status: import("@prisma/client").$Enums.OrderStatus;
             paymentMethod: import("@prisma/client").$Enums.PaymentMethod;
             paymentStatus: import("@prisma/client").$Enums.PaymentStatus;
-            subtotal: import("@prisma/client/runtime/library").Decimal;
-            tax: import("@prisma/client/runtime/library").Decimal;
-            totalAmount: import("@prisma/client/runtime/library").Decimal;
+            subtotal: Prisma.Decimal;
+            tax: Prisma.Decimal;
+            totalAmount: Prisma.Decimal;
             prepTimeMinutes: number | null;
             prepStartedAt: Date | null;
             estimatedReadyAt: Date | null;
             cancelReason: string | null;
             cancelledAt: Date | null;
             waitingNotifiedAt: Date | null;
+            clientRequestId: string | null;
+        };
+        isDuplicate: boolean;
+    } | {
+        message: string;
+        order: {
+            restaurant: {
+                id: string;
+                slug: string;
+                name: string;
+                defaultCurrency: string;
+                themeConfig: Prisma.JsonValue;
+                paymentConfig: Prisma.JsonValue;
+            };
+            branch: {
+                id: string;
+                slug: string;
+                name: string;
+                address: string | null;
+                phone: string | null;
+                currency: string;
+            };
+            items: ({
+                product: {
+                    id: string;
+                    name: string;
+                    translations: Prisma.JsonValue;
+                    imageUrl: string | null;
+                };
+            } & {
+                id: string;
+                orderId: string;
+                productId: string;
+                productName: string;
+                quantity: number;
+                unitPrice: Prisma.Decimal;
+                totalPrice: Prisma.Decimal;
+                notes: string | null;
+            })[];
+        } & {
+            id: string;
+            createdAt: Date;
+            updatedAt: Date;
+            restaurantId: string;
+            tableNumber: string | null;
+            branchId: string;
+            orderNumber: number;
+            customerName: string;
+            customerPhone: string;
+            orderNotes: string | null;
+            orderType: import("@prisma/client").$Enums.OrderType;
+            status: import("@prisma/client").$Enums.OrderStatus;
+            paymentMethod: import("@prisma/client").$Enums.PaymentMethod;
+            paymentStatus: import("@prisma/client").$Enums.PaymentStatus;
+            subtotal: Prisma.Decimal;
+            tax: Prisma.Decimal;
+            totalAmount: Prisma.Decimal;
+            prepTimeMinutes: number | null;
+            prepStartedAt: Date | null;
+            estimatedReadyAt: Date | null;
+            cancelReason: string | null;
+            cancelledAt: Date | null;
+            waitingNotifiedAt: Date | null;
+            clientRequestId: string | null;
         };
     }>;
+    private findOrderByClientRequestId;
     getOrderById(orderId: string): Promise<{
         restaurant: {
-            name: string;
+            id: string;
             slug: string;
+            name: string;
             logoUrl: string | null;
             defaultCurrency: string;
-            themeConfig: import("@prisma/client/runtime/library").JsonValue;
-            id: string;
-            paymentConfig: import("@prisma/client/runtime/library").JsonValue;
+            themeConfig: Prisma.JsonValue;
+            paymentConfig: Prisma.JsonValue;
         };
         branch: {
-            name: string;
-            slug: string;
             id: string;
+            slug: string;
+            name: string;
             address: string | null;
             phone: string | null;
             currency: string;
         };
         items: ({
             product: {
-                name: string;
                 id: string;
+                name: string;
+                translations: Prisma.JsonValue;
                 imageUrl: string | null;
-                translations: import("@prisma/client/runtime/library").JsonValue;
             };
         } & {
             id: string;
@@ -104,8 +174,8 @@ export declare class OrdersService {
             productId: string;
             productName: string;
             quantity: number;
-            unitPrice: import("@prisma/client/runtime/library").Decimal;
-            totalPrice: import("@prisma/client/runtime/library").Decimal;
+            unitPrice: Prisma.Decimal;
+            totalPrice: Prisma.Decimal;
             notes: string | null;
         })[];
     } & {
@@ -123,22 +193,18 @@ export declare class OrdersService {
         status: import("@prisma/client").$Enums.OrderStatus;
         paymentMethod: import("@prisma/client").$Enums.PaymentMethod;
         paymentStatus: import("@prisma/client").$Enums.PaymentStatus;
-        subtotal: import("@prisma/client/runtime/library").Decimal;
-        tax: import("@prisma/client/runtime/library").Decimal;
-        totalAmount: import("@prisma/client/runtime/library").Decimal;
+        subtotal: Prisma.Decimal;
+        tax: Prisma.Decimal;
+        totalAmount: Prisma.Decimal;
         prepTimeMinutes: number | null;
         prepStartedAt: Date | null;
         estimatedReadyAt: Date | null;
         cancelReason: string | null;
         cancelledAt: Date | null;
         waitingNotifiedAt: Date | null;
+        clientRequestId: string | null;
     }>;
-    getOwnerOrders(restaurantId: string, ownerUserId: string, query?: {
-        status?: string;
-        branchId?: string;
-        startDate?: string;
-        endDate?: string;
-    }): Promise<{
+    getOwnerOrders(restaurantId: string, userId: string, query?: OwnerOrdersQueryDto): Promise<{
         counts: {
             all: number;
             pending: number;
@@ -149,14 +215,14 @@ export declare class OrdersService {
         };
         orders: ({
             branch: {
-                name: string;
-                slug: string;
                 id: string;
+                slug: string;
+                name: string;
             };
             items: ({
                 product: {
-                    name: string;
                     id: string;
+                    name: string;
                     imageUrl: string | null;
                 };
             } & {
@@ -165,8 +231,8 @@ export declare class OrdersService {
                 productId: string;
                 productName: string;
                 quantity: number;
-                unitPrice: import("@prisma/client/runtime/library").Decimal;
-                totalPrice: import("@prisma/client/runtime/library").Decimal;
+                unitPrice: Prisma.Decimal;
+                totalPrice: Prisma.Decimal;
                 notes: string | null;
             })[];
         } & {
@@ -184,18 +250,23 @@ export declare class OrdersService {
             status: import("@prisma/client").$Enums.OrderStatus;
             paymentMethod: import("@prisma/client").$Enums.PaymentMethod;
             paymentStatus: import("@prisma/client").$Enums.PaymentStatus;
-            subtotal: import("@prisma/client/runtime/library").Decimal;
-            tax: import("@prisma/client/runtime/library").Decimal;
-            totalAmount: import("@prisma/client/runtime/library").Decimal;
+            subtotal: Prisma.Decimal;
+            tax: Prisma.Decimal;
+            totalAmount: Prisma.Decimal;
             prepTimeMinutes: number | null;
             prepStartedAt: Date | null;
             estimatedReadyAt: Date | null;
             cancelReason: string | null;
             cancelledAt: Date | null;
             waitingNotifiedAt: Date | null;
+            clientRequestId: string | null;
         })[];
+        limit: number;
     }>;
-    getTvBoardOrders(targetId: string): Promise<{
+    getTvBoardOrders(targetId: string, user: {
+        id: string;
+        role?: string | null;
+    }): Promise<{
         restaurantName: string;
         branchName: string;
         restaurantId: string;
@@ -214,29 +285,29 @@ export declare class OrdersService {
             estimatedReadyAt: Date | null;
         }[];
     }>;
-    updateOrderStatus(orderId: string, ownerUserId: string, dto: UpdateOrderStatusDto): Promise<{
+    updateOrderStatus(orderId: string, userId: string, dto: UpdateOrderStatusDto): Promise<{
         message: string;
         order: {
             restaurant: {
-                name: string;
+                id: string;
                 slug: string;
+                name: string;
                 logoUrl: string | null;
                 defaultCurrency: string;
-                id: string;
                 creditBalance: number;
             };
             branch: {
-                name: string;
-                slug: string;
                 id: string;
+                slug: string;
+                name: string;
                 address: string | null;
                 phone: string | null;
                 currency: string;
             };
             items: ({
                 product: {
-                    name: string;
                     id: string;
+                    name: string;
                     imageUrl: string | null;
                 };
             } & {
@@ -245,8 +316,8 @@ export declare class OrdersService {
                 productId: string;
                 productName: string;
                 quantity: number;
-                unitPrice: import("@prisma/client/runtime/library").Decimal;
-                totalPrice: import("@prisma/client/runtime/library").Decimal;
+                unitPrice: Prisma.Decimal;
+                totalPrice: Prisma.Decimal;
                 notes: string | null;
             })[];
         } & {
@@ -264,30 +335,33 @@ export declare class OrdersService {
             status: import("@prisma/client").$Enums.OrderStatus;
             paymentMethod: import("@prisma/client").$Enums.PaymentMethod;
             paymentStatus: import("@prisma/client").$Enums.PaymentStatus;
-            subtotal: import("@prisma/client/runtime/library").Decimal;
-            tax: import("@prisma/client/runtime/library").Decimal;
-            totalAmount: import("@prisma/client/runtime/library").Decimal;
+            subtotal: Prisma.Decimal;
+            tax: Prisma.Decimal;
+            totalAmount: Prisma.Decimal;
             prepTimeMinutes: number | null;
             prepStartedAt: Date | null;
             estimatedReadyAt: Date | null;
             cancelReason: string | null;
             cancelledAt: Date | null;
             waitingNotifiedAt: Date | null;
+            clientRequestId: string | null;
         };
     }>;
-    updatePaymentStatus(orderId: string, ownerUserId: string, dto: UpdatePaymentStatusDto): Promise<{
+    claimOrderStatus(tx: Pick<Prisma.TransactionClient, 'order'>, orderId: string, readStatus: OrderStatus, data: Prisma.OrderUncheckedUpdateManyInput): Promise<void>;
+    chargeOrderCredit(tx: Pick<Prisma.TransactionClient, 'creditLedger' | 'restaurant' | 'platformSetting'>, restaurantId: string, orderId: string): Promise<void>;
+    updatePaymentStatus(orderId: string, userId: string, dto: UpdatePaymentStatusDto): Promise<{
         message: string;
         order: {
             branch: {
-                name: string;
                 id: string;
+                name: string;
             };
             items: ({
                 product: {
-                    name: string;
                     id: string;
+                    name: string;
+                    translations: Prisma.JsonValue;
                     imageUrl: string | null;
-                    translations: import("@prisma/client/runtime/library").JsonValue;
                 };
             } & {
                 id: string;
@@ -295,8 +369,8 @@ export declare class OrdersService {
                 productId: string;
                 productName: string;
                 quantity: number;
-                unitPrice: import("@prisma/client/runtime/library").Decimal;
-                totalPrice: import("@prisma/client/runtime/library").Decimal;
+                unitPrice: Prisma.Decimal;
+                totalPrice: Prisma.Decimal;
                 notes: string | null;
             })[];
         } & {
@@ -314,18 +388,19 @@ export declare class OrdersService {
             status: import("@prisma/client").$Enums.OrderStatus;
             paymentMethod: import("@prisma/client").$Enums.PaymentMethod;
             paymentStatus: import("@prisma/client").$Enums.PaymentStatus;
-            subtotal: import("@prisma/client/runtime/library").Decimal;
-            tax: import("@prisma/client/runtime/library").Decimal;
-            totalAmount: import("@prisma/client/runtime/library").Decimal;
+            subtotal: Prisma.Decimal;
+            tax: Prisma.Decimal;
+            totalAmount: Prisma.Decimal;
             prepTimeMinutes: number | null;
             prepStartedAt: Date | null;
             estimatedReadyAt: Date | null;
             cancelReason: string | null;
             cancelledAt: Date | null;
             waitingNotifiedAt: Date | null;
+            clientRequestId: string | null;
         };
     }>;
-    getPaymentSettings(restaurantId: string, ownerUserId: string): Promise<{
+    getPaymentSettings(restaurantId: string, userId: string): Promise<{
         restaurantId: string;
         restaurantName: string;
         enableCash: boolean;
@@ -336,7 +411,7 @@ export declare class OrdersService {
         taxRate: any;
         gstNumber: any;
     }>;
-    updatePaymentSettings(restaurantId: string, ownerUserId: string, dto: UpdatePaymentSettingsDto): Promise<{
+    updatePaymentSettings(restaurantId: string, userId: string, dto: UpdatePaymentSettingsDto): Promise<{
         message: string;
         enableCash: any;
         enableUpi: any;

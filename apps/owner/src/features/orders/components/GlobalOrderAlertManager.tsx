@@ -6,7 +6,7 @@ import { NewOrderAlertModal } from './NewOrderAlertModal';
 import { PrepTimeModal } from './PrepTimeModal';
 import { startContinuousAlarm, stopContinuousAlarm, isSoundMuted } from '../../../lib/audioAlert';
 import { toast } from '../../../components/ui';
-import { getOwnerSocket } from '../../../lib/socket';
+import { getOwnerSocket, joinRoom } from '../../../lib/socket';
 
 const SILENCED_KEY = 'instadine_silenced_orders';
 
@@ -28,6 +28,21 @@ const markOrderSilenced = (id: string) => {
     // Ignore storage errors
   }
 };
+
+/** Orders this terminal accepted/cancelled itself (so their disappearing is not "another terminal") */
+const handledHere = new Set<string>();
+const ORDER_HANDLED_EVENT = 'instadine:order_handled_here';
+
+/**
+ * Call when this device accepted / cancelled an order (e.g. from the Orders page).
+ * The pop-up alert for it closes quietly and it is never alerted again in this session.
+ */
+export function acknowledgeOrderLocally(orderId: string) {
+  if (!orderId) return;
+  handledHere.add(orderId);
+  markOrderSilenced(orderId);
+  window.dispatchEvent(new CustomEvent(ORDER_HANDLED_EVENT, { detail: orderId }));
+}
 
 const isRecentOrder = (createdAt: string): boolean => {
   if (!createdAt) return true;
@@ -59,17 +74,22 @@ export const GlobalOrderAlertManager: React.FC = () => {
   // Set of order IDs already acknowledged or alerted in this component session
   const acknowledgedOrderIdsRef = useRef<Set<string>>(new Set());
 
+  // Each check gets a number; an answer for an older check (e.g. the previous restaurant) is ignored
+  const requestIdRef = useRef(0);
+
   // Check for pending orders
   const checkPendingOrders = useCallback(async () => {
     if (!restaurantId) return;
+    const requestId = ++requestIdRef.current;
 
     try {
       // Query solely for PENDING orders across all branches
       const res = await ordersApi.getOrders(restaurantId, {
         status: 'PENDING',
       });
+      if (requestId !== requestIdRef.current) return;
 
-      const pendingOrders = res.orders || [];
+      const pendingOrders = (res.orders || []).filter((o) => !o.restaurantId || o.restaurantId === restaurantId);
 
       // Multi-device sync: If this terminal has an active incoming alert showing,
       // check if another staff member or device has already accepted or handled it.
@@ -77,11 +97,13 @@ export const GlobalOrderAlertManager: React.FC = () => {
         const currentActiveId = incomingOrderRef.current.id;
         const stillPending = pendingOrders.some((o) => o.id === currentActiveId);
         if (!stillPending) {
-          // Another terminal accepted/cancelled the order! Dismiss alert and stop alarm immediately.
+          // Accepted/cancelled elsewhere (or on another screen of this device): dismiss and stop the alarm.
           stopContinuousAlarm();
           incomingOrderRef.current = null;
           setIncomingOrder(null);
-          toast.info('Order was accepted by another staff terminal.');
+          if (!handledHere.has(currentActiveId)) {
+            toast.info('Order was accepted by another staff terminal.');
+          }
           window.dispatchEvent(new CustomEvent('instadine:orders_updated'));
           return;
         }
@@ -95,6 +117,7 @@ export const GlobalOrderAlertManager: React.FC = () => {
             o.status === 'PENDING' &&
             !acknowledgedOrderIdsRef.current.has(o.id) &&
             !silenced.has(o.id) &&
+            !handledHere.has(o.id) &&
             isRecentOrder(o.createdAt),
         );
 
@@ -121,18 +144,15 @@ export const GlobalOrderAlertManager: React.FC = () => {
     checkPendingOrders();
 
     const socket = getOwnerSocket();
-    const joinRoom = () => {
-      socket.emit('join:restaurant', { restaurantId });
-    };
+    const release = joinRoom('restaurant', restaurantId);
     const handleSocketOrder = () => {
       void checkPendingOrders();
     };
+    // Catch up after a reconnect (joinRoom rejoins the room itself)
     const handleReconnect = () => {
-      joinRoom();
       void checkPendingOrders();
     };
 
-    joinRoom();
     socket.on('order:created', handleSocketOrder);
     socket.on('order:updated', handleSocketOrder);
     socket.on('connect', handleReconnect);
@@ -141,11 +161,29 @@ export const GlobalOrderAlertManager: React.FC = () => {
       socket.off('order:created', handleSocketOrder);
       socket.off('order:updated', handleSocketOrder);
       socket.off('connect', handleReconnect);
-      socket.emit('leave:restaurant', { restaurantId });
+      release();
       stopContinuousAlarm();
+      // Another restaurant (or leaving): never keep showing this restaurant's alert
+      requestIdRef.current += 1;
       incomingOrderRef.current = null;
+      setIncomingOrder(null);
     };
   }, [checkPendingOrders, restaurantId]);
+
+  // This device accepted / cancelled the order elsewhere (e.g. Orders page): close quietly
+  useEffect(() => {
+    const onHandledHere = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      acknowledgedOrderIdsRef.current.add(id);
+      if (incomingOrderRef.current?.id === id) {
+        stopContinuousAlarm();
+        incomingOrderRef.current = null;
+        setIncomingOrder(null);
+      }
+    };
+    window.addEventListener(ORDER_HANDLED_EVENT, onHandledHere);
+    return () => window.removeEventListener(ORDER_HANDLED_EVENT, onHandledHere);
+  }, []);
 
   // Silence alert
   const handleSilence = () => {
@@ -158,12 +196,12 @@ export const GlobalOrderAlertManager: React.FC = () => {
     setIncomingOrder(null);
   };
 
-  // Accept -> opens Prep Time Modal
+  // Accept -> opens Prep Time Modal. The order is only silenced for good once accepting succeeds.
   const handleAccept = (order: Order) => {
     stopContinuousAlarm();
     if (incomingOrder) {
+      // Not alerted again while the accept modal is open
       acknowledgedOrderIdsRef.current.add(incomingOrder.id);
-      markOrderSilenced(incomingOrder.id);
     }
     incomingOrderRef.current = null;
     setIncomingOrder(null);
@@ -193,6 +231,7 @@ export const GlobalOrderAlertManager: React.FC = () => {
         // Ignore payment status error
       }
 
+      acknowledgeOrderLocally(orderId);
       toast.success(
         `Order #${preppingOrder?.orderNumber || ''} confirmed & in kitchen prep! 1 Credit deducted.`,
       );
@@ -200,9 +239,21 @@ export const GlobalOrderAlertManager: React.FC = () => {
       // Dispatch global event so OrdersPage, KdsPage, and DashboardPage re-fetch immediately
       window.dispatchEvent(new CustomEvent('instadine:orders_updated'));
     } catch (err: any) {
-      toast.error(err.message || 'Failed to confirm order.');
+      toast.error(err?.message || 'Failed to confirm order.');
+      // The modal stays open and shows the error
+      throw err;
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  // Accept modal closed: if the order was not accepted, it may alert again
+  const handleClosePrep = () => {
+    const order = preppingOrder;
+    setPreppingOrder(null);
+    if (order && !handledHere.has(order.id)) {
+      acknowledgedOrderIdsRef.current.delete(order.id);
+      void checkPendingOrders();
     }
   };
 
@@ -218,7 +269,7 @@ export const GlobalOrderAlertManager: React.FC = () => {
       {/* Preparation Time Selection Modal */}
       <PrepTimeModal
         isOpen={Boolean(preppingOrder)}
-        onClose={() => setPreppingOrder(null)}
+        onClose={handleClosePrep}
         order={preppingOrder}
         onConfirm={handleConfirmPrep}
         isSubmitting={isSubmitting}

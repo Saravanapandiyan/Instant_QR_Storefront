@@ -1,4 +1,20 @@
-import { IsString, IsNotEmpty, IsOptional, IsEnum, IsArray, ValidateNested, IsInt, Min, Max, IsBoolean, IsNumber } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  IsEnum,
+  IsArray,
+  ValidateNested,
+  IsInt,
+  Min,
+  Max,
+  IsBoolean,
+  IsNumber,
+  ArrayMinSize,
+  ArrayMaxSize,
+  MaxLength,
+  Matches,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { OrderType, PaymentMethod, OrderStatus, PaymentStatus } from '@prisma/client';
 
@@ -9,6 +25,7 @@ export class OrderItemDto {
 
   @IsInt()
   @Min(1)
+  @Max(99)
   quantity: number;
 
   @IsOptional()
@@ -65,10 +82,55 @@ export class CreateOrderDto {
   @Max(180)
   customerLng?: number;
 
+  /** Sent by the storefront once per "Place order" tap so a retried request returns the same order */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  clientRequestId?: string;
+
   @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(100)
   @ValidateNested({ each: true })
   @Type(() => OrderItemDto)
   items: OrderItemDto[];
+}
+
+const STATUS_ALT = Object.values(OrderStatus).join('|');
+const STATUS_LIST = new RegExp(`^(${STATUS_ALT})(,(${STATUS_ALT}))*$`);
+
+/** Query of GET /orders/restaurant/:restaurantId */
+export class OwnerOrdersQueryDto {
+  @IsOptional()
+  @IsString()
+  status?: string;
+
+  /** Comma list of order statuses, e.g. CONFIRMED,PREPARING,READY */
+  @IsOptional()
+  @IsString()
+  @Matches(STATUS_LIST, {
+    message: 'statuses must be a comma list of order statuses',
+  })
+  statuses?: string;
+
+  @IsOptional()
+  @IsString()
+  branchId?: string;
+
+  @IsOptional()
+  @IsString()
+  startDate?: string;
+
+  @IsOptional()
+  @IsString()
+  endDate?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  limit?: number;
 }
 
 export class UpdateOrderStatusDto {

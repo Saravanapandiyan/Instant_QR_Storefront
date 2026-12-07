@@ -45,8 +45,8 @@ let PushController = class PushController {
     register(user, dto, userAgent) {
         return this.push.registerStaffDevice(user.id, dto.token, userAgent);
     }
-    remove(user, dto) {
-        return this.push.removeStaffDevice(user.id, dto.token);
+    remove(dto) {
+        return this.push.removeDeviceByToken(dto.token);
     }
     watch(orderId, dto) {
         return this.push.watchOrder(orderId, dto.token, dto.link);
@@ -68,13 +68,12 @@ __decorate([
 ], PushController.prototype, "register", null);
 __decorate([
     (0, common_1.Post)('devices/remove'),
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
-    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(rate_limit_guard_1.RateLimitGuard),
+    (0, rate_limit_guard_1.RateLimit)({ limit: 20, windowMs: 60_000 }),
     (0, swagger_1.ApiOperation)({ summary: 'Stop notifications on this browser' }),
-    __param(0, (0, current_user_decorator_1.CurrentUser)()),
-    __param(1, (0, common_1.Body)()),
+    __param(0, (0, common_1.Body)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Object, PushTokenDto]),
+    __metadata("design:paramtypes", [PushTokenDto]),
     __metadata("design:returntype", void 0)
 ], PushController.prototype, "remove", null);
 __decorate([

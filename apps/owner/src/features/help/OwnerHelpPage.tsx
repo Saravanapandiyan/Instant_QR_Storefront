@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import DOMPurify from 'dompurify';
 import {
   Search,
   ChevronLeft,
@@ -33,6 +34,15 @@ const CATEGORY_DESCRIPTIONS: Record<string, string> = {
   'General': 'General operational queries, getting started, and account configurations',
   'Troubleshooting': 'Common hardware, network, sync, and browser troubleshooting guides',
 };
+
+/** Help articles are written in an editor: strip scripts, event handlers and javascript: links */
+function sanitizeArticleHtml(html: string | null | undefined): string {
+  const clean = DOMPurify.sanitize(html || '', { ADD_ATTR: ['target'] });
+  // Links that open a new tab must not get access to this page
+  return clean.replace(/<a\s([^>]*target="_blank"[^>]*)>/gi, (match, attrs) =>
+    /\brel=/i.test(attrs) ? match : `<a ${attrs} rel="noopener noreferrer">`,
+  );
+}
 
 export const OwnerHelpPage: React.FC = () => {
   const [articles, setArticles] = useState<HelpArticle[]>([]);
@@ -341,7 +351,7 @@ export const OwnerHelpPage: React.FC = () => {
 
                     {/* Rich Content Body (Summernote standard rendering) */}
                     <div
-                      dangerouslySetInnerHTML={{ __html: activeArticle.content }}
+                      dangerouslySetInnerHTML={{ __html: sanitizeArticleHtml(activeArticle.content) }}
                       className="rich-text-rendered text-text"
                     />
 

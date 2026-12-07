@@ -20,6 +20,7 @@ class UpdateStaffDto {
     phone;
     password;
     pinCode;
+    clearPin;
     role;
     assignedBranches;
     permissions;
@@ -54,15 +55,22 @@ __decorate([
     (0, swagger_1.ApiPropertyOptional)({ example: 'NewPass123!' }),
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.IsOptional)(),
-    (0, class_validator_1.MinLength)(6),
+    (0, class_validator_1.MinLength)(8, { message: 'Password must be at least 8 characters' }),
     __metadata("design:type", String)
 ], UpdateStaffDto.prototype, "password", void 0);
 __decorate([
     (0, swagger_1.ApiPropertyOptional)({ example: '1234' }),
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.Matches)(/^(\d{4,6})?$/, { message: 'PIN must be 4 to 6 digits' }),
     __metadata("design:type", String)
 ], UpdateStaffDto.prototype, "pinCode", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ description: 'Remove the PIN' }),
+    (0, class_validator_1.IsBoolean)(),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", Boolean)
+], UpdateStaffDto.prototype, "clearPin", void 0);
 __decorate([
     (0, swagger_1.ApiPropertyOptional)({ example: 'MANAGER' }),
     (0, class_validator_1.IsIn)(role_presets_1.STAFF_ROLES, { message: 'Role must be MANAGER, CASHIER, KITCHEN or CUSTOM' }),
@@ -72,6 +80,7 @@ __decorate([
 __decorate([
     (0, swagger_1.ApiPropertyOptional)({ example: ['branch-id-1'] }),
     (0, class_validator_1.IsArray)(),
+    (0, class_validator_1.IsString)({ each: true }),
     (0, class_validator_1.IsOptional)(),
     __metadata("design:type", Array)
 ], UpdateStaffDto.prototype, "assignedBranches", void 0);

@@ -27,6 +27,7 @@ import { InstagramQRModal } from '../branches/components/InstagramQRModal';
 import { getMediaUrl, cn } from '../../lib/utils';
 import { useEncryptedBranchTokens } from '../../lib/urls';
 import { ROUTES } from '../../constants/routes';
+import { useAuthStore } from '../../store/useAuthStore';
 import type { Restaurant, Branch, CreateBranchInput } from '@instant-qr/shared-types';
 
 export const RestaurantsPage: React.FC = () => {
@@ -64,6 +65,24 @@ export const RestaurantsPage: React.FC = () => {
   // QR Modal & copy link state
   const [qrModalBranch, setQrModalBranch] = useState<Branch | null>(null);
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
+
+  // What this user may do per restaurant. Owners do everything. Staff with the Restaurants page see
+  // it; "Edit restaurant" lets them change details, logo and theme. Only the owner adds or deletes.
+  const userId = useAuthStore((state) => state.user?.id);
+  const rights = (r: Restaurant) => {
+    const own = r.ownerId === userId;
+    const p: any = (r as any)._staffPermissions || {};
+    return {
+      edit: own || Boolean(p.restaurants?.edit),
+      theme: own || Boolean(p.restaurants?.edit || p.branches?.edit),
+      delete: own,
+      editBranch: own || Boolean(p.branches?.edit),
+      deleteBranch: own || Boolean(p.branches?.delete),
+      menu: own || Boolean(typeof p.pages?.menu === 'boolean' ? p.pages.menu : p.menu?.view),
+    };
+  };
+  // Staff-only accounts don't add restaurants (a new one would belong to them, not the owner)
+  const canAddRestaurant = restaurants.length === 0 || restaurants.some((r) => r.ownerId === userId);
 
   const allBranchSlugs = restaurants.flatMap((r) => (r.branches || []).map((b) => b.slug));
   const { getBranchStorefrontHref, getBranchDisplayPath } = useEncryptedBranchTokens(allBranchSlugs);
@@ -211,6 +230,7 @@ export const RestaurantsPage: React.FC = () => {
             </p>
           </div>
 
+          {canAddRestaurant && (
           <Button
             variant="primary"
             size="md"
@@ -222,6 +242,7 @@ export const RestaurantsPage: React.FC = () => {
             <span className="md:hidden">New</span>
             <span className="hidden md:inline">New Restaurant</span>
           </Button>
+          )}
         </div>
 
         {/* Loading State */}
@@ -340,6 +361,7 @@ export const RestaurantsPage: React.FC = () => {
 
                     {/* Concept Actions */}
                     <div className="hidden md:grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 self-start lg:self-center w-full lg:w-auto relative">
+                      {rights(restaurant).theme && (
                       <Button
                         variant="outline"
                         size="sm"
@@ -349,8 +371,10 @@ export const RestaurantsPage: React.FC = () => {
                       >
                         Theme
                       </Button>
+                      )}
 
                       <div className="col-span-2 sm:col-span-1 flex items-center gap-2">
+                        {rights(restaurant).edit && (
                         <Button
                           variant="outline"
                           size="sm"
@@ -359,6 +383,7 @@ export const RestaurantsPage: React.FC = () => {
                         >
                           Edit
                         </Button>
+                        )}
 
                         {/* Dropdown Menu for Restaurant */}
                         <div className="relative shrink-0">
@@ -382,6 +407,7 @@ export const RestaurantsPage: React.FC = () => {
                             ref={menuRef}
                             className="absolute right-0 top-full mt-1.5 w-48 bg-surface rounded-xl border border-border shadow-xl py-1.5 z-30 animate-in fade-in zoom-in-95"
                           >
+                            {rights(restaurant).menu && (
                             <button
                               type="button"
                               onClick={() => {
@@ -394,6 +420,8 @@ export const RestaurantsPage: React.FC = () => {
                               <Layers size={14} className="text-muted" />
                               <span>View Master Menu</span>
                             </button>
+                            )}
+                            {rights(restaurant).theme && (
                             <button
                               type="button"
                               onClick={() => {
@@ -404,6 +432,9 @@ export const RestaurantsPage: React.FC = () => {
                               <Palette size={14} className="text-muted" />
                               <span>Customize Theme</span>
                             </button>
+                            )}
+                            {rights(restaurant).delete && (
+                            <>
                             <div className="border-t border-border my-1" />
                             <button
                               type="button"
@@ -416,6 +447,8 @@ export const RestaurantsPage: React.FC = () => {
                               <Trash2 size={14} />
                               <span>Delete Concept</span>
                             </button>
+                            </>
+                            )}
                           </div>
                         )}
                         </div>
@@ -528,6 +561,7 @@ export const RestaurantsPage: React.FC = () => {
 
                               {/* Orders Count Badge & Primary Action */}
                               <div className="flex items-center justify-between sm:justify-start gap-2.5 w-full sm:w-auto">
+                                {rights(restaurant).menu && (
                                 <Button
                                   variant="primary-soft"
                                   size="sm"
@@ -536,10 +570,12 @@ export const RestaurantsPage: React.FC = () => {
                                 >
                                   Menu &amp; stock
                                 </Button>
+                                )}
                               </div>
 
                               {/* Edit Branch & More Menu */}
                               <div className="flex items-center gap-2 w-full sm:w-auto">
+                                {rights(restaurant).editBranch && (
                                 <Button
                                   variant="outline"
                                   size="sm"
@@ -548,6 +584,7 @@ export const RestaurantsPage: React.FC = () => {
                                 >
                                   Edit
                                 </Button>
+                                )}
 
                                 {/* Branch More Menu */}
                                 <div className="relative shrink-0">
@@ -593,6 +630,8 @@ export const RestaurantsPage: React.FC = () => {
                                       <Copy size={13} className="text-muted" />
                                       <span>Copy Link</span>
                                     </button>
+                                    {rights(restaurant).deleteBranch && (
+                                    <>
                                     <div className="border-t border-border my-1" />
                                     <button
                                       type="button"
@@ -605,6 +644,8 @@ export const RestaurantsPage: React.FC = () => {
                                       <Trash2 size={13} />
                                       <span>Delete Branch</span>
                                     </button>
+                                    </>
+                                    )}
                                   </div>
                                 )}
                                 </div>
@@ -624,6 +665,7 @@ export const RestaurantsPage: React.FC = () => {
       </div>
 
       {/* Phones: add a restaurant with the round button at the bottom right */}
+      {canAddRestaurant && (
       <button
         type="button"
         onClick={handleOpenCreateRestaurant}
@@ -632,6 +674,7 @@ export const RestaurantsPage: React.FC = () => {
       >
         <Plus size={24} />
       </button>
+      )}
 
       {/* Phones: actions for a restaurant or a branch */}
       <Sheet
@@ -646,29 +689,31 @@ export const RestaurantsPage: React.FC = () => {
               ? (() => {
                   const { restaurant, branch } = phoneActions;
                   return [
-                    { key: 'menu', icon: <Layers size={17} />, label: 'Menu & stock', onClick: () => handleGoToMenuAndStock(restaurant.id, branch.id) },
+                    ...(rights(restaurant).menu ? [{ key: 'menu', icon: <Layers size={17} />, label: 'Menu & stock', onClick: () => handleGoToMenuAndStock(restaurant.id, branch.id) }] : []),
                     { key: 'qr', icon: <QrCode size={17} />, label: 'Show QR code', onClick: () => setQrModalBranch(branch) },
                     { key: 'copy', icon: <Copy size={17} />, label: 'Copy storefront link', onClick: () => handleCopyUrl(branch.slug) },
                     { key: 'open', icon: <ExternalLink size={17} />, label: 'Open storefront menu', onClick: () => window.open(getBranchStorefrontHref(branch.slug), '_blank', 'noopener') },
-                    { key: 'edit', icon: <Pencil size={17} />, label: 'Edit branch', onClick: () => handleOpenEditBranch(branch) },
-                    { key: 'delete', icon: <Trash2 size={17} />, label: 'Delete branch', danger: true, onClick: () => setDeletingBranch(branch) },
+                    ...(rights(restaurant).editBranch ? [{ key: 'edit', icon: <Pencil size={17} />, label: 'Edit branch', onClick: () => handleOpenEditBranch(branch) }] : []),
+                    ...(rights(restaurant).deleteBranch ? [{ key: 'delete', icon: <Trash2 size={17} />, label: 'Delete branch', danger: true, onClick: () => setDeletingBranch(branch) }] : []),
                   ];
                 })()
               : (() => {
                   const { restaurant } = phoneActions;
                   return [
-                    { key: 'edit', icon: <Pencil size={17} />, label: 'Edit restaurant', onClick: () => handleOpenEditRestaurant(restaurant) },
-                    { key: 'theme', icon: <Palette size={17} />, label: 'Customize theme', onClick: () => handleOpenCustomizeTheme(restaurant) },
-                    {
-                      key: 'menu',
-                      icon: <Layers size={17} />,
-                      label: 'View master menu',
-                      onClick: () => {
-                        setActiveRestaurantId(restaurant.id);
-                        navigate(`${ROUTES.MENU}?restaurantId=${restaurant.id}`);
-                      },
-                    },
-                    { key: 'delete', icon: <Trash2 size={17} />, label: 'Delete restaurant', danger: true, onClick: () => setDeletingRestaurant(restaurant) },
+                    ...(rights(restaurant).edit ? [{ key: 'edit', icon: <Pencil size={17} />, label: 'Edit restaurant', onClick: () => handleOpenEditRestaurant(restaurant) }] : []),
+                    ...(rights(restaurant).theme ? [{ key: 'theme', icon: <Palette size={17} />, label: 'Customize theme', onClick: () => handleOpenCustomizeTheme(restaurant) }] : []),
+                    ...(rights(restaurant).menu
+                      ? [{
+                          key: 'menu',
+                          icon: <Layers size={17} />,
+                          label: 'View master menu',
+                          onClick: () => {
+                            setActiveRestaurantId(restaurant.id);
+                            navigate(`${ROUTES.MENU}?restaurantId=${restaurant.id}`);
+                          },
+                        }]
+                      : []),
+                    ...(rights(restaurant).delete ? [{ key: 'delete', icon: <Trash2 size={17} />, label: 'Delete restaurant', danger: true, onClick: () => setDeletingRestaurant(restaurant) }] : []),
                   ];
                 })()
             ).map((item: { key: string; icon: React.ReactNode; label: string; danger?: boolean; onClick: () => void }) => (

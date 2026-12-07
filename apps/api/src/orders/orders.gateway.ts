@@ -6,6 +6,9 @@ import {
   ConnectedSocket,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
+import { JwtService } from '@nestjs/jwt';
+import { OnGatewayConnection } from '@nestjs/websockets';
+import { RestaurantAccessService } from '../common/access/restaurant-access.service';
 
 /**
  * Served under /api so it reaches the API through the same proxy rule as every other request.
@@ -22,16 +25,35 @@ export const SOCKET_PATH = '/api/socket.io';
   },
   transports: ['websocket', 'polling'],
 })
-export class OrdersGateway {
+export class OrdersGateway implements OnGatewayConnection {
   @WebSocketServer()
   server!: Server;
 
-  private extractId(payload: string | Record<string, any>, key: string): string | null {
-    if (typeof payload === 'string') return payload.trim() || null;
-    if (payload && typeof payload[key] === 'string') return payload[key].trim() || null;
-    return null;
+  constructor(
+    private readonly jwt: JwtService,
+    private readonly access: RestaurantAccessService,
+  ) {}
+
+  /** Reads the sign-in token the owner app sends (customers connect without one) */
+  handleConnection(client: Socket) {
+    const raw = client.handshake?.auth?.token;
+    const token = typeof raw === 'string' && raw.length < 4096 ? raw.replace(/^Bearer\s+/i, '') : '';
+    if (!token) return;
+    try {
+      const payload = this.jwt.verify<{ sub: string }>(token);
+      if (payload?.sub) client.data.userId = payload.sub;
+    } catch {
+      // expired or forged: the socket stays anonymous (order rooms only)
+    }
   }
 
+  private extractId(payload: string | Record<string, any>, key: string): string | null {
+    const value = typeof payload === 'string' ? payload : payload && typeof payload[key] === 'string' ? payload[key] : null;
+    const id = value?.trim();
+    return id && id.length <= 64 ? id : null;
+  }
+
+  /** Order ids are long random ids handed only to the customer who placed the order */
   @SubscribeMessage('join:order')
   handleJoinOrder(
     @ConnectedSocket() client: Socket,
@@ -54,36 +76,58 @@ export class OrdersGateway {
     }
   }
 
+  /**
+   * A restaurant's live orders: only for its owner and active staff.
+   * Staff limited to some outlets get those outlets' orders only (plus restaurant-wide notices).
+   */
   @SubscribeMessage('join:restaurant')
-  handleJoinRestaurant(
+  async handleJoinRestaurant(
     @ConnectedSocket() client: Socket,
     @MessageBody() payload: string | { restaurantId?: string },
   ) {
     const restaurantId = this.extractId(payload, 'restaurantId');
-    if (restaurantId) {
-      void client.join(`restaurant:${restaurantId}`);
+    const userId = client.data?.userId as string | undefined;
+    if (!restaurantId || !userId) return { ok: false };
+    try {
+      const access = await this.access.get(userId, restaurantId);
+      if (access.branches === 'ALL') {
+        await client.join(`restaurant:${restaurantId}`);
+      } else {
+        await client.join(access.branches.map((b) => `branch:${b}`));
+        await client.join(`restaurant-staff:${restaurantId}`);
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false };
     }
   }
 
   @SubscribeMessage('leave:restaurant')
-  handleLeaveRestaurant(
+  async handleLeaveRestaurant(
     @ConnectedSocket() client: Socket,
     @MessageBody() payload: string | { restaurantId?: string },
   ) {
     const restaurantId = this.extractId(payload, 'restaurantId');
     if (restaurantId) {
-      void client.leave(`restaurant:${restaurantId}`);
+      await client.leave(`restaurant:${restaurantId}`);
+      await client.leave(`restaurant-staff:${restaurantId}`);
     }
   }
 
   @SubscribeMessage('join:branch')
-  handleJoinBranch(
+  async handleJoinBranch(
     @ConnectedSocket() client: Socket,
     @MessageBody() payload: string | { branchId?: string },
   ) {
     const branchId = this.extractId(payload, 'branchId');
-    if (branchId) {
-      void client.join(`branch:${branchId}`);
+    const userId = client.data?.userId as string | undefined;
+    if (!branchId || !userId) return { ok: false };
+    try {
+      await this.access.assertBranch(userId, branchId, 'member');
+      await client.join(`branch:${branchId}`);
+      return { ok: true };
+    } catch {
+      return { ok: false };
     }
   }
 
@@ -100,33 +144,34 @@ export class OrdersGateway {
 
   /** A new bell notification for a restaurant (the portal reloads its list) */
   emitNotification(restaurantId: string, notification: { id: string; type: string; audience: string; branchId?: string | null }) {
-    this.server?.to(`restaurant:${restaurantId}`).emit('notification:new', { restaurantId, ...notification });
+    const rooms = [`restaurant:${restaurantId}`];
+    // Outlet-limited staff hear about their outlets, and about restaurant-wide notices
+    rooms.push(notification.branchId ? `branch:${notification.branchId}` : `restaurant-staff:${restaurantId}`);
+    this.server?.to(rooms).emit('notification:new', { restaurantId, ...notification });
   }
 
   emitAiImagesUpdated(restaurantId: string, summary: { done: number; failed: number }) {
-    this.server?.to(`restaurant:${restaurantId}`).emit('ai-images:updated', { restaurantId, ...summary });
+    this.server?.to([`restaurant:${restaurantId}`, `restaurant-staff:${restaurantId}`]).emit('ai-images:updated', { restaurantId, ...summary });
+  }
+
+  /** One delivery per screen even when it is in several of these rooms */
+  private orderRooms(order: any, includeOrderRoom: boolean): string[] {
+    const rooms: string[] = [];
+    if (includeOrderRoom && order.id) rooms.push(`order:${order.id}`);
+    if (order.restaurantId) rooms.push(`restaurant:${order.restaurantId}`);
+    if (order.branchId) rooms.push(`branch:${order.branchId}`);
+    return rooms;
   }
 
   emitOrderCreated(order: any) {
     if (!this.server || !order) return;
-    if (order.restaurantId) {
-      this.server.to(`restaurant:${order.restaurantId}`).emit('order:created', order);
-    }
-    if (order.branchId) {
-      this.server.to(`branch:${order.branchId}`).emit('order:created', order);
-    }
+    const rooms = this.orderRooms(order, false);
+    if (rooms.length) this.server.to(rooms).emit('order:created', order);
   }
 
   emitOrderUpdated(order: any) {
     if (!this.server || !order) return;
-    if (order.id) {
-      this.server.to(`order:${order.id}`).emit('order:updated', order);
-    }
-    if (order.restaurantId) {
-      this.server.to(`restaurant:${order.restaurantId}`).emit('order:updated', order);
-    }
-    if (order.branchId) {
-      this.server.to(`branch:${order.branchId}`).emit('order:updated', order);
-    }
+    const rooms = this.orderRooms(order, true);
+    if (rooms.length) this.server.to(rooms).emit('order:updated', order);
   }
 }

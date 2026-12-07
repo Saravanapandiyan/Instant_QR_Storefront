@@ -1,6 +1,6 @@
 import { useSoundMuted } from '../../hooks/useSoundMuted';
 import { TV_BOARD_ENABLED } from '../../config/features';
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   ChefHat,
   Clock,
@@ -31,7 +31,7 @@ import type { Order } from '../orders/api/ordersApi';
 import { KitchenTicketPrintModal } from './components/KitchenTicketPrintModal';
 import { toast } from '../../components/ui';
 import { ROUTES } from '../../constants/routes';
-import { getOwnerSocket } from '../../lib/socket';
+import { getOwnerSocket, joinRoom } from '../../lib/socket';
 import {
   startContinuousAlarm,
   stopContinuousAlarm,
@@ -71,17 +71,23 @@ export const KdsPage: React.FC = () => {
   }, []);
 
   // Fetch kitchen orders (CONFIRMED, PREPARING, READY)
+  // Each request gets a number; an answer for an older request (other restaurant/outlet) is ignored
+  const requestIdRef = useRef(0);
   const fetchKitchenOrders = useCallback(async (showLoading = false) => {
     if (!selectedRestaurantId) return;
+    const requestId = ++requestIdRef.current;
     if (showLoading) setIsRefreshing(true);
 
     try {
-      // Get all active orders
+      // Only what the kitchen works on, from the last 24 hours
       const res = await ordersApi.getOrders(selectedRestaurantId, {
         branchId: selectedBranchId === 'ALL' ? undefined : selectedBranchId,
+        statuses: 'CONFIRMED,PREPARING,READY',
+        startDate: new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString(),
       });
+      if (requestId !== requestIdRef.current) return;
 
-      // Filter only kitchen relevant statuses
+      // Filter only kitchen relevant statuses (in case the server ignores `statuses`)
       const kitchenOrders = res.orders.filter(
         (o) =>
           o.status === 'CONFIRMED' ||
@@ -90,10 +96,16 @@ export const KdsPage: React.FC = () => {
       );
       setOrders(kitchenOrders);
     } catch (err) {
+      if (requestId !== requestIdRef.current) return;
       console.error('Failed to fetch KDS orders', err);
     } finally {
-      if (showLoading) setIsRefreshing(false);
+      if (showLoading && requestId === requestIdRef.current) setIsRefreshing(false);
     }
+  }, [selectedRestaurantId, selectedBranchId]);
+
+  // Another restaurant / outlet: never show the previous one's tickets while loading
+  useEffect(() => {
+    setOrders([]);
   }, [selectedRestaurantId, selectedBranchId]);
 
   useEffect(() => {
@@ -106,17 +118,10 @@ export const KdsPage: React.FC = () => {
     window.addEventListener('instadine:new_order', handleOrdersUpdated);
 
     const socket = getOwnerSocket();
-    const joinRoom = () => {
-      if (selectedRestaurantId) {
-        socket.emit('join:restaurant', { restaurantId: selectedRestaurantId });
-      }
-    };
-    const handleReconnect = () => {
-      joinRoom();
-      fetchKitchenOrders(false);
-    };
+    const release = joinRoom('restaurant', selectedRestaurantId);
+    // Catch up on anything missed while disconnected (the room itself is rejoined by joinRoom)
+    const handleReconnect = () => fetchKitchenOrders(false);
 
-    joinRoom();
     socket.on('order:created', handleOrdersUpdated);
     socket.on('order:updated', handleOrdersUpdated);
     socket.on('connect', handleReconnect);
@@ -127,9 +132,7 @@ export const KdsPage: React.FC = () => {
       socket.off('order:created', handleOrdersUpdated);
       socket.off('order:updated', handleOrdersUpdated);
       socket.off('connect', handleReconnect);
-      if (selectedRestaurantId) {
-        socket.emit('leave:restaurant', { restaurantId: selectedRestaurantId });
-      }
+      release();
     };
   }, [fetchKitchenOrders, selectedRestaurantId]);
 
@@ -567,7 +570,7 @@ const KitchenOrderTicket: React.FC<KitchenOrderTicketProps> = ({
               </span>
             )}
             <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border ${order.paymentMethod === 'UPI' ? 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20' : 'bg-surface border-border text-muted'}`}>
-              {order.paymentMethod === 'UPI' ? 'UPI' : 'Cash'}
+              {order.paymentMethod === 'UPI' ? 'UPI' : order.paymentMethod === 'STRIPE' ? 'Online' : 'Cash'}
             </span>
           </div>
 
@@ -811,7 +814,7 @@ const ReadyOrderTicket: React.FC<ReadyOrderTicketProps> = ({
               </span>
             )}
             <span className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold border ${order.paymentMethod === 'UPI' ? 'bg-indigo-500/10 text-indigo-500 border-indigo-500/20' : 'bg-surface border-border text-muted'}`}>
-              {order.paymentMethod === 'UPI' ? 'UPI' : 'Cash'}
+              {order.paymentMethod === 'UPI' ? 'UPI' : order.paymentMethod === 'STRIPE' ? 'Online' : 'Cash'}
             </span>
           </div>
 

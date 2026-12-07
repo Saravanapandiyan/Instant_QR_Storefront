@@ -18,16 +18,19 @@ const client_1 = require("@prisma/client");
 const dish_image_util_1 = require("../common/storage/dish-image.util");
 const ai_image_job_service_1 = require("../ai/images/ai-image-job.service");
 const image_search_service_1 = require("../ai/images/image-search.service");
+const restaurant_access_service_1 = require("../common/access/restaurant-access.service");
 let ProductsService = class ProductsService {
     prisma;
     storageService;
     imageJobs;
     imageSearch;
-    constructor(prisma, storageService, imageJobs, imageSearch) {
+    access;
+    constructor(prisma, storageService, imageJobs, imageSearch, access) {
         this.prisma = prisma;
         this.storageService = storageService;
         this.imageJobs = imageJobs;
         this.imageSearch = imageSearch;
+        this.access = access;
     }
     async resolveImageUrl(imageUrl) {
         if (/^https?:\/\//.test(imageUrl)) {
@@ -71,6 +74,7 @@ let ProductsService = class ProductsService {
         }
     }
     async create(createDto, file, userId) {
+        await this.access.assert(userId, createDto.restaurantId, 'menu.catalog');
         const restaurant = await this.prisma.restaurant.findUnique({
             where: { id: createDto.restaurantId, isDeleted: false },
         });
@@ -126,7 +130,8 @@ let ProductsService = class ProductsService {
         }
         return product;
     }
-    async findAllByRestaurant(restaurantId, query = {}) {
+    async findAllByRestaurant(userId, restaurantId, query = {}) {
+        await this.access.assert(userId, restaurantId, 'member');
         const { categoryId, search, page, limit } = query;
         const where = {
             restaurantId,
@@ -177,6 +182,11 @@ let ProductsService = class ProductsService {
             },
         });
     }
+    async findOneFor(userId, id) {
+        const product = await this.findOne(id);
+        await this.access.assert(userId, product.restaurantId, 'member');
+        return product;
+    }
     async findOne(id) {
         const product = await this.prisma.product.findUnique({
             where: { id, isDeleted: false },
@@ -192,6 +202,7 @@ let ProductsService = class ProductsService {
     }
     async update(id, updateDto, file, userId) {
         const product = await this.findOne(id);
+        await this.access.assert(userId, product.restaurantId, 'menu.catalog');
         if (updateDto.categoryId && updateDto.categoryId !== product.categoryId) {
             const category = await this.prisma.category.findUnique({
                 where: { id: updateDto.categoryId, isDeleted: false },
@@ -200,7 +211,7 @@ let ProductsService = class ProductsService {
                 throw new common_1.BadRequestException('New category does not belong to this restaurant');
             }
         }
-        const { imageUrl: requested, imageCredit, generateImage, ...fields } = updateDto;
+        const { imageUrl: requested, imageCredit, generateImage, restaurantId: _ignored, ...fields } = updateDto;
         let imageUrl;
         if (file) {
             imageUrl = await this.storageService.uploadFile(file, 'products');
@@ -237,7 +248,8 @@ let ProductsService = class ProductsService {
         return updated;
     }
     async remove(id, userId) {
-        await this.findOne(id);
+        const product = await this.findOne(id);
+        await this.access.assert(userId, product.restaurantId, 'menu.catalog');
         return this.prisma.product.update({
             where: { id },
             data: {
@@ -254,6 +266,7 @@ exports.ProductsService = ProductsService = __decorate([
     __metadata("design:paramtypes", [prisma_service_1.PrismaService,
         storage_service_1.StorageService,
         ai_image_job_service_1.AiImageJobService,
-        image_search_service_1.ImageSearchService])
+        image_search_service_1.ImageSearchService,
+        restaurant_access_service_1.RestaurantAccessService])
 ], ProductsService);
 //# sourceMappingURL=products.service.js.map

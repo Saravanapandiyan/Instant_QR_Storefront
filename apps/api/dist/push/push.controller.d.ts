@@ -11,7 +11,7 @@ export declare class PushController {
     register(user: any, dto: PushTokenDto, userAgent?: string): Promise<{
         enabled: boolean;
     }>;
-    remove(user: any, dto: PushTokenDto): Promise<{
+    remove(dto: PushTokenDto): Promise<{
         removed: boolean;
     }>;
     watch(orderId: string, dto: WatchOrderDto): Promise<{

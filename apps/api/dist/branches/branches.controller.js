@@ -22,6 +22,7 @@ const create_branch_dto_1 = require("./dto/create-branch.dto");
 const update_branch_dto_1 = require("./dto/update-branch.dto");
 const jwt_auth_guard_1 = require("../auth/guards/jwt-auth.guard");
 const current_user_decorator_1 = require("../auth/decorators/current-user.decorator");
+const table_dto_1 = require("./dto/table.dto");
 let BranchesController = class BranchesController {
     branchesService;
     constructor(branchesService) {
@@ -33,20 +34,20 @@ let BranchesController = class BranchesController {
     findMine(user) {
         return this.branchesService.findMine(user.id);
     }
-    findByRestaurant(restaurantId) {
-        return this.branchesService.findByRestaurant(restaurantId);
+    findByRestaurant(restaurantId, user) {
+        return this.branchesService.findByRestaurant(restaurantId, user.id);
     }
     resolveQrToken(token) {
         return this.branchesService.resolveQrToken(token);
     }
-    generateQrTokens(body) {
-        return this.branchesService.generateQrTokens(body.branchSlug, body.tableNumbers);
+    generateQrTokens(body, user) {
+        return this.branchesService.generateQrTokens(body.branchSlug, body.tableNumbers, user.id);
     }
     findBySlug(slug) {
         return this.branchesService.findBySlug(slug);
     }
-    findOne(id) {
-        return this.branchesService.findOne(id);
+    findOne(id, user) {
+        return this.branchesService.findOneFor(id, user.id);
     }
     update(id, updateDto, user) {
         return this.branchesService.update(id, updateDto, user.id);
@@ -60,20 +61,20 @@ let BranchesController = class BranchesController {
     remove(id, user) {
         return this.branchesService.remove(id, user.id);
     }
-    getTables(branchId) {
-        return this.branchesService.getBranchTables(branchId);
+    getTables(branchId, user) {
+        return this.branchesService.getBranchTables(branchId, user.id);
     }
-    createTable(branchId, body) {
-        return this.branchesService.createTable(branchId, body);
+    createTable(branchId, body, user) {
+        return this.branchesService.createTable(branchId, body, user.id);
     }
-    bulkCreateTables(branchId, body) {
-        return this.branchesService.bulkCreateTables(branchId, body);
+    bulkCreateTables(branchId, body, user) {
+        return this.branchesService.bulkCreateTables(branchId, body, user.id);
     }
-    updateTable(tableId, body) {
-        return this.branchesService.updateTable(tableId, body);
+    updateTable(branchId, tableId, body, user) {
+        return this.branchesService.updateTable(branchId, tableId, body, user.id);
     }
-    deleteTable(tableId) {
-        return this.branchesService.deleteTable(tableId);
+    deleteTable(branchId, tableId, user) {
+        return this.branchesService.deleteTable(branchId, tableId, user.id);
     }
 };
 exports.BranchesController = BranchesController;
@@ -106,8 +107,9 @@ __decorate([
     (0, swagger_1.ApiOperation)({ summary: 'Get all branches belonging to a specific restaurant' }),
     (0, swagger_1.ApiParam)({ name: 'restaurantId' }),
     __param(0, (0, common_1.Param)('restaurantId')),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String]),
+    __metadata("design:paramtypes", [String, Object]),
     __metadata("design:returntype", void 0)
 ], BranchesController.prototype, "findByRestaurant", null);
 __decorate([
@@ -126,8 +128,9 @@ __decorate([
     (0, swagger_1.ApiBearerAuth)(),
     (0, swagger_1.ApiOperation)({ summary: 'Generate encrypted AES-256-GCM QR tokens for a branch and its tables (Owner only)' }),
     __param(0, (0, common_1.Body)()),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Object]),
+    __metadata("design:paramtypes", [table_dto_1.QrTokensDto, Object]),
     __metadata("design:returntype", void 0)
 ], BranchesController.prototype, "generateQrTokens", null);
 __decorate([
@@ -146,8 +149,9 @@ __decorate([
     (0, swagger_1.ApiOperation)({ summary: 'Get a branch by ID' }),
     (0, swagger_1.ApiParam)({ name: 'id' }),
     __param(0, (0, common_1.Param)('id')),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String]),
+    __metadata("design:paramtypes", [String, Object]),
     __metadata("design:returntype", void 0)
 ], BranchesController.prototype, "findOne", null);
 __decorate([
@@ -167,7 +171,7 @@ __decorate([
     (0, common_1.Post)(':id/logo'),
     (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, swagger_1.ApiBearerAuth)(),
-    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('logo')),
+    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('logo', { limits: { fileSize: 5 * 1024 * 1024, files: 1 } })),
     (0, swagger_1.ApiConsumes)('multipart/form-data'),
     (0, swagger_1.ApiOperation)({ summary: 'Upload or replace the branch logo (field "logo")' }),
     (0, swagger_1.ApiParam)({ name: 'id' }),
@@ -209,8 +213,9 @@ __decorate([
     (0, swagger_1.ApiBearerAuth)(),
     (0, swagger_1.ApiOperation)({ summary: 'Get all tables and active open orders for a branch' }),
     __param(0, (0, common_1.Param)('branchId')),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String]),
+    __metadata("design:paramtypes", [String, Object]),
     __metadata("design:returntype", void 0)
 ], BranchesController.prototype, "getTables", null);
 __decorate([
@@ -220,8 +225,9 @@ __decorate([
     (0, swagger_1.ApiOperation)({ summary: 'Create a new table for a branch' }),
     __param(0, (0, common_1.Param)('branchId')),
     __param(1, (0, common_1.Body)()),
+    __param(2, (0, current_user_decorator_1.CurrentUser)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, Object]),
+    __metadata("design:paramtypes", [String, table_dto_1.CreateTableDto, Object]),
     __metadata("design:returntype", void 0)
 ], BranchesController.prototype, "createTable", null);
 __decorate([
@@ -231,8 +237,9 @@ __decorate([
     (0, swagger_1.ApiOperation)({ summary: 'Bulk generate tables for a branch' }),
     __param(0, (0, common_1.Param)('branchId')),
     __param(1, (0, common_1.Body)()),
+    __param(2, (0, current_user_decorator_1.CurrentUser)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, Object]),
+    __metadata("design:paramtypes", [String, table_dto_1.BulkCreateTablesDto, Object]),
     __metadata("design:returntype", void 0)
 ], BranchesController.prototype, "bulkCreateTables", null);
 __decorate([
@@ -240,10 +247,12 @@ __decorate([
     (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, swagger_1.ApiBearerAuth)(),
     (0, swagger_1.ApiOperation)({ summary: 'Update table properties (number, section, capacity)' }),
-    __param(0, (0, common_1.Param)('tableId')),
-    __param(1, (0, common_1.Body)()),
+    __param(0, (0, common_1.Param)('branchId')),
+    __param(1, (0, common_1.Param)('tableId')),
+    __param(2, (0, common_1.Body)()),
+    __param(3, (0, current_user_decorator_1.CurrentUser)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, Object]),
+    __metadata("design:paramtypes", [String, String, table_dto_1.UpdateTableDto, Object]),
     __metadata("design:returntype", void 0)
 ], BranchesController.prototype, "updateTable", null);
 __decorate([
@@ -251,9 +260,11 @@ __decorate([
     (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, swagger_1.ApiBearerAuth)(),
     (0, swagger_1.ApiOperation)({ summary: 'Deactivate / delete a table' }),
-    __param(0, (0, common_1.Param)('tableId')),
+    __param(0, (0, common_1.Param)('branchId')),
+    __param(1, (0, common_1.Param)('tableId')),
+    __param(2, (0, current_user_decorator_1.CurrentUser)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String]),
+    __metadata("design:paramtypes", [String, String, Object]),
     __metadata("design:returntype", void 0)
 ], BranchesController.prototype, "deleteTable", null);
 exports.BranchesController = BranchesController = __decorate([

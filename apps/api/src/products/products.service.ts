@@ -12,6 +12,7 @@ import { Prisma } from '@prisma/client';
 import { isStockPhotoUrl } from '../common/storage/dish-image.util';
 import { AiImageJobService, QueueResult } from '../ai/images/ai-image-job.service';
 import { ImageSearchService, PhotoCredit } from '../ai/images/image-search.service';
+import { RestaurantAccessService } from '../common/access/restaurant-access.service';
 
 @Injectable()
 export class ProductsService {
@@ -20,6 +21,7 @@ export class ProductsService {
     private readonly storageService: StorageService,
     private readonly imageJobs: AiImageJobService,
     private readonly imageSearch: ImageSearchService,
+    private readonly access: RestaurantAccessService,
   ) {}
 
   // Accepts a stored product path or a web URL; web images other than stock photos are saved locally
@@ -69,7 +71,10 @@ export class ProductsService {
   }
 
   // 1. Create product under a restaurant concept and seed BranchProduct for all existing branches
-  async create(createDto: CreateProductDto, file?: Express.Multer.File, userId?: string) {
+  async create(createDto: CreateProductDto, file: Express.Multer.File | undefined, userId: string) {
+    // Adding a dish changes the menu at every outlet
+    await this.access.assert(userId, createDto.restaurantId, 'menu.catalog');
+
     // Verify restaurant exists
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { id: createDto.restaurantId, isDeleted: false },
@@ -140,6 +145,7 @@ export class ProductsService {
 
   // 2. Get all products for a restaurant (with optional search, category filter, and pagination)
   async findAllByRestaurant(
+    userId: string,
     restaurantId: string,
     query: {
       categoryId?: string;
@@ -148,6 +154,7 @@ export class ProductsService {
       limit?: number;
     } = {},
   ) {
+    await this.access.assert(userId, restaurantId, 'member');
     const { categoryId, search, page, limit } = query;
 
     const where: any = {
@@ -206,6 +213,13 @@ export class ProductsService {
     });
   }
 
+  /** A dish the user may see (any member of its restaurant) */
+  async findOneFor(userId: string, id: string) {
+    const product = await this.findOne(id);
+    await this.access.assert(userId, product.restaurantId, 'member');
+    return product;
+  }
+
   // 3. Find one product by ID
   async findOne(id: string) {
     const product = await this.prisma.product.findUnique({
@@ -227,10 +241,12 @@ export class ProductsService {
   async update(
     id: string,
     updateDto: UpdateProductDto,
-    file?: Express.Multer.File,
-    userId?: string,
+    file: Express.Multer.File | undefined,
+    userId: string,
   ) {
     const product = await this.findOne(id);
+    // Name, photo, category and base price are shared by every outlet
+    await this.access.assert(userId, product.restaurantId, 'menu.catalog');
 
     if (updateDto.categoryId && updateDto.categoryId !== product.categoryId) {
       const category = await this.prisma.category.findUnique({
@@ -243,7 +259,8 @@ export class ProductsService {
       }
     }
 
-    const { imageUrl: requested, imageCredit, generateImage, ...fields } = updateDto;
+    // A dish never moves to another restaurant
+    const { imageUrl: requested, imageCredit, generateImage, restaurantId: _ignored, ...fields } = updateDto;
 
     // undefined = keep the photo, null = remove it
     let imageUrl: string | null | undefined;
@@ -285,7 +302,8 @@ export class ProductsService {
 
   // 5. Soft-delete a product
   async remove(id: string, userId: string) {
-    await this.findOne(id);
+    const product = await this.findOne(id);
+    await this.access.assert(userId, product.restaurantId, 'menu.catalog');
 
     return this.prisma.product.update({
       where: { id },

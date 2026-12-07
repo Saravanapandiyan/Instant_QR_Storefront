@@ -28,6 +28,7 @@ import { CreateBranchDto } from './dto/create-branch.dto';
 import { UpdateBranchDto } from './dto/update-branch.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { BulkCreateTablesDto, CreateTableDto, QrTokensDto, UpdateTableDto } from './dto/table.dto';
 
 @ApiTags('branches')
 @Controller('branches')
@@ -59,8 +60,8 @@ export class BranchesController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get all branches belonging to a specific restaurant' })
   @ApiParam({ name: 'restaurantId' })
-  findByRestaurant(@Param('restaurantId') restaurantId: string) {
-    return this.branchesService.findByRestaurant(restaurantId);
+  findByRestaurant(@Param('restaurantId') restaurantId: string, @CurrentUser() user: any) {
+    return this.branchesService.findByRestaurant(restaurantId, user.id);
   }
 
   @Get('resolve-qr')
@@ -76,9 +77,10 @@ export class BranchesController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Generate encrypted AES-256-GCM QR tokens for a branch and its tables (Owner only)' })
   generateQrTokens(
-    @Body() body: { branchSlug: string; tableNumbers?: (string | number)[] },
+    @Body() body: QrTokensDto,
+    @CurrentUser() user: any,
   ) {
-    return this.branchesService.generateQrTokens(body.branchSlug, body.tableNumbers);
+    return this.branchesService.generateQrTokens(body.branchSlug, body.tableNumbers, user.id);
   }
 
   @Get('slug/:slug')
@@ -93,8 +95,8 @@ export class BranchesController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get a branch by ID' })
   @ApiParam({ name: 'id' })
-  findOne(@Param('id') id: string) {
-    return this.branchesService.findOne(id);
+  findOne(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.branchesService.findOneFor(id, user.id);
   }
 
   @Patch(':id')
@@ -113,7 +115,7 @@ export class BranchesController {
   @Post(':id/logo')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @UseInterceptors(FileInterceptor('logo'))
+  @UseInterceptors(FileInterceptor('logo', { limits: { fileSize: 5 * 1024 * 1024, files: 1 } }))
   @ApiConsumes('multipart/form-data')
   @ApiOperation({ summary: 'Upload or replace the branch logo (field "logo")' })
   @ApiParam({ name: 'id' })
@@ -145,8 +147,8 @@ export class BranchesController {
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Get all tables and active open orders for a branch' })
-  getTables(@Param('branchId') branchId: string) {
-    return this.branchesService.getBranchTables(branchId);
+  getTables(@Param('branchId') branchId: string, @CurrentUser() user: any) {
+    return this.branchesService.getBranchTables(branchId, user.id);
   }
 
   @Post(':branchId/tables')
@@ -155,9 +157,10 @@ export class BranchesController {
   @ApiOperation({ summary: 'Create a new table for a branch' })
   createTable(
     @Param('branchId') branchId: string,
-    @Body() body: { tableNumber: string; section?: string; capacity?: number },
+    @Body() body: CreateTableDto,
+    @CurrentUser() user: any,
   ) {
-    return this.branchesService.createTable(branchId, body);
+    return this.branchesService.createTable(branchId, body, user.id);
   }
 
   @Post(':branchId/tables/bulk')
@@ -166,16 +169,10 @@ export class BranchesController {
   @ApiOperation({ summary: 'Bulk generate tables for a branch' })
   bulkCreateTables(
     @Param('branchId') branchId: string,
-    @Body()
-    body: {
-      section?: string;
-      prefix?: string;
-      startNumber: number;
-      count: number;
-      capacity?: number;
-    },
+    @Body() body: BulkCreateTablesDto,
+    @CurrentUser() user: any,
   ) {
-    return this.branchesService.bulkCreateTables(branchId, body);
+    return this.branchesService.bulkCreateTables(branchId, body, user.id);
   }
 
   @Patch(':branchId/tables/:tableId')
@@ -183,23 +180,19 @@ export class BranchesController {
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Update table properties (number, section, capacity)' })
   updateTable(
+    @Param('branchId') branchId: string,
     @Param('tableId') tableId: string,
-    @Body()
-    body: {
-      tableNumber?: string;
-      section?: string;
-      capacity?: number;
-      isActive?: boolean;
-    },
+    @Body() body: UpdateTableDto,
+    @CurrentUser() user: any,
   ) {
-    return this.branchesService.updateTable(tableId, body);
+    return this.branchesService.updateTable(branchId, tableId, body, user.id);
   }
 
   @Delete(':branchId/tables/:tableId')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Deactivate / delete a table' })
-  deleteTable(@Param('tableId') tableId: string) {
-    return this.branchesService.deleteTable(tableId);
+  deleteTable(@Param('branchId') branchId: string, @Param('tableId') tableId: string, @CurrentUser() user: any) {
+    return this.branchesService.deleteTable(branchId, tableId, user.id);
   }
 }

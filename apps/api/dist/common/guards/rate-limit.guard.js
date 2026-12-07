@@ -39,12 +39,7 @@ let RateLimitGuard = class RateLimitGuard {
         if (!options)
             return true;
         const req = context.switchToHttp().getRequest();
-        const forwardedFor = req.headers?.['x-forwarded-for'];
-        const ip = (Array.isArray(forwardedFor)
-            ? forwardedFor[0]
-            : typeof forwardedFor === 'string'
-                ? forwardedFor.split(',')[0].trim()
-                : req.ip) || 'unknown';
+        const ip = req.ip || req.socket?.remoteAddress || 'unknown';
         const routeKey = `${ip}:${req.method}:${req.route?.path || req.url}`;
         const now = Date.now();
         const existing = this.buckets.get(routeKey);

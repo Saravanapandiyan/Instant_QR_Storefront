@@ -3,14 +3,33 @@ import {
   ConflictException,
   UnauthorizedException,
   ForbiddenException,
+  BadRequestException,
+  HttpException,
+  HttpStatus,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
-import { createHash, randomBytes } from 'crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { BootstrapSuperAdminDto } from './dto/bootstrap-super-admin.dto';
+import { checkPin, isPinHash } from '../staff/pin.util';
+
+/** What the apps may see of a user: no password hash, no staff PINs (only whether one is set) */
+export function toPublicUser<T extends { passwordHash?: string; staffProfiles?: any[] }>(user: T) {
+  const { passwordHash: _hash, ...rest } = user;
+  if (!Array.isArray(rest.staffProfiles)) return rest;
+  return {
+    ...rest,
+    staffProfiles: rest.staffProfiles.map(({ pinCode, ...sp }: any) => ({ ...sp, hasPin: Boolean(pinCode) })),
+  };
+}
+
+/** Failed sign-ins per account; after too many the account is paused briefly (guessing PINs) */
+const FAILED_LIMIT = 8;
+const FAILED_WINDOW_MS = 15 * 60 * 1000;
+const failedLogins = new Map<string, { count: number; until: number }>();
 
 @Injectable()
 export class AuthService {
@@ -45,7 +64,7 @@ export class AuthService {
 
     const accessToken = this.generateToken(user.id, user.email, user.role);
 
-    const { passwordHash: _, ...sanitizedUser } = user;
+    const sanitizedUser = toPublicUser(user);
     return {
       user: sanitizedUser,
       accessToken,
@@ -77,10 +96,13 @@ export class AuthService {
 
     // If not found by email or identifier looks like a phone number, search by phone
     if (!user && cleanDigits.length >= 7) {
+      // Only numbers ending in the same last 7 digits are loaded, then compared exactly
       const candidates = await this.prisma.user.findMany({
         where: {
-          phone: { not: null },
+          phone: { endsWith: cleanDigits.slice(-7) },
+          isDeleted: false,
         },
+        take: 20,
         include: {
           staffProfiles: {
             include: {
@@ -92,16 +114,15 @@ export class AuthService {
         },
       });
 
-      user =
-        candidates.find((u) => {
-          if (!u.phone) return false;
-          const uDigits = u.phone.replace(/\D/g, '');
-          return (
-            uDigits === cleanDigits ||
-            uDigits.endsWith(cleanDigits) ||
-            cleanDigits.endsWith(uDigits)
-          );
-        }) || null;
+      // The number as saved, or with its country code in front ("9876543210" or "919876543210")
+      const matches = candidates.filter((u) => {
+        if (!u.phone) return false;
+        const uDigits = u.phone.replace(/\D/g, '');
+        const withCode = `${(u.countryCode || '').replace(/\D/g, '')}${uDigits}`;
+        return uDigits === cleanDigits || withCode === cleanDigits;
+      });
+      // Two accounts on one number: ask for the email instead of guessing
+      user = matches.length === 1 ? matches[0] : null;
     }
 
     // Fallback: try direct email match even if no '@' symbol was provided
@@ -120,8 +141,14 @@ export class AuthService {
       });
     }
 
-    if (!user) {
+    if (!user || user.isDeleted) {
       throw new UnauthorizedException('Invalid email, mobile number, or password / PIN');
+    }
+
+    const failKey = user.id;
+    const failed = failedLogins.get(failKey);
+    if (failed && failed.count >= FAILED_LIMIT && failed.until > Date.now()) {
+      throw new HttpException('Too many wrong attempts. Please wait 15 minutes and try again.', HttpStatus.TOO_MANY_REQUESTS);
     }
 
     // If staff user and all staff profiles are inactive, reject
@@ -142,29 +169,44 @@ export class AuthService {
       isPasswordValid = await bcrypt.compare(trimmedInput, user.passwordHash);
     }
 
-    // If password hash comparison failed, check if input matches any active staffProfile's pinCode
-    if (!isPasswordValid && user.staffProfiles?.length > 0) {
-      const matchingStaff = user.staffProfiles.find(
-        (sp) => sp.isActive && sp.pinCode && sp.pinCode.trim() === trimmedInput,
-      );
-      if (matchingStaff) {
-        isPasswordValid = true;
-        // Keep user.passwordHash in sync so future standard bcrypt compares succeed
-        const syncedHash = await bcrypt.hash(trimmedInput, 10);
-        await this.prisma.user.update({
-          where: { id: user.id },
-          data: { passwordHash: syncedHash },
-        });
+    // Staff may sign in with their POS PIN instead. Only plain staff accounts: never owners or
+    // platform admins, and a PIN never replaces the real password.
+    const pinAllowed = user.role === 'STAFF' && !user.isPlatformAdmin && /^\d{4,6}$/.test(trimmedInput);
+    if (!isPasswordValid && pinAllowed && user.staffProfiles?.length > 0) {
+      const ownsRestaurant = await this.prisma.restaurant.count({ where: { ownerId: user.id, isDeleted: false } });
+      if (ownsRestaurant === 0) {
+        for (const sp of user.staffProfiles) {
+          if (!sp.isActive || !sp.pinCode) continue;
+          if (await checkPin(trimmedInput, sp.pinCode)) {
+            isPasswordValid = true;
+            // Older PINs were saved as typed: store them hashed from now on
+            if (!isPinHash(sp.pinCode)) {
+              await this.prisma.staffMember.update({
+                where: { id: sp.id },
+                data: { pinCode: await bcrypt.hash(trimmedInput, 10) },
+              });
+            }
+            break;
+          }
+        }
       }
     }
 
     if (!isPasswordValid) {
+      const now = Date.now();
+      const prev = failedLogins.get(failKey);
+      const count = prev && prev.until > now ? prev.count + 1 : 1;
+      failedLogins.set(failKey, { count, until: now + FAILED_WINDOW_MS });
+      if (failedLogins.size > 10_000) {
+        for (const [k, v] of failedLogins) if (v.until <= now) failedLogins.delete(k);
+      }
       throw new UnauthorizedException('Invalid email, mobile number, or password / PIN');
     }
+    failedLogins.delete(failKey);
 
     const accessToken = this.generateToken(user.id, user.email, user.role);
 
-    const { passwordHash: _, ...sanitizedUser } = user;
+    const sanitizedUser = toPublicUser(user);
     return {
       user: sanitizedUser,
       accessToken,
@@ -228,7 +270,7 @@ export class AuthService {
         'Your staff account has been deactivated. Please contact your restaurant administrator.',
       );
     }
-    const { passwordHash: _, ...sanitizedUser } = user;
+    const sanitizedUser = toPublicUser(user);
     return { user: sanitizedUser, accessToken: this.generateToken(user.id, user.email, user.role) };
   }
 
@@ -264,7 +306,7 @@ export class AuthService {
       },
     });
 
-    const { passwordHash: _, ...sanitizedUser } = updatedUser;
+    const sanitizedUser = toPublicUser(updatedUser);
     return sanitizedUser;
   }
 
@@ -277,7 +319,8 @@ export class AuthService {
 
     const isMatch = await bcrypt.compare(currentPass, user.passwordHash);
     if (!isMatch) {
-      throw new UnauthorizedException('Current password does not match');
+      // 400, not 401: a typo here must not sign the person out
+      throw new BadRequestException('Current password does not match');
     }
 
     const newPasswordHash = await bcrypt.hash(newPass, 10);
@@ -315,8 +358,15 @@ export class AuthService {
 
     // If Super Admin already exists, enforce secret setupKey check
     if (existingSuperAdminCount > 0) {
-      const configuredSecret = process.env.ADMIN_SETUP_SECRET || 'instant-qr-admin-secret-2026';
-      if (!dto.setupKey || dto.setupKey !== configuredSecret) {
+      // No built-in key: without ADMIN_SETUP_SECRET (at least 16 characters) more admins can only be
+      // added from the admin panel
+      const configuredSecret = (process.env.ADMIN_SETUP_SECRET || '').trim();
+      const given = (dto.setupKey || '').trim();
+      const valid =
+        configuredSecret.length >= 16 &&
+        given.length === configuredSecret.length &&
+        timingSafeEqual(Buffer.from(given), Buffer.from(configuredSecret));
+      if (!valid) {
         throw new ForbiddenException(
           'Platform bootstrap is locked because a Super Admin account already exists. Provide a valid ADMIN_SETUP_SECRET key to create additional administrators.',
         );
@@ -347,7 +397,7 @@ export class AuthService {
     });
 
     const accessToken = this.generateToken(user.id, user.email, user.role);
-    const { passwordHash: _, ...sanitizedUser } = user;
+    const sanitizedUser = toPublicUser(user);
 
     return {
       user: sanitizedUser,
@@ -378,7 +428,7 @@ export class AuthService {
     }
 
     const accessToken = this.generateToken(user.id, user.email, user.role);
-    const { passwordHash: _, ...sanitizedUser } = user;
+    const sanitizedUser = toPublicUser(user);
 
     return {
       user: sanitizedUser,

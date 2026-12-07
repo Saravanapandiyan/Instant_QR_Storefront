@@ -48,13 +48,9 @@ export class RateLimitGuard implements CanActivate {
     if (!options) return true;
 
     const req = context.switchToHttp().getRequest();
-    const forwardedFor = req.headers?.['x-forwarded-for'];
-    const ip =
-      (Array.isArray(forwardedFor)
-        ? forwardedFor[0]
-        : typeof forwardedFor === 'string'
-        ? forwardedFor.split(',')[0].trim()
-        : req.ip) || 'unknown';
+    // req.ip honours Express "trust proxy" (set in main.ts): behind the real proxy it is the
+    // visitor's address, and a visitor cannot fake it by sending their own X-Forwarded-For.
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
 
     const routeKey = `${ip}:${req.method}:${req.route?.path || req.url}`;
     const now = Date.now();

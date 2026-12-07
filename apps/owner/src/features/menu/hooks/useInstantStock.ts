@@ -66,11 +66,18 @@ export function useInstantStock(restaurantId: string | undefined) {
   const run = async (entry: Saving) => {
     entry.running = true;
     let saved: boolean | null = null;
+    // Outlets already saved with the value in `saved`
+    let savedAt = new Set<string>();
+    // Repeat until the newest value is saved at every outlet of the newest tap (a tap while
+    // saving can change the value, the outlets, or both)
+    const done = () => saved === entry.wanted && entry.branchIds.every((b) => savedAt.has(b));
     try {
-      while (saved !== entry.wanted) {
+      while (!done()) {
         const value: boolean = entry.wanted;
-        const ids = entry.branchIds;
-        await Promise.all(ids.map((b) => branchProductsApi.updateOverride(b, entry.dish.id, { isAvailable: value })));
+        const ids = [...entry.branchIds];
+        const todo = saved === value ? ids.filter((b) => !savedAt.has(b)) : ids;
+        await Promise.all(todo.map((b) => branchProductsApi.updateOverride(b, entry.dish.id, { isAvailable: value })));
+        savedAt = saved === value ? new Set([...savedAt, ...todo]) : new Set(todo);
         saved = value;
       }
     } catch (err: any) {
@@ -98,7 +105,7 @@ export function useInstantStock(restaurantId: string | undefined) {
       return;
     }
     const { dish, branchIds } = entry;
-    const now = saved;
+    const now = saved as boolean;
     useToastStore.getState().addToast({
       key: `stock-${dish.id}`,
       type: 'success',

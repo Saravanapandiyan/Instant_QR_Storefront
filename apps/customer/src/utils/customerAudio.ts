@@ -56,33 +56,44 @@ if (typeof window !== 'undefined') {
   window.addEventListener('keydown', unlock);
 }
 
-/**
- * Checks if a sound notification has already been played for this order
- */
-export function hasOrderBeenNotified(orderId: string): boolean {
-  if (typeof window === 'undefined') return false;
+/** Orders older than this are treated as closed: no "ready" bar, no chime */
+export const ORDER_TRACKING_WINDOW_MS = 12 * 60 * 60 * 1000;
+const MAX_NOTIFIED_ORDERS = 50;
+
+export function isOrderTooOld(createdAt: string | null | undefined, now = Date.now()): boolean {
+  if (!createdAt) return false;
+  const t = new Date(createdAt).getTime();
+  return Number.isFinite(t) && now - t > ORDER_TRACKING_WINDOW_MS;
+}
+
+function readNotified(): string[] {
   try {
-    const raw = sessionStorage.getItem(NOTIFIED_ORDERS_KEY);
-    if (!raw) return false;
-    const list: string[] = JSON.parse(raw);
-    return list.includes(orderId);
+    const raw = localStorage.getItem(NOTIFIED_ORDERS_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list.filter((x) => typeof x === 'string') : [];
   } catch {
-    return false;
+    return [];
   }
 }
 
 /**
- * Marks an order as notified so the sound does not repeat every polling cycle
+ * Checks if a sound notification has already been played for this order.
+ * Kept in localStorage, so opening the app again does not ring again for the same order.
+ */
+export function hasOrderBeenNotified(orderId: string): boolean {
+  if (typeof window === 'undefined') return false;
+  return readNotified().includes(orderId);
+}
+
+/**
+ * Marks an order as notified so the sound does not repeat (only the last few are remembered)
  */
 export function markOrderAsNotified(orderId: string): void {
   if (typeof window === 'undefined') return;
   try {
-    const raw = sessionStorage.getItem(NOTIFIED_ORDERS_KEY);
-    const list: string[] = raw ? JSON.parse(raw) : [];
-    if (!list.includes(orderId)) {
-      list.push(orderId);
-      sessionStorage.setItem(NOTIFIED_ORDERS_KEY, JSON.stringify(list));
-    }
+    const list = readNotified().filter((id) => id !== orderId);
+    list.push(orderId);
+    localStorage.setItem(NOTIFIED_ORDERS_KEY, JSON.stringify(list.slice(-MAX_NOTIFIED_ORDERS)));
   } catch {
     // ignore
   }
@@ -213,11 +224,13 @@ export function notifyCustomerOrderReady(options: {
   orderType: 'DINE_IN' | 'TAKEAWAY';
   tableNumber?: string | null;
   restaurantName?: string;
+  /** When the order was placed: orders older than 12 hours never ring */
+  createdAt?: string | null;
   forceSound?: boolean; // If true, plays even if already marked
 }): void {
-  const { orderId, orderNumber, orderType, tableNumber, restaurantName, forceSound } = options;
+  const { orderId, orderNumber, orderType, tableNumber, restaurantName, createdAt, forceSound } = options;
 
-  if (!forceSound && hasOrderBeenNotified(orderId)) {
+  if (!forceSound && (hasOrderBeenNotified(orderId) || isOrderTooOld(createdAt))) {
     return;
   }
 

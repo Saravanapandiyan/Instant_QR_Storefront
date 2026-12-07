@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { API_BASE } from '../../lib/apiBase';
 import { useNavigate } from 'react-router-dom';
 import {
   HelpCircle,
@@ -51,7 +52,7 @@ export const CustomerHelpDrawer: React.FC<CustomerHelpDrawerProps> = ({
     let isMounted = true;
     setLoading(true);
 
-    fetch('/api/v1/help?audience=CUSTOMER')
+    fetch(`${API_BASE}/help?audience=CUSTOMER`)
       .then((res) => res.json())
       .then((data) => {
         if (isMounted && Array.isArray(data)) {

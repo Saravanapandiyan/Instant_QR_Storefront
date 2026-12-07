@@ -83,6 +83,7 @@ model Restaurant {
   logoUrl         String?
   defaultCurrency String      @default("INR")
   creditBalance   Int         @default(100)
+  lastOrderNumber Int         @default(0) // last order number given out; bumped atomically per new order
   themeConfig     Json?
   paymentConfig   Json?       // e.g. { "enableCash": true, "enableStripe": false }
   isActive        Boolean     @default(true)
@@ -113,7 +114,7 @@ model StaffMember {
   assignedBranches Json        @default("[]") // ["ALL"] or list of branch IDs
   permissions      Json        // Granular permissions map
   isActive         Boolean     @default(true)
-  pinCode          String?     // Optional 4-digit POS PIN
+  pinCode          String?     // POS PIN, stored as a bcrypt hash (never returned by the API)
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
 
@@ -246,6 +247,7 @@ model Order {
   cancelReason    String?
   cancelledAt     DateTime?
   waitingNotifiedAt DateTime?     // set once the "order still waiting" notification was sent
+  clientRequestId String?         @unique // sent by the storefront so a retried "Place order" never makes a second order
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
@@ -255,6 +257,10 @@ model Order {
   items           OrderItem[]
   pushWatches     OrderPushWatch[]
 
+  @@index([restaurantId, createdAt])
+  @@index([restaurantId, orderNumber])
+  @@index([branchId, status])
+  @@index([status, createdAt])
   @@map("orders")
 }
 

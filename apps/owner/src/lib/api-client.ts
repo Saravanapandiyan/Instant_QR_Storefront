@@ -65,8 +65,11 @@ export async function request<T>(endpoint: string, options: RequestOptions = {})
 
   const response = await fetch(url, config);
 
-  // If 401 Unauthorized, automatically log out
-  if (response.status === 401 && token) {
+  // A 401 from another request means the session has ended: sign out. Not for /auth/* calls
+  // (sign-in, change password, QR sign-in...): there a 401 is about what was typed or sent.
+  const path = endpoint.startsWith('http') ? new URL(endpoint).pathname.replace(/^.*\/api\/v\d+/, '') : endpoint;
+  const isAuthCall = /^\/?auth(\/|$)/.test(path);
+  if (response.status === 401 && token && !isAuthCall) {
     useAuthStore.getState().logout();
   }
 

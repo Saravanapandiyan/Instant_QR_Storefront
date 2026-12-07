@@ -98,6 +98,15 @@ export class PushService implements OnModuleInit {
     return { removed: true };
   }
 
+  /**
+   * Forget this browser without a login (for example a shared tablet whose session ran out).
+   * The FCM token itself is the proof: only that browser knows it.
+   */
+  async removeDeviceByToken(token: string) {
+    await this.prisma.pushDevice.deleteMany({ where: { token: this.cleanToken(token) } });
+    return { removed: true };
+  }
+
   /** A customer's browser asks to hear about one order */
   async watchOrder(orderId: string, token: string, link?: string) {
     const clean = this.cleanToken(token);

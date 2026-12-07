@@ -1,4 +1,5 @@
 import { Optional, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { hasMenuPage } from '../../common/access/restaurant-access.service';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -25,6 +26,13 @@ function dishKey(name: string, category?: string | null): string {
   return `${name.trim()}|${category || ''}`.toLowerCase();
 }
 
+/** Same rule as RestaurantAccessService 'menu.catalog' for staff */
+function canEditSharedMenu(permissions: unknown, assignedBranches: unknown): boolean {
+  const list = Array.isArray(assignedBranches) ? (assignedBranches as string[]) : [];
+  const everyOutlet = list.length === 0 || list.includes('ALL');
+  return everyOutlet && hasMenuPage(permissions as Record<string, any> | null);
+}
+
 @Injectable()
 export class AiImageJobService {
   constructor(
@@ -49,11 +57,12 @@ export class AiImageJobService {
     }
     if (restaurant.ownerId === userId) return restaurant;
 
-    const menu = (restaurant.staffMembers[0]?.permissions as any)?.menu;
-    if (menu?.create || menu?.edit) return restaurant;
+    // Dish photos are shared by every outlet: the Digital Menu page plus access to every outlet
+    const staff = restaurant.staffMembers[0];
+    if (staff && canEditSharedMenu(staff.permissions, staff.assignedBranches)) return restaurant;
 
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (user?.role === 'SUPER_ADMIN') return restaurant;
+    if (user && !user.isDeleted && (user.role === 'SUPER_ADMIN' || user.isPlatformAdmin)) return restaurant;
 
     throw new ForbiddenException('You do not have permission to edit this menu.');
   }
@@ -63,10 +72,7 @@ export class AiImageJobService {
       this.prisma.restaurant.findMany({ where: { ownerId: userId }, select: { id: true } }),
       this.prisma.staffMember.findMany({ where: { userId, isActive: true } }),
     ]);
-    const editable = staff.filter((s) => {
-      const menu = (s.permissions as any)?.menu;
-      return menu?.create || menu?.edit;
-    });
+    const editable = staff.filter((s) => canEditSharedMenu(s.permissions, s.assignedBranches));
     return [...new Set([...owned.map((r) => r.id), ...editable.map((s) => s.restaurantId)])];
   }
 

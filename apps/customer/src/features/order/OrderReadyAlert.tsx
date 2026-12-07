@@ -9,7 +9,7 @@ import {
   type PushAvailability,
 } from '../../lib/push';
 
-const API_BASE = (import.meta.env as any).VITE_API_BASE_URL || '/api/v1';
+import { API_BASE } from '../../lib/apiBase';
 const WORKER = { url: '/push-sw.js', scope: '/' };
 const watchedKey = (orderId: string) => `iqr_push_watch_${orderId}`;
 /** The pop-up asks once per order; the button below stays available */

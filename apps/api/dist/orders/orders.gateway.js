@@ -15,15 +15,34 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.OrdersGateway = exports.SOCKET_PATH = void 0;
 const websockets_1 = require("@nestjs/websockets");
 const socket_io_1 = require("socket.io");
+const jwt_1 = require("@nestjs/jwt");
+const restaurant_access_service_1 = require("../common/access/restaurant-access.service");
 exports.SOCKET_PATH = '/api/socket.io';
 let OrdersGateway = class OrdersGateway {
+    jwt;
+    access;
     server;
+    constructor(jwt, access) {
+        this.jwt = jwt;
+        this.access = access;
+    }
+    handleConnection(client) {
+        const raw = client.handshake?.auth?.token;
+        const token = typeof raw === 'string' && raw.length < 4096 ? raw.replace(/^Bearer\s+/i, '') : '';
+        if (!token)
+            return;
+        try {
+            const payload = this.jwt.verify(token);
+            if (payload?.sub)
+                client.data.userId = payload.sub;
+        }
+        catch {
+        }
+    }
     extractId(payload, key) {
-        if (typeof payload === 'string')
-            return payload.trim() || null;
-        if (payload && typeof payload[key] === 'string')
-            return payload[key].trim() || null;
-        return null;
+        const value = typeof payload === 'string' ? payload : payload && typeof payload[key] === 'string' ? payload[key] : null;
+        const id = value?.trim();
+        return id && id.length <= 64 ? id : null;
     }
     handleJoinOrder(client, payload) {
         const orderId = this.extractId(payload, 'orderId');
@@ -37,22 +56,45 @@ let OrdersGateway = class OrdersGateway {
             void client.leave(`order:${orderId}`);
         }
     }
-    handleJoinRestaurant(client, payload) {
+    async handleJoinRestaurant(client, payload) {
         const restaurantId = this.extractId(payload, 'restaurantId');
-        if (restaurantId) {
-            void client.join(`restaurant:${restaurantId}`);
+        const userId = client.data?.userId;
+        if (!restaurantId || !userId)
+            return { ok: false };
+        try {
+            const access = await this.access.get(userId, restaurantId);
+            if (access.branches === 'ALL') {
+                await client.join(`restaurant:${restaurantId}`);
+            }
+            else {
+                await client.join(access.branches.map((b) => `branch:${b}`));
+                await client.join(`restaurant-staff:${restaurantId}`);
+            }
+            return { ok: true };
+        }
+        catch {
+            return { ok: false };
         }
     }
-    handleLeaveRestaurant(client, payload) {
+    async handleLeaveRestaurant(client, payload) {
         const restaurantId = this.extractId(payload, 'restaurantId');
         if (restaurantId) {
-            void client.leave(`restaurant:${restaurantId}`);
+            await client.leave(`restaurant:${restaurantId}`);
+            await client.leave(`restaurant-staff:${restaurantId}`);
         }
     }
-    handleJoinBranch(client, payload) {
+    async handleJoinBranch(client, payload) {
         const branchId = this.extractId(payload, 'branchId');
-        if (branchId) {
-            void client.join(`branch:${branchId}`);
+        const userId = client.data?.userId;
+        if (!branchId || !userId)
+            return { ok: false };
+        try {
+            await this.access.assertBranch(userId, branchId, 'member');
+            await client.join(`branch:${branchId}`);
+            return { ok: true };
+        }
+        catch {
+            return { ok: false };
         }
     }
     handleLeaveBranch(client, payload) {
@@ -62,33 +104,36 @@ let OrdersGateway = class OrdersGateway {
         }
     }
     emitNotification(restaurantId, notification) {
-        this.server?.to(`restaurant:${restaurantId}`).emit('notification:new', { restaurantId, ...notification });
+        const rooms = [`restaurant:${restaurantId}`];
+        rooms.push(notification.branchId ? `branch:${notification.branchId}` : `restaurant-staff:${restaurantId}`);
+        this.server?.to(rooms).emit('notification:new', { restaurantId, ...notification });
     }
     emitAiImagesUpdated(restaurantId, summary) {
-        this.server?.to(`restaurant:${restaurantId}`).emit('ai-images:updated', { restaurantId, ...summary });
+        this.server?.to([`restaurant:${restaurantId}`, `restaurant-staff:${restaurantId}`]).emit('ai-images:updated', { restaurantId, ...summary });
+    }
+    orderRooms(order, includeOrderRoom) {
+        const rooms = [];
+        if (includeOrderRoom && order.id)
+            rooms.push(`order:${order.id}`);
+        if (order.restaurantId)
+            rooms.push(`restaurant:${order.restaurantId}`);
+        if (order.branchId)
+            rooms.push(`branch:${order.branchId}`);
+        return rooms;
     }
     emitOrderCreated(order) {
         if (!this.server || !order)
             return;
-        if (order.restaurantId) {
-            this.server.to(`restaurant:${order.restaurantId}`).emit('order:created', order);
-        }
-        if (order.branchId) {
-            this.server.to(`branch:${order.branchId}`).emit('order:created', order);
-        }
+        const rooms = this.orderRooms(order, false);
+        if (rooms.length)
+            this.server.to(rooms).emit('order:created', order);
     }
     emitOrderUpdated(order) {
         if (!this.server || !order)
             return;
-        if (order.id) {
-            this.server.to(`order:${order.id}`).emit('order:updated', order);
-        }
-        if (order.restaurantId) {
-            this.server.to(`restaurant:${order.restaurantId}`).emit('order:updated', order);
-        }
-        if (order.branchId) {
-            this.server.to(`branch:${order.branchId}`).emit('order:updated', order);
-        }
+        const rooms = this.orderRooms(order, true);
+        if (rooms.length)
+            this.server.to(rooms).emit('order:updated', order);
     }
 };
 exports.OrdersGateway = OrdersGateway;
@@ -118,7 +163,7 @@ __decorate([
     __param(1, (0, websockets_1.MessageBody)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [socket_io_1.Socket, Object]),
-    __metadata("design:returntype", void 0)
+    __metadata("design:returntype", Promise)
 ], OrdersGateway.prototype, "handleJoinRestaurant", null);
 __decorate([
     (0, websockets_1.SubscribeMessage)('leave:restaurant'),
@@ -126,7 +171,7 @@ __decorate([
     __param(1, (0, websockets_1.MessageBody)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [socket_io_1.Socket, Object]),
-    __metadata("design:returntype", void 0)
+    __metadata("design:returntype", Promise)
 ], OrdersGateway.prototype, "handleLeaveRestaurant", null);
 __decorate([
     (0, websockets_1.SubscribeMessage)('join:branch'),
@@ -134,7 +179,7 @@ __decorate([
     __param(1, (0, websockets_1.MessageBody)()),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", [socket_io_1.Socket, Object]),
-    __metadata("design:returntype", void 0)
+    __metadata("design:returntype", Promise)
 ], OrdersGateway.prototype, "handleJoinBranch", null);
 __decorate([
     (0, websockets_1.SubscribeMessage)('leave:branch'),
@@ -152,6 +197,8 @@ exports.OrdersGateway = OrdersGateway = __decorate([
             credentials: true,
         },
         transports: ['websocket', 'polling'],
-    })
+    }),
+    __metadata("design:paramtypes", [jwt_1.JwtService,
+        restaurant_access_service_1.RestaurantAccessService])
 ], OrdersGateway);
 //# sourceMappingURL=orders.gateway.js.map

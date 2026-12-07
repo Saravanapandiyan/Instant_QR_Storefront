@@ -8,12 +8,12 @@ export declare class NotificationsController {
     list(user: any, restaurantId: string, limit?: string): Promise<{
         items: {
             unread: boolean;
-            type: string;
-            title: string;
             id: string;
             createdAt: Date;
             link: string;
             restaurantId: string;
+            type: string;
+            title: string;
             branchId: string | null;
             audience: string;
             body: string;

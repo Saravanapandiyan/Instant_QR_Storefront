@@ -1,9 +1,19 @@
+import Stripe from 'stripe';
 import { PrismaService } from '../prisma/prisma.service';
-import { PurchasePackDto } from './dto/purchase-pack.dto';
+import { CreateCheckoutDto, PurchasePackDto } from './dto/purchase-pack.dto';
 import { AdjustCreditsDto } from './dto/adjust-credits.dto';
+import { RestaurantAccessService } from '../common/access/restaurant-access.service';
+type PackPrice = {
+    priceInr: unknown;
+    priceUsd: unknown;
+};
+export declare function packAmounts(pack: PackPrice): Record<string, number>;
+export declare function sessionMatchesPack(session: Pick<Stripe.Checkout.Session, 'payment_status' | 'amount_total' | 'currency'>, pack: PackPrice): boolean;
 export declare class CreditsService {
     private readonly prisma;
-    constructor(prisma: PrismaService);
+    private readonly access;
+    private readonly logger;
+    constructor(prisma: PrismaService, access: RestaurantAccessService);
     private verifyRestaurantAccess;
     getBalance(restaurantId: string, userId: string): Promise<{
         restaurantId: string;
@@ -32,12 +42,10 @@ export declare class CreditsService {
         limit: number;
         totalPages: number;
     }>;
+    private loadStripeConfig;
     private getStripeClient;
-    createStripeCheckoutSession(dto: {
-        restaurantId: string;
-        packId: string;
-        currency?: string;
-    }, userId: string, rawOrigin?: string): Promise<{
+    resolveReturnUrl(returnUrl: string | undefined, origin: string | undefined): string;
+    createStripeCheckoutSession(dto: Pick<CreateCheckoutDto, 'restaurantId' | 'packId' | 'currency'>, userId: string, returnUrl: string): Promise<{
         checkoutUrl: string;
         sessionId: string;
     }>;
@@ -62,7 +70,21 @@ export declare class CreditsService {
         createdAt: Date;
         isDuplicate?: undefined;
     }>;
-    purchasePack(dto: PurchasePackDto, userId: string, rawOrigin?: string): Promise<{
+    handleStripeWebhook(rawBody: Buffer, signature: string): Promise<{
+        received: boolean;
+        ignored: boolean;
+        fulfilled?: undefined;
+    } | {
+        received: boolean;
+        fulfilled: boolean;
+        ignored?: undefined;
+    } | {
+        received: boolean;
+        ignored?: undefined;
+        fulfilled?: undefined;
+    }>;
+    private fulfilSession;
+    purchasePack(dto: PurchasePackDto, userId: string, returnUrl: string): Promise<{
         checkoutUrl: string;
         sessionId: string;
     }>;
@@ -82,3 +104,4 @@ export declare class CreditsService {
         };
     }>;
 }
+export {};

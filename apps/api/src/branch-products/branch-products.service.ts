@@ -1,14 +1,17 @@
 import {
   Injectable,
   NotFoundException,
-  ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { RestaurantAccessService } from '../common/access/restaurant-access.service';
 import { UpdateBranchProductDto } from './dto/update-branch-product.dto';
 
 @Injectable()
 export class BranchProductsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly access: RestaurantAccessService,
+  ) {}
 
   // 0. Get full branch product availability & pricing matrix for an entire restaurant concept
   async getRestaurantMatrix(restaurantId: string, ownerId: string) {
@@ -38,13 +41,13 @@ export class BranchProductsService {
       throw new NotFoundException('Restaurant concept not found');
     }
 
-    if (restaurant.ownerId !== ownerId) {
-      const staff = await this.prisma.staffMember.findUnique({
-        where: { restaurantId_userId: { restaurantId, userId: ownerId } },
-      });
-      const perms = staff?.permissions as Record<string, any>;
-      if (!staff || !staff.isActive || !perms?.menu?.view) {
-        throw new ForbiddenException('You do not have permission to view this restaurant menu');
+    // Staff limited to some outlets only see those outlets' columns
+    const access = await this.access.assert(ownerId, restaurantId, 'menu');
+    if (access.branches !== 'ALL') {
+      const allowed = new Set(access.branches);
+      restaurant.branches = restaurant.branches.filter((b) => allowed.has(b.id));
+      for (const p of restaurant.products) {
+        p.branchProducts = p.branchProducts.filter((bp) => allowed.has(bp.branchId));
       }
     }
 
@@ -63,15 +66,8 @@ export class BranchProductsService {
       throw new NotFoundException('Branch not found');
     }
 
-    if (branch.restaurant.ownerId !== ownerId) {
-      const staff = await this.prisma.staffMember.findUnique({
-        where: { restaurantId_userId: { restaurantId: branch.restaurantId, userId: ownerId } },
-      });
-      const perms = staff?.permissions as Record<string, any>;
-      if (!staff || !staff.isActive || !perms?.menu?.toggleStock) {
-        throw new ForbiddenException('You do not have permission to change stock in this branch');
-      }
-    }
+    // The Digital Menu page, at this outlet (staff limited to other outlets are refused)
+    await this.access.assert(ownerId, branch.restaurantId, 'menu', branchId);
 
     // Verify product exists and belongs to the same restaurant concept
     const product = await this.prisma.product.findUnique({
@@ -125,14 +121,15 @@ export class BranchProductsService {
       throw new NotFoundException('Branch not found');
     }
 
-    if (branch.restaurant.ownerId !== ownerId) {
-      const staff = await this.prisma.staffMember.findUnique({
-        where: { restaurantId_userId: { restaurantId: branch.restaurantId, userId: ownerId } },
-      });
-      const perms = staff?.permissions as Record<string, any>;
-      if (!staff || !staff.isActive || !perms?.menu?.toggleStock) {
-        throw new ForbiddenException('You do not have permission to change stock in this branch');
-      }
+    // The Digital Menu page, at this outlet (staff limited to other outlets are refused)
+    await this.access.assert(ownerId, branch.restaurantId, 'menu', branchId);
+
+    const product = await this.prisma.product.findUnique({
+      where: { id: productId },
+      select: { restaurantId: true, isDeleted: true },
+    });
+    if (!product || product.isDeleted || product.restaurantId !== branch.restaurantId) {
+      throw new NotFoundException('Product not found in this restaurant catalog');
     }
 
     return this.prisma.branchProduct.upsert({

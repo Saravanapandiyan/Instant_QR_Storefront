@@ -1,3 +1,4 @@
+import { AdjustCreditsDto } from './dto/adjust-credits.dto';
 import { AdminRestaurantsService, AdminRestaurantsQuery } from './admin-restaurants.service';
 export declare class AdminRestaurantsController {
     private readonly restaurantsService;
@@ -24,8 +25,8 @@ export declare class AdminRestaurantsController {
             status: string;
             createdAt: Date;
             owner: {
-                name: string;
                 id: string;
+                name: string;
                 role: import("@prisma/client").$Enums.Role;
                 phone: string | null;
                 countryCode: string | null;
@@ -36,9 +37,9 @@ export declare class AdminRestaurantsController {
             categoriesCount: number;
             ordersCount: number;
             branches: {
-                name: string;
-                slug: string;
                 id: string;
+                slug: string;
+                name: string;
                 isActive: boolean;
                 address: string | null;
                 phone: string | null;
@@ -48,18 +49,18 @@ export declare class AdminRestaurantsController {
     getRestaurantById(id: string): Promise<{
         status: string;
         owner: {
-            name: string;
             id: string;
+            name: string;
             createdAt: Date;
             phone: string | null;
             countryCode: string | null;
             email: string;
         };
         branches: {
-            name: string;
-            slug: string;
-            logoUrl: string | null;
             id: string;
+            slug: string;
+            name: string;
+            logoUrl: string | null;
             isActive: boolean;
             createdAt: Date;
             updatedAt: Date;
@@ -77,8 +78,8 @@ export declare class AdminRestaurantsController {
             currency: string;
         }[];
         categories: {
-            name: string;
             id: string;
+            name: string;
             isActive: boolean;
             _count: {
                 products: number;
@@ -86,19 +87,20 @@ export declare class AdminRestaurantsController {
             sortOrder: number;
         }[];
         _count: {
-            products: number;
             branches: number;
             categories: number;
+            products: number;
         };
-        description: string | null;
-        name: string;
+        id: string;
         slug: string;
+        ownerId: string;
+        name: string;
+        description: string | null;
         logoUrl: string | null;
         defaultCurrency: string;
-        themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
-        id: string;
-        ownerId: string;
         creditBalance: number;
+        lastOrderNumber: number;
+        themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
         paymentConfig: import("@prisma/client/runtime/library").JsonValue | null;
         isActive: boolean;
         createdAt: Date;
@@ -117,11 +119,7 @@ export declare class AdminRestaurantsController {
         status: string;
         message: string;
     }>;
-    adjustRestaurantCredits(id: string, body: {
-        delta: number;
-        reason: string;
-        notes?: string;
-    }, req: any): Promise<{
+    adjustRestaurantCredits(id: string, body: AdjustCreditsDto, req: any): Promise<{
         success: boolean;
         message: string;
         newBalance: number;
@@ -136,11 +134,12 @@ export declare class AdminRestaurantsController {
             balanceAfter: number;
         };
     }>;
-    impersonateRestaurant(id: string): Promise<{
+    impersonateRestaurant(id: string, req: any): Promise<{
         accessToken: string;
+        expiresIn: number;
         user: {
-            name: string;
             id: string;
+            name: string;
             role: import("@prisma/client").$Enums.Role;
             email: string;
         };

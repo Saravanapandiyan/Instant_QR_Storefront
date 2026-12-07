@@ -6,6 +6,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { RestaurantAccessService } from '../common/access/restaurant-access.service';
 import { StorageService } from '../common/storage/storage.service';
 import { CreateBranchDto } from './dto/create-branch.dto';
 import { UpdateBranchDto } from './dto/update-branch.dto';
@@ -15,11 +16,26 @@ import {
   signStorefrontSession,
 } from '../common/crypto/qr-token.util';
 
+/** Restaurant details a public storefront may see (never the owner, credits or internal fields) */
+const PUBLIC_RESTAURANT_FIELDS = {
+  id: true,
+  name: true,
+  slug: true,
+  description: true,
+  logoUrl: true,
+  defaultCurrency: true,
+  themeConfig: true,
+  paymentConfig: true,
+  isActive: true,
+  isDeleted: true,
+} as const;
+
 @Injectable()
 export class BranchesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly access: RestaurantAccessService,
   ) {}
 
   // Helper 1: Convert text into a clean URL slug
@@ -57,15 +73,10 @@ export class BranchesService {
       throw new NotFoundException(`Restaurant with ID "${createDto.restaurantId}" not found`);
     }
 
-    if (restaurant.ownerId !== ownerId) {
-      // Check if user is staff with branches.create permission
-      const staff = await this.prisma.staffMember.findUnique({
-        where: { restaurantId_userId: { restaurantId: createDto.restaurantId, userId: ownerId } },
-      });
-      const perms = staff?.permissions as Record<string, any>;
-      if (!staff || !staff.isActive || !perms?.branches?.create) {
-        throw new ForbiddenException('You do not have permission to add branches to this restaurant');
-      }
+    // Staff need "add outlets" and access to every outlet (a new outlet is not in anyone's list)
+    const access = await this.access.assert(ownerId, createDto.restaurantId, 'branches.create');
+    if (access.branches !== 'ALL') {
+      throw new ForbiddenException('Only staff with access to every outlet can add outlets');
     }
 
     let slug: string;
@@ -180,11 +191,14 @@ export class BranchesService {
   }
 
   // 3. List all branches under a specific restaurant
-  async findByRestaurant(restaurantId: string) {
+  async findByRestaurant(restaurantId: string, userId: string) {
+    const access = await this.access.assert(userId, restaurantId, 'member');
     return this.prisma.branch.findMany({
       where: {
         restaurantId,
         isDeleted: false,
+        // Staff limited to some outlets only get those
+        ...(access.branches === 'ALL' ? {} : { id: { in: access.branches } }),
       },
       include: {
         restaurant: true,
@@ -198,7 +212,7 @@ export class BranchesService {
     let branch = await this.prisma.branch.findUnique({
       where: { slug },
       include: {
-        restaurant: true,
+        restaurant: { select: PUBLIC_RESTAURANT_FIELDS },
       },
     });
 
@@ -209,7 +223,7 @@ export class BranchesService {
         include: {
           branches: {
             where: { isActive: true, isDeleted: false },
-            include: { restaurant: true },
+            include: { restaurant: { select: PUBLIC_RESTAURANT_FIELDS } },
             take: 1,
           },
         },
@@ -220,7 +234,7 @@ export class BranchesService {
       }
     }
 
-    if (!branch || branch.isDeleted) {
+    if (!branch || branch.isDeleted || branch.restaurant.isDeleted) {
       throw new NotFoundException(`Storefront "${slug}" not found`);
     }
 
@@ -250,11 +264,15 @@ export class BranchesService {
   }
 
   // 4c. Generate encrypted QR tokens for Owner portal (base branch + optional table numbers)
-  generateQrTokens(branchSlug: string, tableNumbers?: (string | number)[]) {
+  async generateQrTokens(branchSlug: string, tableNumbers: (string | number)[] | undefined, userId: string) {
     if (!branchSlug || !branchSlug.trim()) {
       throw new BadRequestException('branchSlug is required.');
     }
     const cleanSlug = branchSlug.trim();
+    // Table QR codes only for members who work at this outlet
+    const branch = await this.prisma.branch.findUnique({ where: { slug: cleanSlug }, select: { id: true, isDeleted: true } });
+    if (!branch || branch.isDeleted) throw new NotFoundException('Branch not found');
+    await this.access.assertBranch(userId, branch.id, 'member');
     const baseToken = encryptQrToken(cleanSlug);
     const tableTokens: Record<string, string> = {};
 
@@ -271,6 +289,13 @@ export class BranchesService {
       baseToken,
       tableTokens,
     };
+  }
+
+  /** An outlet as a member who works there sees it */
+  async findOneFor(id: string, userId: string) {
+    const branch = await this.findOne(id);
+    await this.access.assert(userId, branch.restaurantId, 'member', branch.id);
+    return branch;
   }
 
   // 5. Find branch by ID
@@ -293,15 +318,7 @@ export class BranchesService {
   async update(id: string, updateDto: UpdateBranchDto, ownerId: string) {
     const branch = await this.findOne(id);
 
-    if (branch.restaurant.ownerId !== ownerId) {
-      const staff = await this.prisma.staffMember.findUnique({
-        where: { restaurantId_userId: { restaurantId: branch.restaurantId, userId: ownerId } },
-      });
-      const perms = staff?.permissions as Record<string, any>;
-      if (!staff || !staff.isActive || !perms?.branches?.edit) {
-        throw new ForbiddenException('You do not have permission to update this branch');
-      }
-    }
+    await this.access.assert(ownerId, branch.restaurantId, 'branches.edit', branch.id);
 
     const { restaurantId, ...restDto } = updateDto as any;
     const dataToUpdate: any = { ...restDto };
@@ -325,15 +342,7 @@ export class BranchesService {
   /** Sets (file given) or removes (no file) the branch logo */
   async setLogo(id: string, ownerId: string, file?: Express.Multer.File) {
     const branch = await this.findOne(id);
-    if (branch.restaurant.ownerId !== ownerId) {
-      const staff = await this.prisma.staffMember.findUnique({
-        where: { restaurantId_userId: { restaurantId: branch.restaurantId, userId: ownerId } },
-      });
-      const perms = staff?.permissions as Record<string, any>;
-      if (!staff || !staff.isActive || !perms?.branches?.edit) {
-        throw new ForbiddenException('You do not have permission to update this branch');
-      }
-    }
+    await this.access.assert(ownerId, branch.restaurantId, 'branches.edit', branch.id);
     // Store the new file first, so a rejected upload keeps the old logo
     const logoUrl = file ? await this.storage.uploadFile(file, 'branches') : null;
     if (branch.logoUrl) await this.storage.deleteFile(branch.logoUrl);
@@ -348,23 +357,18 @@ export class BranchesService {
   async remove(id: string, ownerId: string) {
     const branch = await this.findOne(id);
 
-    if (branch.restaurant.ownerId !== ownerId) {
-      const staff = await this.prisma.staffMember.findUnique({
-        where: { restaurantId_userId: { restaurantId: branch.restaurantId, userId: ownerId } },
-      });
-      const perms = staff?.permissions as Record<string, any>;
-      if (!staff || !staff.isActive || !perms?.branches?.delete) {
-        throw new ForbiddenException('You do not have permission to delete this branch');
-      }
-    }
+    await this.access.assert(ownerId, branch.restaurantId, 'branches.delete', branch.id);
 
-    return this.prisma.branch.delete({
+    // Hidden instead of erased, so its orders and history are kept
+    return this.prisma.branch.update({
       where: { id },
+      data: { isDeleted: true, isActive: false, deletedAt: new Date(), deletedBy: ownerId },
     });
   }
 
   // 8. Tables & Table View: Get all tables for a branch with live open order status
-  async getBranchTables(branchId: string) {
+  async getBranchTables(branchId: string, userId: string) {
+    await this.access.assertBranch(userId, branchId, 'member');
     const branch = await this.prisma.branch.findUnique({
       where: { id: branchId },
       include: {
@@ -456,7 +460,9 @@ export class BranchesService {
   async createTable(
     branchId: string,
     data: { tableNumber: string; section?: string; capacity?: number },
+    userId: string,
   ) {
+    await this.access.assertBranch(userId, branchId, 'branches.manageTables');
     const existing = await this.prisma.restaurantTable.findUnique({
       where: { branchId_tableNumber: { branchId, tableNumber: data.tableNumber.trim() } },
     });
@@ -495,7 +501,9 @@ export class BranchesService {
       count: number;
       capacity?: number;
     },
+    userId: string,
   ) {
+    await this.access.assertBranch(userId, branchId, 'branches.manageTables');
     const trimmedPrefix = data.prefix?.trim();
     const prefix = trimmedPrefix ? `${trimmedPrefix} ` : 'Table ';
     const section = data.section?.trim() || 'Main Room';
@@ -521,10 +529,20 @@ export class BranchesService {
   }
 
   // 11. Update table
+  /** The table must be in this outlet, and the user must manage this outlet's tables */
+  private async tableIn(branchId: string, tableId: string, userId: string) {
+    await this.access.assertBranch(userId, branchId, 'branches.manageTables');
+    const table = await this.prisma.restaurantTable.findUnique({ where: { id: tableId }, select: { branchId: true } });
+    if (!table || table.branchId !== branchId) throw new NotFoundException('Table not found');
+  }
+
   async updateTable(
+    branchId: string,
     tableId: string,
     data: { tableNumber?: string; section?: string; capacity?: number; isActive?: boolean },
+    userId: string,
   ) {
+    await this.tableIn(branchId, tableId, userId);
     return this.prisma.restaurantTable.update({
       where: { id: tableId },
       data: {
@@ -537,7 +555,8 @@ export class BranchesService {
   }
 
   // 12. Delete table
-  async deleteTable(tableId: string) {
+  async deleteTable(branchId: string, tableId: string, userId: string) {
+    await this.tableIn(branchId, tableId, userId);
     return this.prisma.restaurantTable.update({
       where: { id: tableId },
       data: { isActive: false },

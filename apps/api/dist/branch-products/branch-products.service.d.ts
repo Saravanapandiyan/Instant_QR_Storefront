@@ -1,53 +1,16 @@
 import { PrismaService } from '../prisma/prisma.service';
+import { RestaurantAccessService } from '../common/access/restaurant-access.service';
 import { UpdateBranchProductDto } from './dto/update-branch-product.dto';
 export declare class BranchProductsService {
     private readonly prisma;
-    constructor(prisma: PrismaService);
+    private readonly access;
+    constructor(prisma: PrismaService, access: RestaurantAccessService);
     getRestaurantMatrix(restaurantId: string, ownerId: string): Promise<{
-        products: ({
-            category: {
-                description: string | null;
-                name: string;
-                id: string;
-                isActive: boolean;
-                createdAt: Date;
-                updatedAt: Date;
-                isDeleted: boolean;
-                deletedAt: Date | null;
-                deletedBy: string | null;
-                restaurantId: string;
-                translations: import("@prisma/client/runtime/library").JsonValue | null;
-                sortOrder: number;
-            };
-            branchProducts: {
-                id: string;
-                branchId: string;
-                productId: string;
-                isAvailable: boolean;
-                priceOverride: import("@prisma/client/runtime/library").Decimal | null;
-                isEnabled: boolean;
-            }[];
-        } & {
-            description: string | null;
-            name: string;
-            id: string;
-            createdAt: Date;
-            updatedAt: Date;
-            isDeleted: boolean;
-            deletedAt: Date | null;
-            deletedBy: string | null;
-            restaurantId: string;
-            categoryId: string;
-            basePrice: import("@prisma/client/runtime/library").Decimal;
-            imageUrl: string | null;
-            imageCredit: import("@prisma/client/runtime/library").JsonValue | null;
-            translations: import("@prisma/client/runtime/library").JsonValue | null;
-        })[];
         branches: {
-            name: string;
-            slug: string;
-            logoUrl: string | null;
             id: string;
+            slug: string;
+            name: string;
+            logoUrl: string | null;
             isActive: boolean;
             createdAt: Date;
             updatedAt: Date;
@@ -65,9 +28,9 @@ export declare class BranchProductsService {
             currency: string;
         }[];
         categories: {
-            description: string | null;
-            name: string;
             id: string;
+            name: string;
+            description: string | null;
             isActive: boolean;
             createdAt: Date;
             updatedAt: Date;
@@ -75,19 +38,59 @@ export declare class BranchProductsService {
             deletedAt: Date | null;
             deletedBy: string | null;
             restaurantId: string;
-            translations: import("@prisma/client/runtime/library").JsonValue | null;
             sortOrder: number;
+            translations: import("@prisma/client/runtime/library").JsonValue | null;
         }[];
+        products: ({
+            category: {
+                id: string;
+                name: string;
+                description: string | null;
+                isActive: boolean;
+                createdAt: Date;
+                updatedAt: Date;
+                isDeleted: boolean;
+                deletedAt: Date | null;
+                deletedBy: string | null;
+                restaurantId: string;
+                sortOrder: number;
+                translations: import("@prisma/client/runtime/library").JsonValue | null;
+            };
+            branchProducts: {
+                id: string;
+                branchId: string;
+                productId: string;
+                isAvailable: boolean;
+                priceOverride: import("@prisma/client/runtime/library").Decimal | null;
+                isEnabled: boolean;
+            }[];
+        } & {
+            id: string;
+            name: string;
+            description: string | null;
+            createdAt: Date;
+            updatedAt: Date;
+            isDeleted: boolean;
+            deletedAt: Date | null;
+            deletedBy: string | null;
+            restaurantId: string;
+            translations: import("@prisma/client/runtime/library").JsonValue | null;
+            categoryId: string;
+            basePrice: import("@prisma/client/runtime/library").Decimal;
+            imageUrl: string | null;
+            imageCredit: import("@prisma/client/runtime/library").JsonValue | null;
+        })[];
     } & {
-        description: string | null;
-        name: string;
+        id: string;
         slug: string;
+        ownerId: string;
+        name: string;
+        description: string | null;
         logoUrl: string | null;
         defaultCurrency: string;
-        themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
-        id: string;
-        ownerId: string;
         creditBalance: number;
+        lastOrderNumber: number;
+        themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
         paymentConfig: import("@prisma/client/runtime/library").JsonValue | null;
         isActive: boolean;
         createdAt: Date;
@@ -139,9 +142,9 @@ export declare class BranchProductsService {
         };
         isCrossCurrency: boolean;
         categories: {
-            description: string | null;
-            name: string;
             id: string;
+            name: string;
+            description: string | null;
             isActive: boolean;
             createdAt: Date;
             updatedAt: Date;
@@ -149,8 +152,8 @@ export declare class BranchProductsService {
             deletedAt: Date | null;
             deletedBy: string | null;
             restaurantId: string;
-            translations: import("@prisma/client/runtime/library").JsonValue | null;
             sortOrder: number;
+            translations: import("@prisma/client/runtime/library").JsonValue | null;
         }[];
         items: {
             id: string;

@@ -4,6 +4,7 @@ import type { User, AuthResponse } from '@instant-qr/shared-types';
 import { queryClient } from '../lib/queryClient';
 import { useActiveStore } from './useActiveStore';
 import { forgetStaffPush } from '../hooks/useStaffPush';
+import { resetOwnerSocket } from '../lib/socket';
 
 interface AuthState {
   user: User | null;
@@ -22,8 +23,9 @@ export const useAuthStore = create<AuthState>()(
       isAuthenticated: false,
 
       setAuth: (data: AuthResponse) => {
-        // Clear previous user's query cache and active store
+        // Clear previous user's query cache, live connection and active store
         try {
+          resetOwnerSocket();
           queryClient.clear();
           useActiveStore.getState().resetActiveStore();
         } catch {
@@ -46,6 +48,7 @@ export const useAuthStore = create<AuthState>()(
         forgetStaffPush(get().token);
         // Wipe all cached data for previous session completely
         try {
+          resetOwnerSocket();
           queryClient.clear();
           useActiveStore.getState().resetActiveStore();
         } catch {

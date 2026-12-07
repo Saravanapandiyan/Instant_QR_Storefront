@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { IsOptional, IsString } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from '../auth/auth.service';
@@ -18,12 +19,18 @@ export class AdminRestaurantsQuery {
   planTier?: 'ALL' | 'FREE' | 'PAID';
 }
 
+/** Impersonation tokens last one hour, not the normal session length */
+const IMPERSONATION_TTL = '1h';
+
 @Injectable()
 export class AdminRestaurantsService {
+  private readonly logger = new Logger(AdminRestaurantsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly authService: AuthService,
     private readonly creditsService: CreditsService,
+    private readonly jwtService: JwtService,
   ) {}
 
   // 1. Get restaurants directory with search, status filtering, free/paid classification and tab counts
@@ -260,7 +267,7 @@ export class AdminRestaurantsService {
   }
 
   // 5. Super Admin: Impersonate Restaurant Owner (1-Click Launch)
-  async impersonateRestaurant(restaurantId: string) {
+  async impersonateRestaurant(restaurantId: string, adminUserId: string) {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { id: restaurantId },
       include: {
@@ -270,6 +277,7 @@ export class AdminRestaurantsService {
             name: true,
             email: true,
             role: true,
+            isDeleted: true,
           },
         },
       },
@@ -279,19 +287,30 @@ export class AdminRestaurantsService {
       throw new NotFoundException(`Restaurant ${restaurantId} not found`);
     }
 
-    if (!restaurant.owner) {
-      throw new NotFoundException(`Restaurant has no associated owner account`);
+    if (!restaurant.owner || restaurant.owner.isDeleted) {
+      throw new NotFoundException(`Restaurant has no active owner account`);
     }
 
-    const token = this.authService.generateToken(
-      restaurant.owner.id,
-      restaurant.owner.email,
-      restaurant.owner.role,
+    // Audit trail: who opened which restaurant as its owner, and when
+    this.logger.log(
+      `AUDIT impersonation admin=${adminUserId} restaurant=${restaurant.id} owner=${restaurant.owner.id} at=${new Date().toISOString()}`,
     );
 
+    const token = this.jwtService.sign(
+      {
+        sub: restaurant.owner.id,
+        email: restaurant.owner.email,
+        role: restaurant.owner.role,
+        impersonatedBy: adminUserId,
+      },
+      { expiresIn: IMPERSONATION_TTL },
+    );
+
+    const { isDeleted: _deleted, ...owner } = restaurant.owner;
     return {
       accessToken: token,
-      user: restaurant.owner,
+      expiresIn: 3600,
+      user: owner,
       restaurant: {
         id: restaurant.id,
         name: restaurant.name,

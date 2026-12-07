@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { PlacedOrder } from '../../api/ordersApi';
-import { fetchOrderDetails } from '../../api/ordersApi';
-import { notifyCustomerOrderReady } from '../../utils/customerAudio';
+import { ApiError, fetchOrderDetails } from '../../api/ordersApi';
+import { isOrderTooOld, notifyCustomerOrderReady } from '../../utils/customerAudio';
 import { getCustomerSocket } from '../../lib/socket';
 
 const STORAGE_KEY = 'iqr_customer_orders_v1';
@@ -38,16 +38,51 @@ function getStoredOrders(): StoredCustomerOrder[] {
   }
 }
 
+const MAX_STORED_ORDERS = 30;
+const PUSH_WATCH_PREFIX = 'iqr_push_watch_';
+
+/** Forget "push alert is set" flags of orders this device no longer keeps */
+function prunePushWatchKeys(orders: StoredCustomerOrder[]) {
+  try {
+    const keep = new Set(orders.map((o) => `${PUSH_WATCH_PREFIX}${o.id}`));
+    const stale: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key && key.startsWith(PUSH_WATCH_PREFIX) && !keep.has(key)) stale.push(key);
+    }
+    stale.forEach((key) => localStorage.removeItem(key));
+  } catch {
+    // storage unavailable
+  }
+}
+
 function persistOrders(orders: StoredCustomerOrder[]) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(orders.slice(0, 30)));
+    const kept = orders.slice(0, MAX_STORED_ORDERS);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(kept));
+    prunePushWatchKeys(kept);
   } catch (e) {
     console.error('Failed to persist customer orders', e);
   }
 }
 
+/** Open = still being handled, and placed within the last 12 hours (older ones are treated as closed) */
+function isOpenOrder(o: StoredCustomerOrder, now: number) {
+  const openStatus =
+    o.status === 'PENDING' || o.status === 'CONFIRMED' || o.status === 'PREPARING' || o.status === 'READY';
+  return openStatus && !isOrderTooOld(o.createdAt, now);
+}
+
 export function useCustomerOrders(branchSlug?: string) {
   const [orders, setOrders] = useState<StoredCustomerOrder[]>(() => getStoredOrders());
+  // Re-checked every minute, so an order crossing the 12-hour mark stops showing as open
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    prunePushWatchKeys(getStoredOrders());
+    const t = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(t);
+  }, []);
 
   // Save a newly placed order
   const savePlacedOrder = useCallback((placed: PlacedOrder) => {
@@ -111,21 +146,24 @@ export function useCustomerOrders(branchSlug?: string) {
     [],
   );
 
-  // Filter orders for current branch (if branchSlug provided)
+  // The order no longer exists on the server (404): stop tracking it
+  const forgetOrder = useCallback((orderId: string) => {
+    setOrders((prev) => {
+      if (!prev.some((o) => o.id === orderId)) return prev;
+      const updated = prev.filter((o) => o.id !== orderId);
+      persistOrders(updated);
+      return updated;
+    });
+  }, []);
+
+  // Orders of this branch only (exact slug; entries saved before slugs were stored still show)
   const branchOrders = branchSlug
-    ? orders.filter(
-        (o) =>
-          !o.branchSlug ||
-          o.branchSlug === branchSlug ||
-          o.branchSlug.includes(branchSlug) ||
-          branchSlug.includes(o.branchSlug),
-      )
+    ? orders.filter((o) => !o.branchSlug || o.branchSlug === branchSlug)
     : orders;
 
   // Every order still open (pending, confirmed, preparing or ready). Ready ones first, so the one to
   // collect is shown first; otherwise newest first (the stored list is newest first).
-  const isOpen = (o: StoredCustomerOrder) =>
-    o.status === 'PENDING' || o.status === 'CONFIRMED' || o.status === 'PREPARING' || o.status === 'READY';
+  const isOpen = (o: StoredCustomerOrder) => isOpenOrder(o, now);
   const activeOrders = [...branchOrders.filter(isOpen)].sort(
     (a, b) => Number(b.status === 'READY') - Number(a.status === 'READY'),
   );
@@ -150,6 +188,7 @@ export function useCustomerOrders(branchSlug?: string) {
           orderType: fresh.orderType,
           tableNumber: fresh.tableNumber,
           restaurantName: fresh.restaurant?.name,
+          createdAt: fresh.createdAt,
         });
       }
     };
@@ -158,7 +197,9 @@ export function useCustomerOrders(branchSlug?: string) {
       for (const id of ids) {
         fetchOrderDetails(id)
           .then(handleFreshOrder)
-          .catch(() => undefined);
+          .catch((err) => {
+            if (isMounted && err instanceof ApiError && err.status === 404) forgetOrder(id);
+          });
       }
     };
 
@@ -187,7 +228,7 @@ export function useCustomerOrders(branchSlug?: string) {
       workers?.removeEventListener('message', onWorkerMessage);
       ids.forEach((orderId) => socket.emit('leave:order', { orderId }));
     };
-  }, [watchedIds, updateOrderStatus]);
+  }, [watchedIds, updateOrderStatus, forgetOrder]);
 
   return {
     orders: branchOrders,
@@ -197,6 +238,7 @@ export function useCustomerOrders(branchSlug?: string) {
     readyOrders,
     savePlacedOrder,
     updateOrderStatus,
+    forgetOrder,
   };
 }
 

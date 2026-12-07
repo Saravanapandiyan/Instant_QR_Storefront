@@ -15,6 +15,7 @@ const auth_controller_1 = require("./auth.controller");
 const jwt_strategy_1 = require("./jwt.strategy");
 const jwt_auth_guard_1 = require("./guards/jwt-auth.guard");
 const super_admin_guard_1 = require("./guards/super-admin.guard");
+const secrets_1 = require("../common/config/secrets");
 let AuthModule = class AuthModule {
 };
 exports.AuthModule = AuthModule;
@@ -22,11 +23,13 @@ exports.AuthModule = AuthModule = __decorate([
     (0, common_1.Module)({
         imports: [
             passport_1.PassportModule.register({ defaultStrategy: 'jwt' }),
-            jwt_1.JwtModule.register({
-                secret: process.env.JWT_SECRET ?? 'instant-qr-dev-secret-key-change-in-production-2026',
-                signOptions: {
-                    expiresIn: process.env.JWT_EXPIRES_IN ?? '7d',
-                },
+            jwt_1.JwtModule.registerAsync({
+                useFactory: () => ({
+                    secret: (0, secrets_1.jwtSecret)(),
+                    signOptions: {
+                        expiresIn: process.env.JWT_EXPIRES_IN ?? '7d',
+                    },
+                }),
             }),
         ],
         controllers: [auth_controller_1.AuthController],

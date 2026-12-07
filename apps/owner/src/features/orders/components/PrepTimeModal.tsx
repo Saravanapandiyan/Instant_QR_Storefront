@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { ChefHat, Clock, Banknote, Smartphone, CheckCircle2 } from 'lucide-react';
 import { Button, Sheet } from '../../../components/ui';
 import type { Order } from '../api/ordersApi';
@@ -9,6 +9,7 @@ interface PrepTimeModalProps {
   isOpen: boolean;
   onClose: () => void;
   order: Order | null;
+  /** Must reject when accepting failed: the modal then stays open and shows the error */
   onConfirm: (orderId: string, prepTimeMinutes: number, paymentStatus?: string) => Promise<void>;
   isSubmitting: boolean;
 }
@@ -31,9 +32,15 @@ export const PrepTimeModal: React.FC<PrepTimeModalProps> = ({
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const handleSheetClose = useCallback(() => closeRef.current(), []);
+  const [error, setError] = useState<string | null>(null);
+  // A different order (or reopening) starts without the last error
+  useEffect(() => {
+    setError(null);
+  }, [order?.id, isOpen]);
   if (!isOpen || !order) return null;
 
   const isUpi = order.paymentMethod === 'UPI';
+  const isOnline = order.paymentMethod === 'STRIPE';
 
   const handleSelectPreset = (mins: number) => {
     setSelectedMinutes(mins);
@@ -52,7 +59,14 @@ export const PrepTimeModal: React.FC<PrepTimeModalProps> = ({
     const finalMinutes = isCustom
       ? Math.max(1, parseInt(customMinutes, 10) || 15)
       : selectedMinutes;
-    await onConfirm(order.id, finalMinutes, 'PAID');
+    setError(null);
+    try {
+      await onConfirm(order.id, finalMinutes, 'PAID');
+    } catch (err: any) {
+      // Keep the modal open so the order can be accepted again
+      setError(err?.message || 'Could not accept the order. Please try again.');
+      return;
+    }
     onClose();
   };
 
@@ -105,7 +119,7 @@ export const PrepTimeModal: React.FC<PrepTimeModalProps> = ({
           </div>
           <div className="flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400">
             {isUpi ? <Smartphone className="w-4 h-4 shrink-0" /> : <Banknote className="w-4 h-4 shrink-0" />}
-            <span className="font-semibold">{isUpi ? 'UPI' : 'Cash'}</span>
+            <span className="font-semibold">{isUpi ? 'UPI' : isOnline ? 'Online' : 'Cash'}</span>
             <span className="text-muted truncate">· paid on accept</span>
             <CheckCircle2 className="w-4 h-4 shrink-0 ml-auto" />
           </div>
@@ -171,6 +185,12 @@ export const PrepTimeModal: React.FC<PrepTimeModalProps> = ({
             </div>
           )}
         </div>
+
+        {error && (
+          <p role="alert" className="text-xs font-semibold text-danger bg-danger/10 border border-danger/20 rounded-xl px-3 py-2">
+            {error}
+          </p>
+        )}
 
         <p className="text-[11px] text-muted text-center">Accepting uses 1 order credit.</p>
       </div>

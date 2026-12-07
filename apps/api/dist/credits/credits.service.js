@@ -11,36 +11,49 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
+var CreditsService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CreditsService = void 0;
+exports.packAmounts = packAmounts;
+exports.sessionMatchesPack = sessionMatchesPack;
 const common_1 = require("@nestjs/common");
 const stripe_1 = __importDefault(require("stripe"));
 const prisma_service_1 = require("../prisma/prisma.service");
-let CreditsService = class CreditsService {
+const restaurant_access_service_1 = require("../common/access/restaurant-access.service");
+const stripe_secrets_util_1 = require("../admin/stripe-secrets.util");
+function packAmounts(pack) {
+    const out = {};
+    const inr = Math.round(Number(pack.priceInr || 0) * 100);
+    const usd = Math.round(Number(pack.priceUsd || 0) * 100);
+    if (Number.isFinite(inr) && inr > 0)
+        out.inr = inr;
+    if (Number.isFinite(usd) && usd > 0)
+        out.usd = usd;
+    return out;
+}
+function sessionMatchesPack(session, pack) {
+    if (session.payment_status !== 'paid')
+        return false;
+    const currency = String(session.currency || '').toLowerCase();
+    const expected = packAmounts(pack)[currency];
+    return Boolean(expected) && session.amount_total === expected;
+}
+let CreditsService = CreditsService_1 = class CreditsService {
     prisma;
-    constructor(prisma) {
+    access;
+    logger = new common_1.Logger(CreditsService_1.name);
+    constructor(prisma, access) {
         this.prisma = prisma;
+        this.access = access;
     }
     async verifyRestaurantAccess(restaurantId, userId) {
+        await this.access.assert(userId, restaurantId, 'member');
         const restaurant = await this.prisma.restaurant.findUnique({
             where: { id: restaurantId },
-            include: {
-                staffMembers: {
-                    where: { userId },
-                },
-            },
+            select: { id: true, name: true, creditBalance: true },
         });
-        if (!restaurant) {
-            throw new common_1.NotFoundException(`Restaurant with ID ${restaurantId} not found.`);
-        }
-        const isOwner = restaurant.ownerId === userId;
-        const isStaff = restaurant.staffMembers.length > 0;
-        if (!isOwner && !isStaff) {
-            const user = await this.prisma.user.findUnique({ where: { id: userId } });
-            if (user?.role !== 'SUPER_ADMIN') {
-                throw new common_1.ForbiddenException(`You do not have access to this restaurant's credit ledger.`);
-            }
-        }
+        if (!restaurant)
+            throw new common_1.NotFoundException('Restaurant not found');
         return restaurant;
     }
     async getBalance(restaurantId, userId) {
@@ -94,21 +107,25 @@ let CreditsService = class CreditsService {
             totalPages: Math.ceil(total / take),
         };
     }
-    async getStripeClient() {
+    async loadStripeConfig() {
         const setting = await this.prisma.platformSetting.findUnique({
             where: { key: 'STRIPE_CONFIG' },
         });
-        const config = setting?.value;
+        const value = setting?.value;
+        return value ? (0, stripe_secrets_util_1.openStripeSecrets)(value) : null;
+    }
+    async getStripeClient() {
+        const config = await this.loadStripeConfig();
         if (!config || !config.isActive) {
-            throw new common_1.BadRequestException('Stripe payment gateway is currently disabled. Please contact the platform administrator to enable online payments.');
+            throw new common_1.BadRequestException('Online payments are turned off. Please contact support.');
         }
         const mode = config.mode === 'live' ? 'live' : 'test';
-        const activeSecretKey = mode === 'live' ? config.liveSecretKey : config.testSecretKey;
-        if (!activeSecretKey || activeSecretKey.trim() === '') {
-            throw new common_1.BadRequestException(`Stripe ${mode.toUpperCase()} Secret Key is not configured in Admin Panel. Please configure keys under Platform Configuration > Stripe Gateway.`);
+        const activeSecretKey = String((mode === 'live' ? config.liveSecretKey : config.testSecretKey) || '').trim();
+        if (!activeSecretKey) {
+            throw new common_1.BadRequestException('Online payments are not set up yet. Please contact support.');
         }
         try {
-            const stripe = new stripe_1.default(activeSecretKey.trim(), {
+            const stripe = new stripe_1.default(activeSecretKey, {
                 apiVersion: '2023-10-16',
             });
             return {
@@ -116,45 +133,64 @@ let CreditsService = class CreditsService {
                 config: {
                     mode,
                     defaultCurrency: config.defaultCurrency || 'INR',
-                    isActive: config.isActive,
+                    isActive: Boolean(config.isActive),
+                    webhookSecret: String((mode === 'live' ? config.liveWebhookSecret : config.testWebhookSecret) || '').trim(),
                 },
             };
         }
-        catch (err) {
-            throw new common_1.BadRequestException(`Failed to initialize Stripe client: ${err.message}`);
+        catch {
+            throw new common_1.BadRequestException('Online payments are not available right now. Please try again later.');
         }
     }
-    async createStripeCheckoutSession(dto, userId, rawOrigin) {
+    resolveReturnUrl(returnUrl, origin) {
+        const base = (origin && /^https?:\/\//i.test(origin) ? origin : 'http://localhost:5173').replace(/\/+$/, '');
+        if (returnUrl && origin) {
+            try {
+                const url = new URL(returnUrl);
+                if (url.origin === origin.replace(/\/+$/, '')) {
+                    url.search = '';
+                    url.hash = '';
+                    return url.toString();
+                }
+            }
+            catch {
+            }
+        }
+        return `${base}/owner/billing`;
+    }
+    async createStripeCheckoutSession(dto, userId, returnUrl) {
         const restaurant = await this.verifyRestaurantAccess(dto.restaurantId, userId);
         const pack = await this.prisma.pack.findUnique({
             where: { id: dto.packId },
         });
         if (!pack || !pack.isActive) {
-            throw new common_1.BadRequestException('Selected credit pack is not available for purchase.');
+            throw new common_1.BadRequestException('This credit pack is not available.');
+        }
+        const amounts = packAmounts(pack);
+        const allowed = Object.keys(amounts);
+        if (allowed.length === 0) {
+            throw new common_1.BadRequestException('This credit pack cannot be bought online.');
         }
         const { stripe, config } = await this.getStripeClient();
-        const brandingSetting = await this.prisma.platformSetting.findUnique({
-            where: { key: 'SITE_BRANDING' },
-        });
-        const brandingCurrency = brandingSetting?.value?.defaultCurrency;
-        const targetCurrency = (dto.currency ||
-            brandingCurrency ||
-            config.defaultCurrency ||
-            'INR').toLowerCase();
-        let unitAmount;
-        if (targetCurrency === 'usd') {
-            unitAmount = Math.round(Number(pack.priceUsd || pack.priceInr) * 100);
+        let targetCurrency;
+        if (dto.currency) {
+            targetCurrency = dto.currency.toLowerCase();
+            if (!allowed.includes(targetCurrency)) {
+                throw new common_1.BadRequestException('This pack cannot be paid in that currency.');
+            }
         }
         else {
-            unitAmount = Math.round(Number(pack.priceInr || pack.priceUsd) * 100);
+            const brandingSetting = await this.prisma.platformSetting.findUnique({
+                where: { key: 'SITE_BRANDING' },
+            });
+            const preferred = String(brandingSetting?.value?.defaultCurrency || config.defaultCurrency || 'INR').toLowerCase();
+            targetCurrency = allowed.includes(preferred) ? preferred : allowed[0];
         }
-        if (unitAmount <= 0) {
-            throw new common_1.BadRequestException('Pack price must be greater than zero for card checkout.');
-        }
+        const unitAmount = amounts[targetCurrency];
         const totalCredits = pack.ordersCount + (pack.bonusCredits || 0);
-        const origin = (rawOrigin || 'http://localhost:5173').replace(/\/+$/, '');
+        const sep = returnUrl.includes('?') ? '&' : '?';
         try {
-            const user = await this.prisma.user.findUnique({ where: { id: userId } });
+            const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
             const session = await stripe.checkout.sessions.create({
                 line_items: [
                     {
@@ -170,8 +206,8 @@ let CreditsService = class CreditsService {
                     },
                 ],
                 mode: 'payment',
-                success_url: `${origin}/billing?session_id={CHECKOUT_SESSION_ID}&success=true`,
-                cancel_url: `${origin}/billing?canceled=true`,
+                success_url: `${returnUrl}${sep}session_id={CHECKOUT_SESSION_ID}&success=true`,
+                cancel_url: `${returnUrl}${sep}canceled=true`,
                 client_reference_id: restaurant.id,
                 customer_email: user?.email || undefined,
                 metadata: {
@@ -188,7 +224,7 @@ let CreditsService = class CreditsService {
                 },
             });
             if (!session.url) {
-                throw new common_1.BadRequestException('Stripe failed to return a checkout redirect URL.');
+                throw new Error('No checkout URL');
             }
             return {
                 checkoutUrl: session.url,
@@ -196,7 +232,8 @@ let CreditsService = class CreditsService {
             };
         }
         catch (err) {
-            throw new common_1.BadRequestException(err.message || 'Failed to create Stripe Checkout session.');
+            this.logger.warn(`Stripe checkout failed: ${err?.type || err?.name || 'error'} ${err?.code || ''}`.trim());
+            throw new common_1.BadRequestException('Could not start the payment. Please try again.');
         }
     }
     async verifyAndFulfillStripeSession(sessionId, userId) {
@@ -208,28 +245,81 @@ let CreditsService = class CreditsService {
         try {
             session = await stripe.checkout.sessions.retrieve(sessionId.trim());
         }
-        catch (err) {
-            throw new common_1.BadRequestException(`Unable to retrieve Stripe session: ${err.message}`);
-        }
-        if (session.payment_status !== 'paid') {
-            throw new common_1.BadRequestException(`Payment has not been completed. Status: ${session.payment_status}`);
+        catch {
+            throw new common_1.BadRequestException('This payment could not be found.');
         }
         const restaurantId = session.metadata?.restaurantId || session.client_reference_id;
         if (!restaurantId) {
-            throw new common_1.BadRequestException('Missing restaurant reference in Stripe session.');
+            throw new common_1.BadRequestException('This payment is not linked to a restaurant.');
         }
-        const restaurant = await this.verifyRestaurantAccess(restaurantId, userId);
-        const totalCredits = Number(session.metadata?.totalCredits || 0);
-        const packName = session.metadata?.packName || 'Order Credit Pack';
+        await this.verifyRestaurantAccess(restaurantId, userId);
+        return this.fulfilSession(session);
+    }
+    async handleStripeWebhook(rawBody, signature) {
+        const { stripe, config } = await this.getStripeClient();
+        if (!config.webhookSecret) {
+            this.logger.warn('Stripe webhook received but no webhook signing secret is set');
+            throw new common_1.BadRequestException('Webhook is not set up');
+        }
+        let event;
+        try {
+            event = stripe.webhooks.constructEvent(rawBody, signature, config.webhookSecret);
+        }
+        catch {
+            throw new common_1.BadRequestException('Invalid signature');
+        }
+        if (Boolean(event.livemode) !== (config.mode === 'live')) {
+            return { received: true, ignored: true };
+        }
+        if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
+            const session = event.data.object;
+            if (session.payment_status === 'paid') {
+                try {
+                    await this.fulfilSession(session);
+                }
+                catch (err) {
+                    if (err instanceof common_1.BadRequestException || err instanceof common_1.NotFoundException) {
+                        this.logger.warn(`Stripe session ${session.id} not fulfilled: ${err.message}`);
+                        return { received: true, fulfilled: false };
+                    }
+                    throw err;
+                }
+            }
+        }
+        return { received: true };
+    }
+    async fulfilSession(session) {
+        if (session.payment_status !== 'paid') {
+            throw new common_1.BadRequestException('Payment has not been completed.');
+        }
+        const restaurantId = session.metadata?.restaurantId || session.client_reference_id;
+        const packId = session.metadata?.packId;
+        if (!restaurantId || !packId) {
+            throw new common_1.BadRequestException('This payment is not linked to a credit pack.');
+        }
+        const [restaurant, pack] = await Promise.all([
+            this.prisma.restaurant.findUnique({ where: { id: restaurantId }, select: { id: true } }),
+            this.prisma.pack.findUnique({ where: { id: packId } }),
+        ]);
+        if (!restaurant)
+            throw new common_1.NotFoundException('Restaurant not found');
+        if (!pack)
+            throw new common_1.BadRequestException('This payment is not linked to a credit pack.');
+        if (!sessionMatchesPack(session, pack)) {
+            this.logger.warn(`Stripe session ${session.id}: paid ${session.amount_total} ${session.currency} does not match pack ${pack.id}`);
+            throw new common_1.BadRequestException('This payment does not match the pack price. Please contact support.');
+        }
+        const totalCredits = pack.ordersCount + (pack.bonusCredits || 0);
+        const packName = pack.name || 'Order Credit Pack';
         if (totalCredits <= 0) {
-            throw new common_1.BadRequestException('Invalid credit amount in session metadata.');
+            throw new common_1.BadRequestException('This pack has no credits.');
         }
+        const idempotencyKey = `STRIPE_SESSION:${session.id}`;
         return this.prisma.$transaction(async (tx) => {
             await tx.$executeRaw `SELECT pg_advisory_xact_lock(hashtext(${session.id}))`;
             const existing = await tx.creditLedger.findFirst({
                 where: {
-                    restaurantId: restaurant.id,
-                    refId: session.id,
+                    OR: [{ idempotencyKey }, { restaurantId: restaurant.id, refId: session.id }],
                 },
             });
             if (existing) {
@@ -259,6 +349,7 @@ let CreditsService = class CreditsService {
                     delta: totalCredits,
                     reason: 'PACK_PURCHASE',
                     refId: session.id,
+                    idempotencyKey,
                     balanceAfter: updatedRest.creditBalance,
                 },
             });
@@ -274,11 +365,8 @@ let CreditsService = class CreditsService {
             };
         });
     }
-    async purchasePack(dto, userId, rawOrigin) {
-        return this.createStripeCheckoutSession({
-            restaurantId: dto.restaurantId,
-            packId: dto.packId,
-        }, userId, rawOrigin);
+    async purchasePack(dto, userId, returnUrl) {
+        return this.createStripeCheckoutSession({ restaurantId: dto.restaurantId, packId: dto.packId, currency: dto.currency }, userId, returnUrl);
     }
     async adjustCredits(dto, adminUserId) {
         const restaurant = await this.prisma.restaurant.findUnique({
@@ -320,8 +408,9 @@ let CreditsService = class CreditsService {
     }
 };
 exports.CreditsService = CreditsService;
-exports.CreditsService = CreditsService = __decorate([
+exports.CreditsService = CreditsService = CreditsService_1 = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [prisma_service_1.PrismaService])
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService,
+        restaurant_access_service_1.RestaurantAccessService])
 ], CreditsService);
 //# sourceMappingURL=credits.service.js.map

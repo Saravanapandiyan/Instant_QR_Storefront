@@ -25,12 +25,21 @@
         for (var i = 0; i < names.length; i++) caches.delete(names[i]);
       });
     }
-    // Fail-safe: if customer SPA was served on /admin or /owner, force immediate clean reload
+    // Fail-safe: if customer SPA was served on /admin or /owner, reload once to reach the right app.
+    // One shot per tab (sessionStorage flag), so a server that keeps serving this page cannot loop.
     (function() {
       var p = window.location.pathname;
-      if (p.startsWith('/admin') || p.startsWith('/owner')) {
-        window.location.reload();
-      }
+      var key = 'iqr_wrong_app_reload';
+      try {
+        if (p.indexOf('/admin') === 0 || p.indexOf('/owner') === 0) {
+          if (!sessionStorage.getItem(key)) {
+            sessionStorage.setItem(key, '1');
+            window.location.reload();
+          }
+        } else {
+          sessionStorage.removeItem(key);
+        }
+      } catch (e) {}
     })();
   </script>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />

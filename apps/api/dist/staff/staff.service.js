@@ -47,77 +47,114 @@ const role_presets_1 = require("./role-presets");
 const common_1 = require("@nestjs/common");
 const bcrypt = __importStar(require("bcrypt"));
 const prisma_service_1 = require("../prisma/prisma.service");
+const restaurant_access_service_1 = require("../common/access/restaurant-access.service");
+const pin_util_1 = require("./pin.util");
+const USER_FIELDS = {
+    id: true,
+    name: true,
+    email: true,
+    phone: true,
+    countryCode: true,
+    role: true,
+};
+function toPublicStaff(row) {
+    const { pinCode, ...rest } = row;
+    return { ...rest, hasPin: Boolean(pinCode) };
+}
+function withinOwn(wanted, own) {
+    for (const [module, actions] of Object.entries(wanted || {})) {
+        if (!actions || typeof actions !== 'object')
+            continue;
+        for (const [action, on] of Object.entries(actions)) {
+            if (on === true && own?.[module]?.[action] !== true)
+                return false;
+        }
+    }
+    return true;
+}
 let StaffService = class StaffService {
     prisma;
-    constructor(prisma) {
+    access;
+    constructor(prisma, access) {
         this.prisma = prisma;
+        this.access = access;
     }
-    async checkRestaurantAuthority(restaurantId, rawUserId) {
-        const userId = typeof rawUserId === 'object' && rawUserId !== null ? rawUserId.id : String(rawUserId);
-        const restaurant = await this.prisma.restaurant.findUnique({
-            where: { id: restaurantId },
-        });
-        if (!restaurant) {
-            throw new common_1.NotFoundException('Restaurant not found');
-        }
-        if (restaurant.ownerId === userId) {
-            return { isOwner: true, restaurant };
-        }
-        const staff = await this.prisma.staffMember.findUnique({
-            where: {
-                restaurantId_userId: {
-                    restaurantId,
-                    userId,
-                },
+    userId(raw) {
+        return typeof raw === 'object' && raw !== null ? raw.id : String(raw);
+    }
+    async isOwnersOwnStaffAccount(userId, ownerId) {
+        const user = await this.prisma.user.findUnique({
+            where: { id: userId },
+            select: {
+                role: true,
+                isPlatformAdmin: true,
+                isDeleted: true,
+                staffProfiles: { select: { restaurant: { select: { ownerId: true } } } },
             },
         });
-        if (!staff || !staff.isActive) {
-            throw new common_1.ForbiddenException('Access denied. You do not have permissions for this restaurant.');
-        }
-        const permissions = staff.permissions;
-        if (!permissions?.staff?.view) {
-            throw new common_1.ForbiddenException('Access denied. You do not have permission to view staff.');
-        }
-        return { isOwner: false, staff, restaurant };
+        if (!user || user.isDeleted)
+            return false;
+        if (user.role === 'SUPER_ADMIN' || user.isPlatformAdmin)
+            return false;
+        const owns = await this.prisma.restaurant.count({ where: { ownerId: userId } });
+        if (owns > 0)
+            return false;
+        return user.staffProfiles.every((sp) => sp.restaurant.ownerId === ownerId);
     }
-    async findByRestaurant(restaurantId, currentUserId) {
-        await this.checkRestaurantAuthority(restaurantId, currentUserId);
-        const staffMembers = await this.prisma.staffMember.findMany({
-            where: { restaurantId },
-            include: {
-                user: {
-                    select: {
-                        id: true,
-                        name: true,
-                        email: true,
-                        phone: true,
-                        countryCode: true,
-                        role: true,
-                    },
-                },
-            },
-            orderBy: { createdAt: 'desc' },
-        });
-        return staffMembers;
-    }
-    async create(restaurantId, dto, currentUserId) {
-        const authority = await this.checkRestaurantAuthority(restaurantId, currentUserId);
-        if (!authority.isOwner) {
-            const permissions = authority.staff?.permissions;
-            if (!permissions?.staff?.manage) {
-                throw new common_1.ForbiddenException('You do not have permission to create staff members.');
+    checkManagerLimits(actor, actorId, targetUserId, permissions, branches) {
+        if (actor.isOwner || actor.isSuperAdmin)
+            return;
+        if (targetUserId && targetUserId === actorId) {
+            throw new common_1.ForbiddenException('Ask the restaurant owner to change your own access.');
+        }
+        if (permissions && !withinOwn(permissions, actor.permissions || {})) {
+            throw new common_1.ForbiddenException('You can only give permissions you have yourself.');
+        }
+        if (branches && actor.branches !== 'ALL') {
+            const wantsAll = branches.length === 0 || branches.includes('ALL');
+            if (wantsAll || branches.some((b) => !actor.branches.includes(b))) {
+                throw new common_1.ForbiddenException('You can only assign outlets you work at yourself.');
             }
         }
+    }
+    async checkBranches(restaurantId, branches) {
+        if (!branches)
+            return;
+        const ids = branches.filter((b) => b !== 'ALL');
+        if (!ids.length)
+            return;
+        const found = await this.prisma.branch.count({ where: { id: { in: ids }, restaurantId, isDeleted: false } });
+        if (found !== new Set(ids).size)
+            throw new common_1.BadRequestException('One of the chosen outlets does not belong to this restaurant');
+    }
+    async findByRestaurant(restaurantId, currentUserId) {
+        await this.access.assert(this.userId(currentUserId), restaurantId, 'staff.view');
+        const staffMembers = await this.prisma.staffMember.findMany({
+            where: { restaurantId },
+            include: { user: { select: USER_FIELDS } },
+            orderBy: { createdAt: 'desc' },
+        });
+        return staffMembers.map(toPublicStaff);
+    }
+    async create(restaurantId, dto, currentUserId) {
+        const actorId = this.userId(currentUserId);
+        const actor = await this.access.assert(actorId, restaurantId, 'staff.manage');
+        const permissions = dto.permissions ?? (0, role_presets_1.permissionsForRole)(dto.role);
+        const branches = dto.assignedBranches?.length ? dto.assignedBranches : ['ALL'];
+        this.checkManagerLimits(actor, actorId, null, permissions, branches);
+        await this.checkBranches(restaurantId, branches);
         const email = dto.email.toLowerCase().trim();
         let user = await this.prisma.user.findUnique({ where: { email } });
         if (!user) {
-            const password = dto.password || 'Staff@1234';
-            const passwordHash = await bcrypt.hash(password, 10);
+            const password = (dto.password || '').trim();
+            if (password.length < 8) {
+                throw new common_1.BadRequestException('Set a password of at least 8 characters for the new staff member');
+            }
             user = await this.prisma.user.create({
                 data: {
                     email,
                     name: dto.name.trim(),
-                    passwordHash,
+                    passwordHash: await bcrypt.hash(password, 10),
                     phone: dto.phone?.trim() || null,
                     countryCode: dto.countryCode?.trim() || '+91',
                     role: 'STAFF',
@@ -126,15 +163,13 @@ let StaffService = class StaffService {
         }
         else {
             const existing = await this.prisma.staffMember.findUnique({
-                where: {
-                    restaurantId_userId: {
-                        restaurantId,
-                        userId: user.id,
-                    },
-                },
+                where: { restaurantId_userId: { restaurantId, userId: user.id } },
             });
             if (existing) {
                 throw new common_1.ConflictException('This user is already a team member for this restaurant');
+            }
+            if (!(await this.isOwnersOwnStaffAccount(user.id, actor.ownerId))) {
+                throw new common_1.ConflictException('This email already belongs to another InstaDine account. Use a different email for this staff member.');
             }
             if (dto.name || dto.phone) {
                 await this.prisma.user.update({
@@ -147,52 +182,37 @@ let StaffService = class StaffService {
                 });
             }
         }
+        const pin = dto.pinCode?.trim();
         const staffMember = await this.prisma.staffMember.create({
             data: {
                 restaurantId,
                 userId: user.id,
                 role: dto.role,
-                assignedBranches: dto.assignedBranches || ['ALL'],
-                permissions: dto.permissions ?? (0, role_presets_1.permissionsForRole)(dto.role),
-                pinCode: dto.pinCode?.trim() || null,
+                assignedBranches: branches,
+                permissions,
+                pinCode: pin ? await (0, pin_util_1.hashPin)(pin) : null,
                 isActive: true,
             },
-            include: {
-                user: {
-                    select: {
-                        id: true,
-                        name: true,
-                        email: true,
-                        phone: true,
-                        countryCode: true,
-                        role: true,
-                    },
-                },
-            },
+            include: { user: { select: USER_FIELDS } },
         });
-        return staffMember;
+        return toPublicStaff(staffMember);
     }
     async update(id, dto, currentUserId) {
-        const staff = await this.prisma.staffMember.findUnique({
-            where: { id },
-            include: { restaurant: true },
-        });
+        const staff = await this.prisma.staffMember.findUnique({ where: { id } });
         if (!staff) {
             throw new common_1.NotFoundException('Staff member not found');
         }
-        const authority = await this.checkRestaurantAuthority(staff.restaurantId, currentUserId);
-        if (!authority.isOwner) {
-            const permissions = authority.staff?.permissions;
-            if (!permissions?.staff?.manage) {
-                throw new common_1.ForbiddenException('You do not have permission to update staff members.');
-            }
+        const actorId = this.userId(currentUserId);
+        const actor = await this.access.assert(actorId, staff.restaurantId, 'staff.manage');
+        const nextPermissions = dto.permissions ?? (dto.role ? (0, role_presets_1.permissionsForRole)(dto.role) : undefined);
+        this.checkManagerLimits(actor, actorId, staff.userId, nextPermissions, dto.assignedBranches);
+        await this.checkBranches(staff.restaurantId, dto.assignedBranches);
+        const newPassword = typeof dto.password === 'string' ? dto.password.trim() : '';
+        const changesLogin = Boolean(dto.email) || newPassword.length > 0;
+        if (changesLogin && !(await this.isOwnersOwnStaffAccount(staff.userId, actor.ownerId))) {
+            throw new common_1.ForbiddenException('This person also uses InstaDine elsewhere, so only they can change their email or password.');
         }
-        const hasPasswordUpdate = typeof dto.password === 'string' && dto.password.trim().length >= 6;
-        if (dto.name ||
-            dto.phone !== undefined ||
-            dto.countryCode !== undefined ||
-            dto.email ||
-            hasPasswordUpdate) {
+        if (dto.name || dto.phone !== undefined || dto.countryCode !== undefined || changesLogin) {
             const userUpdateData = {};
             if (dto.name)
                 userUpdateData.name = dto.name.trim();
@@ -208,90 +228,56 @@ let StaffService = class StaffService {
                 }
                 userUpdateData.email = emailLower;
             }
-            if (hasPasswordUpdate) {
-                userUpdateData.passwordHash = await bcrypt.hash(dto.password.trim(), 10);
+            if (newPassword) {
+                userUpdateData.passwordHash = await bcrypt.hash(newPassword, 10);
             }
-            await this.prisma.user.update({
-                where: { id: staff.userId },
-                data: userUpdateData,
-            });
+            await this.prisma.user.update({ where: { id: staff.userId }, data: userUpdateData });
         }
+        const pin = dto.pinCode?.trim();
         const updated = await this.prisma.staffMember.update({
             where: { id },
             data: {
                 ...(dto.role ? { role: dto.role } : {}),
                 ...(dto.assignedBranches ? { assignedBranches: dto.assignedBranches } : {}),
-                ...(dto.permissions
-                    ? { permissions: dto.permissions }
-                    : dto.role
-                        ? { permissions: (0, role_presets_1.permissionsForRole)(dto.role) }
-                        : {}),
+                ...(nextPermissions ? { permissions: nextPermissions } : {}),
                 ...(dto.isActive !== undefined ? { isActive: dto.isActive } : {}),
-                ...(dto.pinCode !== undefined ? { pinCode: dto.pinCode?.trim() || null } : {}),
+                ...(dto.clearPin ? { pinCode: null } : pin ? { pinCode: await (0, pin_util_1.hashPin)(pin) } : {}),
             },
-            include: {
-                user: {
-                    select: {
-                        id: true,
-                        name: true,
-                        email: true,
-                        phone: true,
-                        countryCode: true,
-                        role: true,
-                    },
-                },
-            },
+            include: { user: { select: USER_FIELDS } },
         });
-        return updated;
+        return toPublicStaff(updated);
     }
     async toggleActive(id, currentUserId) {
-        const staff = await this.prisma.staffMember.findUnique({
-            where: { id },
-        });
+        const staff = await this.prisma.staffMember.findUnique({ where: { id } });
         if (!staff) {
             throw new common_1.NotFoundException('Staff member not found');
         }
-        await this.checkRestaurantAuthority(staff.restaurantId, currentUserId);
-        return this.prisma.staffMember.update({
+        const actorId = this.userId(currentUserId);
+        const actor = await this.access.assert(actorId, staff.restaurantId, 'staff.manage');
+        this.checkManagerLimits(actor, actorId, staff.userId);
+        const updated = await this.prisma.staffMember.update({
             where: { id },
             data: { isActive: !staff.isActive },
-            include: {
-                user: {
-                    select: {
-                        id: true,
-                        name: true,
-                        email: true,
-                        phone: true,
-                        countryCode: true,
-                        role: true,
-                    },
-                },
-            },
+            include: { user: { select: USER_FIELDS } },
         });
+        return toPublicStaff(updated);
     }
     async remove(id, currentUserId) {
-        const staff = await this.prisma.staffMember.findUnique({
-            where: { id },
-        });
+        const staff = await this.prisma.staffMember.findUnique({ where: { id } });
         if (!staff) {
             throw new common_1.NotFoundException('Staff member not found');
         }
-        const authority = await this.checkRestaurantAuthority(staff.restaurantId, currentUserId);
-        if (!authority.isOwner) {
-            const permissions = authority.staff?.permissions;
-            if (!permissions?.staff?.manage) {
-                throw new common_1.ForbiddenException('You do not have permission to delete staff members.');
-            }
-        }
-        await this.prisma.staffMember.delete({
-            where: { id },
-        });
+        const actorId = this.userId(currentUserId);
+        const actor = await this.access.assert(actorId, staff.restaurantId, 'staff.manage');
+        this.checkManagerLimits(actor, actorId, staff.userId);
+        await this.prisma.staffMember.delete({ where: { id } });
         return { message: 'Staff member removed successfully' };
     }
 };
 exports.StaffService = StaffService;
 exports.StaffService = StaffService = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [prisma_service_1.PrismaService])
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService,
+        restaurant_access_service_1.RestaurantAccessService])
 ], StaffService);
 //# sourceMappingURL=staff.service.js.map

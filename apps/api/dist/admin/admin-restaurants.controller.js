@@ -14,6 +14,7 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AdminRestaurantsController = void 0;
 const common_1 = require("@nestjs/common");
+const adjust_credits_dto_1 = require("./dto/adjust-credits.dto");
 const swagger_1 = require("@nestjs/swagger");
 const jwt_auth_guard_1 = require("../auth/guards/jwt-auth.guard");
 const super_admin_guard_1 = require("../auth/guards/super-admin.guard");
@@ -35,8 +36,8 @@ let AdminRestaurantsController = class AdminRestaurantsController {
     adjustRestaurantCredits(id, body, req) {
         return this.restaurantsService.adjustRestaurantCredits(id, body.delta, body.reason, body.notes, req.user.id);
     }
-    impersonateRestaurant(id) {
-        return this.restaurantsService.impersonateRestaurant(id);
+    impersonateRestaurant(id, req) {
+        return this.restaurantsService.impersonateRestaurant(id, req.user.id);
     }
 };
 exports.AdminRestaurantsController = AdminRestaurantsController;
@@ -76,15 +77,16 @@ __decorate([
     __param(1, (0, common_1.Body)()),
     __param(2, (0, common_1.Request)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, Object, Object]),
+    __metadata("design:paramtypes", [String, adjust_credits_dto_1.AdjustCreditsDto, Object]),
     __metadata("design:returntype", void 0)
 ], AdminRestaurantsController.prototype, "adjustRestaurantCredits", null);
 __decorate([
     (0, common_1.Post)(':id/impersonate'),
     (0, swagger_1.ApiOperation)({ summary: 'Super Admin: Impersonate restaurant owner' }),
     __param(0, (0, common_1.Param)('id')),
+    __param(1, (0, common_1.Request)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String]),
+    __metadata("design:paramtypes", [String, Object]),
     __metadata("design:returntype", void 0)
 ], AdminRestaurantsController.prototype, "impersonateRestaurant", null);
 exports.AdminRestaurantsController = AdminRestaurantsController = __decorate([

@@ -28,11 +28,12 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
   const { matrix, isLoading, isError, error, refetch, updateOverride } =
     useRestaurantMatrix(restaurantId);
   const { formatPrice } = useCurrencyStore();
-  const { can } = usePermissions();
+  const { can, isBranchAllowed } = usePermissions();
   // The outlet chosen in the top bar: 'ALL' or one outlet
   const { branchId: scopeBranchId } = useScope();
 
   const canToggleStock = can('menu', 'toggleStock');
+  // Outlet price: an outlet-level change, allowed at the outlets this person may use
   const canEditPrice = can('menu', 'edit');
   const canCreateBranch = can('branches', 'create');
 
@@ -78,7 +79,8 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
     );
   }
 
-  const branches = matrix?.branches || [];
+  // Staff limited to some outlets only see (and change) their own outlets' columns
+  const branches = (matrix?.branches || []).filter((b: any) => isBranchAllowed(b.id));
   const categories = matrix?.categories || [];
   const products = matrix?.products || [];
   const brandCurrency = matrix?.defaultCurrency || 'INR';

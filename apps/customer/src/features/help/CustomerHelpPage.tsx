@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { API_BASE } from '../../lib/apiBase';
+import { sanitizeHtml } from '../../lib/sanitize';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Search,
@@ -68,7 +70,7 @@ export const CustomerHelpPage: React.FC = () => {
     }
 
     // 2. Load customer help articles
-    fetch('/api/v1/help?audience=CUSTOMER')
+    fetch(`${API_BASE}/help?audience=CUSTOMER`)
       .then((res) => res.json())
       .then((data) => {
         if (isMounted && Array.isArray(data)) {
@@ -450,7 +452,7 @@ export const CustomerHelpPage: React.FC = () => {
 
                     {/* Rich Content Body (Summernote standard rendering) */}
                     <div
-                      dangerouslySetInnerHTML={{ __html: activeArticle.content }}
+                      dangerouslySetInnerHTML={{ __html: sanitizeHtml(activeArticle.content) }}
                       className="rich-text-rendered"
                     />
 

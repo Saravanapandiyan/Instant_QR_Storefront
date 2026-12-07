@@ -30,16 +30,16 @@ let ProductsController = class ProductsController {
     create(user, createProductDto, file) {
         return this.productsService.create(createProductDto, file, user.id);
     }
-    findAllByRestaurant(restaurantId, categoryId, search, page, limit) {
-        return this.productsService.findAllByRestaurant(restaurantId, {
+    findAllByRestaurant(user, restaurantId, categoryId, search, page, limit) {
+        return this.productsService.findAllByRestaurant(user.id, restaurantId, {
             categoryId,
             search,
             page,
             limit,
         });
     }
-    findOne(id) {
-        return this.productsService.findOne(id);
+    findOne(id, user) {
+        return this.productsService.findOneFor(user.id, id);
     }
     update(id, updateProductDto, user, file) {
         return this.productsService.update(id, updateProductDto, file, user.id);
@@ -53,7 +53,7 @@ __decorate([
     (0, common_1.Post)(),
     (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, swagger_1.ApiBearerAuth)(),
-    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('image')),
+    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('image', { limits: { fileSize: 5 * 1024 * 1024, files: 1 } })),
     (0, swagger_1.ApiConsumes)('multipart/form-data'),
     (0, swagger_1.ApiOperation)({ summary: 'Create a new food item with optional image upload' }),
     (0, swagger_1.ApiBody)({
@@ -81,6 +81,8 @@ __decorate([
 ], ProductsController.prototype, "create", null);
 __decorate([
     (0, common_1.Get)('restaurant/:restaurantId'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, swagger_1.ApiBearerAuth)(),
     (0, swagger_1.ApiOperation)({ summary: 'Get all dishes for a restaurant with search & filters' }),
     (0, swagger_1.ApiQuery)({ name: 'categoryId', required: false, type: String }),
     (0, swagger_1.ApiQuery)({ name: 'search', required: false, type: String }),
@@ -88,13 +90,14 @@ __decorate([
     (0, swagger_1.ApiQuery)({ name: 'page', required: false, type: Number }),
     (0, swagger_1.ApiQuery)({ name: 'limit', required: false, type: Number }),
     (0, swagger_1.ApiResponse)({ status: 200, description: 'List of products' }),
-    __param(0, (0, common_1.Param)('restaurantId')),
-    __param(1, (0, common_1.Query)('categoryId')),
-    __param(2, (0, common_1.Query)('search')),
-    __param(3, (0, common_1.Query)('page')),
-    __param(4, (0, common_1.Query)('limit')),
+    __param(0, (0, current_user_decorator_1.CurrentUser)()),
+    __param(1, (0, common_1.Param)('restaurantId')),
+    __param(2, (0, common_1.Query)('categoryId')),
+    __param(3, (0, common_1.Query)('search')),
+    __param(4, (0, common_1.Query)('page')),
+    __param(5, (0, common_1.Query)('limit')),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, String, String, Number, Number]),
+    __metadata("design:paramtypes", [Object, String, String, String, Number, Number]),
     __metadata("design:returntype", void 0)
 ], ProductsController.prototype, "findAllByRestaurant", null);
 __decorate([
@@ -104,15 +107,16 @@ __decorate([
     (0, swagger_1.ApiOperation)({ summary: 'Get product details by ID' }),
     (0, swagger_1.ApiResponse)({ status: 200, description: 'Product found' }),
     __param(0, (0, common_1.Param)('id')),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String]),
+    __metadata("design:paramtypes", [String, Object]),
     __metadata("design:returntype", void 0)
 ], ProductsController.prototype, "findOne", null);
 __decorate([
     (0, common_1.Patch)(':id'),
     (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, swagger_1.ApiBearerAuth)(),
-    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('image')),
+    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('image', { limits: { fileSize: 5 * 1024 * 1024, files: 1 } })),
     (0, swagger_1.ApiConsumes)('multipart/form-data'),
     (0, swagger_1.ApiOperation)({ summary: 'Update product details (with optional new image)' }),
     (0, swagger_1.ApiBody)({

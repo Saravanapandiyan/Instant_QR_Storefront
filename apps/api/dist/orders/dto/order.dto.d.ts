@@ -16,7 +16,16 @@ export declare class CreateOrderDto {
     language?: string;
     customerLat?: number;
     customerLng?: number;
+    clientRequestId?: string;
     items: OrderItemDto[];
+}
+export declare class OwnerOrdersQueryDto {
+    status?: string;
+    statuses?: string;
+    branchId?: string;
+    startDate?: string;
+    endDate?: string;
+    limit?: number;
 }
 export declare class UpdateOrderStatusDto {
     status: OrderStatus;

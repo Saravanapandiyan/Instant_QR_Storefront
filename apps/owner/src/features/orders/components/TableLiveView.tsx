@@ -21,7 +21,7 @@ import type { Branch, RestaurantTable } from '@instant-qr/shared-types';
 import { TableQrModal } from '../../branches/components/TableQrModal';
 import { InstagramQRModal } from '../../branches/components/InstagramQRModal';
 import { useCurrencyStore } from '../../../store/useCurrencyStore';
-import { getOwnerSocket } from '../../../lib/socket';
+import { getOwnerSocket, joinRoom } from '../../../lib/socket';
 
 interface TableLiveViewProps {
   branch: Branch;
@@ -87,18 +87,15 @@ export const TableLiveView: React.FC<TableLiveViewProps> = ({
     fetchTables(true);
 
     const socket = getOwnerSocket();
-    const joinRoom = () => {
-      socket.emit('join:branch', { branchId: branch.id });
-    };
+    const release = joinRoom('branch', branch.id);
     const handleSocketOrder = () => {
       fetchTables(false);
     };
+    // Catch up after a reconnect (joinRoom rejoins the room itself)
     const handleReconnect = () => {
-      joinRoom();
       fetchTables(false);
     };
 
-    joinRoom();
     socket.on('order:created', handleSocketOrder);
     socket.on('order:updated', handleSocketOrder);
     socket.on('connect', handleReconnect);
@@ -107,7 +104,7 @@ export const TableLiveView: React.FC<TableLiveViewProps> = ({
       socket.off('order:created', handleSocketOrder);
       socket.off('order:updated', handleSocketOrder);
       socket.off('connect', handleReconnect);
-      socket.emit('leave:branch', { branchId: branch.id });
+      release();
     };
   }, [branch.id]);
 

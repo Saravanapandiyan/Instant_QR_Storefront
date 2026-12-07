@@ -28,19 +28,14 @@ let OrdersController = class OrdersController {
     async createOrder(dto, storefrontToken) {
         return this.ordersService.createOrder(dto, storefrontToken);
     }
-    async getTvBoardOrders(targetId) {
-        return this.ordersService.getTvBoardOrders(targetId);
+    async getTvBoardOrders(targetId, user) {
+        return this.ordersService.getTvBoardOrders(targetId, user);
     }
     async getOrderById(id) {
         return this.ordersService.getOrderById(id);
     }
-    async getOwnerOrders(restaurantId, user, status, branchId, startDate, endDate) {
-        return this.ordersService.getOwnerOrders(restaurantId, user.id, {
-            status,
-            branchId,
-            startDate,
-            endDate,
-        });
+    async getOwnerOrders(restaurantId, user, query) {
+        return this.ordersService.getOwnerOrders(restaurantId, user.id, query);
     }
     async updateOrderStatus(id, user, dto) {
         return this.ordersService.updateOrderStatus(id, user.id, dto);
@@ -69,10 +64,13 @@ __decorate([
 ], OrdersController.prototype, "createOrder", null);
 __decorate([
     (0, common_1.Get)('tv-board/:targetId'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, swagger_1.ApiBearerAuth)(),
     (0, swagger_1.ApiOperation)({ summary: 'Get active cooking and ready orders for TV Order Ready Board' }),
     __param(0, (0, common_1.Param)('targetId')),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String]),
+    __metadata("design:paramtypes", [String, Object]),
     __metadata("design:returntype", Promise)
 ], OrdersController.prototype, "getTvBoardOrders", null);
 __decorate([
@@ -92,12 +90,9 @@ __decorate([
     (0, swagger_1.ApiOperation)({ summary: 'Get live orders list for restaurant owner' }),
     __param(0, (0, common_1.Param)('restaurantId')),
     __param(1, (0, current_user_decorator_1.CurrentUser)()),
-    __param(2, (0, common_1.Query)('status')),
-    __param(3, (0, common_1.Query)('branchId')),
-    __param(4, (0, common_1.Query)('startDate')),
-    __param(5, (0, common_1.Query)('endDate')),
+    __param(2, (0, common_1.Query)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String, Object, String, String, String, String]),
+    __metadata("design:paramtypes", [String, Object, order_dto_1.OwnerOrdersQueryDto]),
     __metadata("design:returntype", Promise)
 ], OrdersController.prototype, "getOwnerOrders", null);
 __decorate([

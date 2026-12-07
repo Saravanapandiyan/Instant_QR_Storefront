@@ -12,10 +12,13 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.BranchProductsService = void 0;
 const common_1 = require("@nestjs/common");
 const prisma_service_1 = require("../prisma/prisma.service");
+const restaurant_access_service_1 = require("../common/access/restaurant-access.service");
 let BranchProductsService = class BranchProductsService {
     prisma;
-    constructor(prisma) {
+    access;
+    constructor(prisma, access) {
         this.prisma = prisma;
+        this.access = access;
     }
     async getRestaurantMatrix(restaurantId, ownerId) {
         const restaurant = await this.prisma.restaurant.findUnique({
@@ -42,13 +45,12 @@ let BranchProductsService = class BranchProductsService {
         if (!restaurant || restaurant.isDeleted) {
             throw new common_1.NotFoundException('Restaurant concept not found');
         }
-        if (restaurant.ownerId !== ownerId) {
-            const staff = await this.prisma.staffMember.findUnique({
-                where: { restaurantId_userId: { restaurantId, userId: ownerId } },
-            });
-            const perms = staff?.permissions;
-            if (!staff || !staff.isActive || !perms?.menu?.view) {
-                throw new common_1.ForbiddenException('You do not have permission to view this restaurant menu');
+        const access = await this.access.assert(ownerId, restaurantId, 'menu');
+        if (access.branches !== 'ALL') {
+            const allowed = new Set(access.branches);
+            restaurant.branches = restaurant.branches.filter((b) => allowed.has(b.id));
+            for (const p of restaurant.products) {
+                p.branchProducts = p.branchProducts.filter((bp) => allowed.has(bp.branchId));
             }
         }
         return restaurant;
@@ -61,15 +63,7 @@ let BranchProductsService = class BranchProductsService {
         if (!branch || branch.isDeleted) {
             throw new common_1.NotFoundException('Branch not found');
         }
-        if (branch.restaurant.ownerId !== ownerId) {
-            const staff = await this.prisma.staffMember.findUnique({
-                where: { restaurantId_userId: { restaurantId: branch.restaurantId, userId: ownerId } },
-            });
-            const perms = staff?.permissions;
-            if (!staff || !staff.isActive || !perms?.menu?.toggleStock) {
-                throw new common_1.ForbiddenException('You do not have permission to change stock in this branch');
-            }
-        }
+        await this.access.assert(ownerId, branch.restaurantId, 'menu', branchId);
         const product = await this.prisma.product.findUnique({
             where: { id: productId },
         });
@@ -107,14 +101,13 @@ let BranchProductsService = class BranchProductsService {
         if (!branch || branch.isDeleted) {
             throw new common_1.NotFoundException('Branch not found');
         }
-        if (branch.restaurant.ownerId !== ownerId) {
-            const staff = await this.prisma.staffMember.findUnique({
-                where: { restaurantId_userId: { restaurantId: branch.restaurantId, userId: ownerId } },
-            });
-            const perms = staff?.permissions;
-            if (!staff || !staff.isActive || !perms?.menu?.toggleStock) {
-                throw new common_1.ForbiddenException('You do not have permission to change stock in this branch');
-            }
+        await this.access.assert(ownerId, branch.restaurantId, 'menu', branchId);
+        const product = await this.prisma.product.findUnique({
+            where: { id: productId },
+            select: { restaurantId: true, isDeleted: true },
+        });
+        if (!product || product.isDeleted || product.restaurantId !== branch.restaurantId) {
+            throw new common_1.NotFoundException('Product not found in this restaurant catalog');
         }
         return this.prisma.branchProduct.upsert({
             where: {
@@ -236,6 +229,7 @@ let BranchProductsService = class BranchProductsService {
 exports.BranchProductsService = BranchProductsService;
 exports.BranchProductsService = BranchProductsService = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [prisma_service_1.PrismaService])
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService,
+        restaurant_access_service_1.RestaurantAccessService])
 ], BranchProductsService);
 //# sourceMappingURL=branch-products.service.js.map

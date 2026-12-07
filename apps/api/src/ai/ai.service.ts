@@ -15,6 +15,8 @@ import { ImageSearchService } from './images/image-search.service';
 import { AiImageJobService, QueueResult } from './images/ai-image-job.service';
 import 'multer';
 import * as bcrypt from 'bcrypt';
+import { hashPin } from '../staff/pin.util';
+import { randomBytes } from 'crypto';
 import { isStockPhotoUrl } from '../common/storage/dish-image.util';
 
 /** A price written in any form ("₹ 40", "40/-", "௪௦", "30 / 50") becomes a number; the first one wins */
@@ -352,6 +354,7 @@ Do NOT include markdown backticks (\`\`\`json), comments, or introductory text. 
    * Bulk Import parsed menu items into an existing restaurant concept
    */
   async bulkImportMenu(userId: string, restaurantId: string, categories: MenuCategoryDto[]) {
+    // Adds shared dishes: Digital Menu page + every outlet (same rule as adding a dish)
     await this.imageJobs.assertMenuAccess(userId, restaurantId);
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { id: restaurantId },
@@ -608,8 +611,13 @@ Do NOT include markdown backticks (\`\`\`json), comments, or introductory text. 
     let staffPasswordHash: string | null = null;
     if (dto.staffName && (dto.staffPin || dto.staffEmail)) {
       staffEmail = dto.staffEmail?.trim().toLowerCase() || null;
-      const staffPasswordToHash = dto.staffPassword?.trim() || dto.staffPin || '1234';
-      staffPasswordHash = await bcrypt.hash(staffPasswordToHash, 10);
+      // A login email needs a real password; without one the account gets an unguessable password
+      // and the staff member signs in with their PIN
+      const typed = dto.staffPassword?.trim() || '';
+      if (staffEmail && typed.length < 8) {
+        throw new BadRequestException('Set a password of at least 8 characters for the staff login');
+      }
+      staffPasswordHash = await bcrypt.hash(typed || randomBytes(24).toString('hex'), 10);
     }
 
     const generate: string[] = [];
@@ -733,7 +741,7 @@ Do NOT include markdown backticks (\`\`\`json), comments, or introductory text. 
             restaurantId: restaurant.id,
             userId: staffUser.id,
             role: dto.staffRole || 'CASHIER',
-            pinCode: dto.staffPin || '1234',
+            pinCode: dto.staffPin ? await hashPin(dto.staffPin) : null,
             assignedBranches: ['ALL'],
             permissions: permissionsForRole(dto.staffRole || 'CASHIER'),
           },
@@ -766,7 +774,8 @@ Do NOT include markdown backticks (\`\`\`json), comments, or introductory text. 
               name: dto.staffName,
               email: dto.staffEmail || undefined,
               role: staffCreated.role,
-              pinCode: staffCreated.pinCode,
+              // Shown once, as typed; only a hash is stored
+              pinCode: dto.staffPin || null,
             }
           : null,
       };

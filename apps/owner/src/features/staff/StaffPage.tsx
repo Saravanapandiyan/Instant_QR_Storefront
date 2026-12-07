@@ -20,6 +20,7 @@ import {
   KeyRound,
   FileText,
   UtensilsCrossed,
+  Utensils,
   LayoutDashboard,
   Layers,
   Tv,
@@ -38,9 +39,9 @@ import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { Sheet, toast } from '../../components/ui';
 import { closeOnBackdrop } from '../../lib/backdrop';
 import { useIsMobile } from '../../hooks/useIsMobile';
+import type { StaffMember } from './api/staffApi';
 import {
   ROLE_PRESET_PERMISSIONS,
-  type StaffMember,
   type StaffRole,
   type StaffPermissions,
   type PagePermissions,
@@ -71,6 +72,10 @@ export const StaffPage: React.FC = () => {
   const [password, setPassword] = useState<string>('');
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [pinCode, setPinCode] = useState<string>('');
+  /** Editing: the member already has a PIN (the API never sends the PIN itself) */
+  const [hadPin, setHadPin] = useState<boolean>(false);
+  /** Editing: remove the existing PIN on save */
+  const [clearPin, setClearPin] = useState<boolean>(false);
   const [rolePreset, setRolePreset] = useState<StaffRole>('CASHIER');
   const [branchAccessMode, setBranchAccessMode] = useState<'ALL' | 'SPECIFIC'>('ALL');
   const [selectedBranches, setSelectedBranches] = useState<string[]>([]);
@@ -89,7 +94,7 @@ export const StaffPage: React.FC = () => {
       setStaffList(data);
     } catch (err: any) {
       console.error('Failed to load staff list', err);
-      toast.error(err.response?.data?.message || err.message || 'Could not fetch team members', 'Error loading staff');
+      toast.error(err?.message || 'Could not fetch team members', 'Error loading staff');
     } finally {
       setIsLoadingStaff(false);
     }
@@ -117,9 +122,11 @@ export const StaffPage: React.FC = () => {
     setEmail('');
     setPhone('');
     setCountryCode('+91');
-    setPassword('Staff@1234');
+    setPassword('');
     setShowPassword(false);
     setPinCode('');
+    setHadPin(false);
+    setClearPin(false);
     setRolePreset('CASHIER');
     setBranchAccessMode('ALL');
     setSelectedBranches([]);
@@ -155,6 +162,7 @@ export const StaffPage: React.FC = () => {
       staff: Boolean(rawPages.staff ?? raw?.staff?.view ?? defaultPages.staff),
       billing: Boolean(rawPages.billing ?? raw?.payments?.view ?? defaultPages.billing),
       payments: Boolean(rawPages.payments ?? raw?.payments?.view ?? defaultPages.payments),
+      restaurants: Boolean(rawPages.restaurants ?? raw?.restaurants?.view ?? defaultPages.restaurants ?? false),
     };
 
     if (!raw || typeof raw !== 'object') {
@@ -195,6 +203,10 @@ export const StaffPage: React.FC = () => {
         view: Boolean(raw.staff?.view ?? pages.staff),
         manage: Boolean(raw.staff?.manage ?? fallback.staff.manage),
       },
+      restaurants: {
+        view: Boolean(raw.restaurants?.view ?? pages.restaurants),
+        edit: Boolean(raw.restaurants?.edit ?? false),
+      },
     };
   };
 
@@ -211,6 +223,7 @@ export const StaffPage: React.FC = () => {
     if (pages.analytics) badges.push({ key: 'analytics', label: 'Sales & Analytics', color: 'bg-teal-500/10 text-teal-700 dark:text-teal-300 border-teal-500/20' });
     if (pages.menu) badges.push({ key: 'menu', label: 'Digital Menu', color: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20' });
     if (pages.branches) badges.push({ key: 'branches', label: 'Branches', color: 'bg-orange-500/10 text-orange-700 dark:text-orange-300 border-orange-500/20' });
+    if (pages.restaurants) badges.push({ key: 'restaurants', label: 'Restaurants', color: 'bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/20' });
     if (pages.staff) badges.push({ key: 'staff', label: 'Staff & Roles', color: 'bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-500/20' });
     if (pages.billing) badges.push({ key: 'billing', label: 'Plans & Credits', color: 'bg-yellow-500/10 text-yellow-700 dark:text-yellow-300 border-yellow-500/20' });
     if (pages.payments) badges.push({ key: 'payments', label: 'Payment Settings', color: 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border-cyan-500/20' });
@@ -227,7 +240,9 @@ export const StaffPage: React.FC = () => {
     setCountryCode(staff.user?.countryCode || '+91');
     setPassword('');
     setShowPassword(false);
-    setPinCode(staff.pinCode || '');
+    setPinCode('');
+    setHadPin(Boolean(staff.hasPin));
+    setClearPin(false);
 
     const currentRole = (staff.role as StaffRole) || 'CUSTOM';
     setRolePreset(currentRole);
@@ -290,6 +305,10 @@ export const StaffPage: React.FC = () => {
           ...safe.staff,
           view: updatedPages.staff,
         },
+        restaurants: {
+          edit: Boolean(safe.restaurants?.edit),
+          view: Boolean(updatedPages.restaurants),
+        },
       };
     });
   };
@@ -340,22 +359,45 @@ export const StaffPage: React.FC = () => {
       return;
     }
 
+    const trimmedPassword = password.trim();
+    if (!editingStaff && trimmedPassword.length < 8) {
+      toast.error('Set a login password of at least 8 characters for the new team member.', 'Password Required');
+      return;
+    }
+    if (editingStaff && trimmedPassword.length > 0 && trimmedPassword.length < 8) {
+      toast.error('The new password must be at least 8 characters. Leave it blank to keep the current one.', 'Password Too Short');
+      return;
+    }
+
+    const trimmedPin = pinCode.trim();
+    if (trimmedPin && !/^\d{4,6}$/.test(trimmedPin)) {
+      toast.error('The PIN must be 4 to 6 digits.', 'Invalid PIN');
+      return;
+    }
+
+    // "Digital Menu" page on = full menu access; off = none
+    const menuOn = Boolean(permissions.pages?.menu);
+    const permissionsToSave: StaffPermissions = {
+      ...permissions,
+      menu: { view: menuOn, create: menuOn, edit: menuOn, delete: menuOn, toggleStock: menuOn },
+    };
+
     setIsSubmitting(true);
     try {
       const assignedBranches = branchAccessMode === 'ALL' ? ['ALL'] : selectedBranches;
 
       if (editingStaff) {
-        // STRICT FIX: only pass password if explicitly provided with length >= 6
+        // Password / PIN left out = keep the current one
         await staffApi.update(editingStaff.id, {
           name: name.trim(),
           email: email.trim().toLowerCase(),
           phone: phone.trim() || undefined,
           countryCode: countryCode.trim() || undefined,
-          password: password.trim().length >= 6 ? password.trim() : undefined,
-          pinCode: pinCode.trim() || undefined,
+          password: trimmedPassword || undefined,
+          ...(trimmedPin ? { pinCode: trimmedPin } : clearPin ? { clearPin: true } : {}),
           role: rolePreset,
           assignedBranches,
-          permissions,
+          permissions: permissionsToSave,
         });
 
         toast.success(`${name} has been updated successfully.`, 'Staff Updated');
@@ -365,11 +407,11 @@ export const StaffPage: React.FC = () => {
           email: email.trim().toLowerCase(),
           phone: phone.trim() || undefined,
           countryCode: countryCode.trim() || undefined,
-          password: password.trim() ? password.trim() : 'Staff@1234',
-          pinCode: pinCode.trim() || undefined,
+          password: trimmedPassword,
+          pinCode: trimmedPin || undefined,
           role: rolePreset,
           assignedBranches,
-          permissions,
+          permissions: permissionsToSave,
         });
 
         toast.success(`${name} has been added to your restaurant team.`, 'Staff Member Created');
@@ -379,7 +421,7 @@ export const StaffPage: React.FC = () => {
       loadStaff();
     } catch (err: any) {
       console.error('Failed to save staff member', err);
-      toast.error(err.response?.data?.message || err.message || 'Something went wrong', 'Failed to Save');
+      toast.error(err?.message || 'Something went wrong', 'Failed to Save');
     } finally {
       setIsSubmitting(false);
     }
@@ -397,7 +439,7 @@ export const StaffPage: React.FC = () => {
       );
       loadStaff();
     } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Could not update status', 'Error');
+      toast.error(err?.message || 'Could not update status', 'Error');
     }
   };
 
@@ -415,13 +457,13 @@ export const StaffPage: React.FC = () => {
       toast.success('Team member has been removed.', 'Staff Removed');
       loadStaff();
     } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Could not remove member', 'Error');
+      toast.error(err?.message || 'Could not remove member', 'Error');
     }
   };
 
   const PAGE_GROUPS: Record<string, (keyof PagePermissions)[]> = {
     operate: ['kds', 'orders', ...(TV_BOARD_ENABLED ? (['tv'] as (keyof PagePermissions)[]) : []), 'overview', 'analytics'],
-    manage: ['branches', 'menu', 'staff'],
+    manage: ['restaurants', 'branches', 'menu', 'staff'],
     billing: ['billing', 'payments'],
   };
   const isGroupOpen = (key: string) => openGroups[key] ?? !isMobile;
@@ -704,7 +746,7 @@ export const StaffPage: React.FC = () => {
 
                       {/* Quick PIN */}
                       <td className="py-3 px-4 whitespace-nowrap">
-                        {staff.pinCode ? (
+                        {staff.hasPin ? (
                           <span className="inline-flex items-center gap-1 text-xs font-semibold text-text whitespace-nowrap">
                             <KeyRound size={12} className="text-muted" />
                             Set
@@ -819,7 +861,7 @@ export const StaffPage: React.FC = () => {
           <div className="space-y-1 -mx-1">
             <p className="px-3 pb-2 text-xs text-muted break-words">
               {actionStaff.user?.email}
-              {actionStaff.pinCode ? ' · PIN set' : ''}
+              {actionStaff.hasPin ? ' · PIN set' : ''}
             </p>
             {[
               {
@@ -967,34 +1009,57 @@ export const StaffPage: React.FC = () => {
                   {/* Quick POS PIN */}
                   <div>
                     <label className="block text-xs font-semibold text-text mb-1 flex items-center justify-between">
-                      <span>Quick 4-Digit POS PIN</span>
-                      <span className="text-[10px] text-muted font-normal">Optional</span>
+                      <span>Quick POS PIN (4–6 digits)</span>
+                      <span className="text-[10px] text-muted font-normal">
+                        {editingStaff && hadPin && !clearPin ? 'PIN set · type to replace' : 'Optional'}
+                      </span>
                     </label>
                     <div className="relative">
                       <KeyRound size={14} className="absolute left-3 top-2.5 text-muted" />
                       <input
                         type="password"
-                        maxLength={4}
-                        placeholder="e.g. 1234"
+                        inputMode="numeric"
+                        maxLength={6}
+                        placeholder={editingStaff && hadPin && !clearPin ? '••••' : 'e.g. 1234'}
                         value={pinCode}
-                        onChange={(e) => setPinCode(e.target.value.replace(/\D/g, ''))}
+                        onChange={(e) => {
+                          setPinCode(e.target.value.replace(/\D/g, '').slice(0, 6));
+                          if (e.target.value) setClearPin(false);
+                        }}
                         className="w-full pl-9 pr-3 py-2 text-xs rounded-xl bg-surface border border-border text-text focus:outline-none focus:border-primary font-mono"
                       />
                     </div>
+                    {pinCode.length > 0 && pinCode.length < 4 && (
+                      <p className="mt-1 text-[10px] text-danger">The PIN must be 4 to 6 digits.</p>
+                    )}
+                    {editingStaff && hadPin && !pinCode && (
+                      <label className="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={clearPin}
+                          onChange={(e) => setClearPin(e.target.checked)}
+                          className="rounded accent-danger"
+                        />
+                        <span>Remove the current PIN</span>
+                      </label>
+                    )}
                   </div>
 
                   {/* Password */}
                   <div className="sm:col-span-2">
                     <label className="block text-xs font-semibold text-text mb-1 flex items-center justify-between">
                       <span>{editingStaff ? 'New Password (Leave blank to keep current)' : 'Login Password'}</span>
-                      <span className="text-[10px] text-muted font-normal">Min 6 characters</span>
+                      <span className="text-[10px] text-muted font-normal">{editingStaff ? 'Min 8 characters' : 'Required · min 8 characters'}</span>
                     </label>
                     <div className="relative">
                       <Lock size={14} className="absolute left-3 top-2.5 text-muted" />
                       <input
                         type={showPassword ? 'text' : 'password'}
-                        placeholder={editingStaff ? '••••••••' : 'Staff@1234'}
+                        placeholder={editingStaff ? '••••••••' : 'At least 8 characters'}
                         value={password}
+                        required={!editingStaff}
+                        minLength={8}
+                        autoComplete="new-password"
                         onChange={(e) => setPassword(e.target.value)}
                         className="w-full pl-9 pr-10 py-2 text-xs rounded-xl bg-surface border border-border text-text focus:outline-none focus:border-primary"
                       />
@@ -1327,6 +1392,53 @@ export const StaffPage: React.FC = () => {
                 <div className={groupClass('manage', 'pt-2')}>
                   {groupHeader('manage', 'MANAGE PAGES')}
 
+                  {/* 5b. Restaurants: see + edit details; only the owner creates or deletes */}
+                  <div
+                    className={`p-3.5 rounded-xl border transition-all space-y-3 ${
+                      permissions.pages?.restaurants
+                        ? 'bg-violet-500/5 border-violet-500/30'
+                        : 'bg-surface border-border opacity-70 hover:opacity-100'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-7 h-7 rounded-lg bg-violet-500/10 text-violet-600 flex items-center justify-center shrink-0">
+                          <Utensils size={16} />
+                        </div>
+                        <div className="font-bold text-xs text-text flex items-center flex-wrap gap-1.5 min-w-0">
+                          <span>Restaurants</span>
+                          <span className="text-[10px] font-mono text-muted bg-surface-2 px-1.5 py-0.2 rounded border border-border">/restaurants</span>
+                        </div>
+                      </div>
+                      <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={permissions.pages?.restaurants ?? false}
+                          onChange={(e) => handlePageToggle('restaurants', e.target.checked)}
+                          className="sr-only peer"
+                        />
+                        <div className="w-9 h-5 bg-surface-2 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-violet-500"></div>
+                      </label>
+                    </div>
+
+                    {permissions.pages?.restaurants && (
+                      <div className="pt-2 border-t border-border/60 space-y-2">
+                        <label className="flex items-center gap-2 text-xs text-muted cursor-pointer hover:text-text">
+                          <input
+                            type="checkbox"
+                            checked={permissions.restaurants?.edit ?? false}
+                            onChange={(e) => handlePermissionToggle('restaurants', 'edit', e.target.checked)}
+                            className="rounded accent-primary"
+                          />
+                          <span>Edit Restaurant Details, Logo & Theme</span>
+                        </label>
+                        <p className="text-[11px] text-muted leading-snug">
+                          Only the owner can add or delete a restaurant.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
                   {/* 6. Branches */}
                   <div
                     className={`p-3.5 rounded-xl border transition-all space-y-3 ${
@@ -1362,7 +1474,11 @@ export const StaffPage: React.FC = () => {
                           <input
                             type="checkbox"
                             checked={permissions.branches?.create ?? false}
-                            onChange={(e) => handlePermissionToggle('branches', 'create', e.target.checked)}
+                            onChange={(e) => {
+                              // One tick covers both: the server checks branches.create and branches.edit
+                              handlePermissionToggle('branches', 'create', e.target.checked);
+                              handlePermissionToggle('branches', 'edit', e.target.checked);
+                            }}
                             className="rounded accent-primary"
                           />
                           <span>Create / Edit Outlets</span>
@@ -1419,44 +1535,11 @@ export const StaffPage: React.FC = () => {
                     </div>
 
                     {permissions.pages?.menu && (
-                      <div className="pt-2 border-t border-border/60 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-                        <label className="flex items-center gap-2 text-xs text-muted cursor-pointer hover:text-text">
-                          <input
-                            type="checkbox"
-                            checked={permissions.menu?.create ?? false}
-                            onChange={(e) => handlePermissionToggle('menu', 'create', e.target.checked)}
-                            className="rounded accent-primary"
-                          />
-                          <span>Add Dishes & Categories</span>
-                        </label>
-                        <label className="flex items-center gap-2 text-xs text-muted cursor-pointer hover:text-text">
-                          <input
-                            type="checkbox"
-                            checked={permissions.menu?.edit ?? false}
-                            onChange={(e) => handlePermissionToggle('menu', 'edit', e.target.checked)}
-                            className="rounded accent-primary"
-                          />
-                          <span>Edit Items & Prices</span>
-                        </label>
-                        <label className="flex items-center gap-2 text-xs text-danger cursor-pointer hover:underline">
-                          <input
-                            type="checkbox"
-                            checked={permissions.menu?.delete ?? false}
-                            onChange={(e) => handlePermissionToggle('menu', 'delete', e.target.checked)}
-                            className="rounded accent-danger"
-                          />
-                          <span>Delete Items</span>
-                        </label>
-                        <label className="flex items-center gap-2 text-xs text-success font-semibold cursor-pointer">
-                          <input
-                            type="checkbox"
-                            checked={permissions.menu?.toggleStock ?? false}
-                            onChange={(e) => handlePermissionToggle('menu', 'toggleStock', e.target.checked)}
-                            className="rounded accent-success"
-                          />
-                          <span>Toggle Stock (In/Out 86)</span>
-                        </label>
-                      </div>
+                      <p className="pt-2 border-t border-border/60 text-[11px] text-muted leading-relaxed">
+                        Full menu access: add, edit, delete dishes and switch stock. Staff limited to some outlets can only
+                        change stock, outlet price and show/hide for their own outlets — shared dishes and categories need
+                        access to all outlets.
+                      </p>
                     )}
                   </div>
 

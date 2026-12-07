@@ -1,4 +1,5 @@
 import { Controller, Get, Post, Patch, Param, Query, Body, UseGuards, Request } from '@nestjs/common';
+import { AdjustCreditsDto } from './dto/adjust-credits.dto';
 import { ApiTags, ApiOperation, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
@@ -40,7 +41,7 @@ export class AdminRestaurantsController {
   @ApiOperation({ summary: 'Super Admin: Manually adjust restaurant credits (+/-)' })
   adjustRestaurantCredits(
     @Param('id') id: string,
-    @Body() body: { delta: number; reason: string; notes?: string },
+    @Body() body: AdjustCreditsDto,
     @Request() req: any,
   ) {
     return this.restaurantsService.adjustRestaurantCredits(
@@ -54,8 +55,8 @@ export class AdminRestaurantsController {
 
   @Post(':id/impersonate')
   @ApiOperation({ summary: 'Super Admin: Impersonate restaurant owner' })
-  impersonateRestaurant(@Param('id') id: string) {
-    return this.restaurantsService.impersonateRestaurant(id);
+  impersonateRestaurant(@Param('id') id: string, @Request() req: any) {
+    return this.restaurantsService.impersonateRestaurant(id, req.user.id);
   }
 }
 

@@ -65,6 +65,8 @@ __decorate([
 ], MenuItemDto.prototype, "descriptionEn", void 0);
 __decorate([
     (0, class_validator_1.IsNumber)(),
+    (0, class_validator_1.Min)(0, { message: 'Price cannot be negative' }),
+    (0, class_validator_1.Max)(10_000_000),
     __metadata("design:type", Number)
 ], MenuItemDto.prototype, "price", void 0);
 __decorate([
@@ -195,6 +197,7 @@ __decorate([
 __decorate([
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.MinLength)(8, { message: 'Staff password must be at least 8 characters' }),
     __metadata("design:type", String)
 ], QuickSetupDto.prototype, "staffPassword", void 0);
 __decorate([
@@ -205,6 +208,7 @@ __decorate([
 __decorate([
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.Matches)(/^(\d{4,6})?$/, { message: 'PIN must be 4 to 6 digits' }),
     __metadata("design:type", String)
 ], QuickSetupDto.prototype, "staffPin", void 0);
 __decorate([
@@ -307,6 +311,7 @@ __decorate([
 __decorate([
     (0, class_validator_1.IsArray)(),
     (0, class_validator_1.IsString)({ each: true }),
+    (0, class_validator_1.ArrayMaxSize)(12),
     __metadata("design:type", Array)
 ], TranslateMenuDto.prototype, "targetLanguages", void 0);
 class UpdateTranslationDto {

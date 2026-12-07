@@ -22,7 +22,7 @@ export const ProtectedRoute: React.FC = () => {
         }
       })
       .catch((err) => {
-        if (err?.response?.status === 401 || err?.response?.status === 403) {
+        if (err?.status === 401 || err?.status === 403) {
           logout();
         }
       });

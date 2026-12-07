@@ -26,6 +26,7 @@ import {
   RetryImagesDto,
 } from './dto/ai.dto';
 import { RateLimit, RateLimitGuard } from '../common/guards/rate-limit.guard';
+import { SuperAdminGuard } from '../auth/guards/super-admin.guard';
 import { AiImageJobService } from './images/ai-image-job.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
@@ -155,7 +156,8 @@ export class AiController {
   }
 
   @Post('quick-setup')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RateLimitGuard)
+  @RateLimit({ limit: 5, windowMs: 60_000 })
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Execute atomic 5-minute setup (Restaurant + 100 Credits + Branch + Categories + Dishes + Staff PIN)' })
   async quickSetup(@CurrentUser() user: any, @Body() dto: QuickSetupDto) {
@@ -163,7 +165,8 @@ export class AiController {
   }
 
   @Post('bulk-import-menu')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RateLimitGuard)
+  @RateLimit({ limit: 10, windowMs: 60_000 })
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Bulk import dishes & categories into an existing restaurant concept' })
   async bulkImport(@CurrentUser() user: any, @Body() dto: BulkImportMenuDto) {
@@ -180,7 +183,7 @@ export class AiController {
   }
 
   @Post('languages')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Add a custom language to the platform' })
   async addLanguage(@Body() dto: { code: string; name: string; nativeName: string; flag?: string; direction?: string }) {
@@ -188,7 +191,7 @@ export class AiController {
   }
 
   @Delete('languages/:code')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, SuperAdminGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Delete a custom language' })
   async deleteLanguage(@Param('code') code: string) {
@@ -196,7 +199,8 @@ export class AiController {
   }
 
   @Post('translate-menu')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RateLimitGuard)
+  @RateLimit({ limit: 3, windowMs: 60_000 })
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Translate all dishes and categories using Gemini AI into selected regional languages' })
   async translateMenu(@Body() dto: TranslateMenuDto, @CurrentUser() user: any) {

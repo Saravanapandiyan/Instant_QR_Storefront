@@ -10,8 +10,8 @@ export declare class AdminDashboardController {
         slug: string;
         logoUrl: string | null;
         owner: {
-            name: string;
             id: string;
+            name: string;
             phone: string | null;
             countryCode: string | null;
             email: string;

@@ -90,6 +90,8 @@ export function ProviderCard({
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
   const [samples, setSamples] = useState<AiImageSamples | null>(null);
   const [changing, setChanging] = useState<Record<string, boolean>>({});
+  // Credential key awaiting a second click to confirm removal
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const customModel = !provider.models.some((m) => m.id === draft.model);
   const typed = Object.fromEntries(Object.entries(secrets).filter(([, v]) => v.trim()));
   const { usage, health } = provider;
@@ -212,21 +214,38 @@ export function ProviderCard({
       <Step number={1} title="Connect your account" done={connected}>
         {provider.credentials.map((field) => {
           const saved = field.source === 'admin' || field.source === 'env';
-          const remove = (
-            <button
-              type="button"
-              className={`${button} border-rose-500/30 text-rose-500`}
-              disabled={busy}
-              onClick={() =>
-                onApply(
-                  { providers: { [provider.id]: { credentials: { [field.key]: '' } } } },
-                  `${field.label} removed.`,
-                )
-              }
-            >
-              Remove
-            </button>
-          );
+          const remove =
+            confirmRemove === field.key ? (
+              <span className="inline-flex items-center gap-2">
+                <span className="text-rose-500 font-semibold">Remove saved {field.label}?</span>
+                <button
+                  type="button"
+                  className={`${button} bg-rose-600 border-rose-600 text-white`}
+                  disabled={busy}
+                  onClick={() => {
+                    setConfirmRemove(null);
+                    onApply(
+                      { providers: { [provider.id]: { credentials: { [field.key]: '' } } } },
+                      `${field.label} removed.`,
+                    );
+                  }}
+                >
+                  Yes, remove
+                </button>
+                <button type="button" className={button} style={card} disabled={busy} onClick={() => setConfirmRemove(null)}>
+                  Cancel
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                className={`${button} border-rose-500/30 text-rose-500`}
+                disabled={busy}
+                onClick={() => setConfirmRemove(field.key)}
+              >
+                Remove
+              </button>
+            );
           return saved && !changing[field.key] ? (
             <div key={field.key} className="flex flex-wrap items-center gap-2 text-xs">
               <span className="font-semibold w-24">{field.label}</span>

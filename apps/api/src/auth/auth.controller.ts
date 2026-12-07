@@ -17,6 +17,8 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('register')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ limit: 5, windowMs: 60_000 })
   @ApiOperation({ summary: 'Register a new restaurant owner account' })
   @ApiResponse({ status: 201, description: 'Account registered successfully.' })
   @ApiResponse({ status: 409, description: 'Email already exists.' })
@@ -25,6 +27,8 @@ export class AuthController {
   }
 
   @Post('login')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ limit: 10, windowMs: 60_000 })
   @ApiOperation({ summary: 'Login to restaurant owner account' })
   @ApiResponse({ status: 200, description: 'Login successful, returns JWT token.' })
   @ApiResponse({ status: 401, description: 'Invalid email or password.' })
@@ -91,6 +95,8 @@ export class AuthController {
   }
 
   @Post('admin/bootstrap')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ limit: 5, windowMs: 60_000 })
   @ApiOperation({ summary: 'Bootstrap initial Super Admin or add with setup secret' })
   @ApiResponse({ status: 201, description: 'Super Admin created successfully, returns JWT.' })
   @ApiResponse({ status: 403, description: 'Bootstrap locked; invalid setup key.' })
@@ -100,6 +106,8 @@ export class AuthController {
   }
 
   @Post('admin/login')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ limit: 10, windowMs: 60_000 })
   @ApiOperation({ summary: 'Dedicated Super Admin login for Platform Control Plane' })
   @ApiResponse({ status: 200, description: 'Login successful, returns JWT token.' })
   @ApiResponse({ status: 401, description: 'Invalid email or password.' })

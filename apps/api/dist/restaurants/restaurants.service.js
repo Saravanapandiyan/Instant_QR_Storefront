@@ -12,14 +12,17 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.RestaurantsService = void 0;
 require("multer");
 const common_1 = require("@nestjs/common");
+const restaurant_access_service_1 = require("../common/access/restaurant-access.service");
 const prisma_service_1 = require("../prisma/prisma.service");
 const storage_service_1 = require("../common/storage/storage.service");
 let RestaurantsService = class RestaurantsService {
     prisma;
     storageService;
-    constructor(prisma, storageService) {
+    access;
+    constructor(prisma, storageService, access) {
         this.prisma = prisma;
         this.storageService = storageService;
+        this.access = access;
     }
     slugify(text) {
         return text
@@ -117,6 +120,7 @@ let RestaurantsService = class RestaurantsService {
                 branches: filteredBranches,
                 _staffRole: sm.role,
                 _staffPermissions: sm.permissions,
+                _assignedBranches: isAllBranches ? ['ALL'] : assigned,
             };
         });
         return [...ownedRestaurants, ...staffRestaurants];
@@ -132,13 +136,20 @@ let RestaurantsService = class RestaurantsService {
                 },
             },
         });
-        if (!restaurant) {
+        if (!restaurant || restaurant.isDeleted) {
             throw new common_1.NotFoundException(`Restaurant with ID "${id}" not found`);
         }
         return restaurant;
     }
     async update(id, updateDto, ownerId, file) {
         const restaurant = await this.findOne(id);
+        const access = await this.access.get(ownerId, id);
+        const onlyLook = Object.keys(updateDto).every((k) => k === 'themeConfig') && !file;
+        const canEdit = this.access.allows(access, 'restaurants.edit') ||
+            (onlyLook && this.access.allows(access, 'branches.edit'));
+        if (!access.isOwner && !access.isSuperAdmin && !canEdit) {
+            throw new common_1.ForbiddenException('Only the restaurant owner can change these settings');
+        }
         const { serviceType, ...fields } = updateDto;
         const dataToUpdate = { ...fields };
         if (serviceType) {
@@ -176,15 +187,30 @@ let RestaurantsService = class RestaurantsService {
     }
     async remove(id, ownerId) {
         await this.findOne(id);
-        return this.prisma.restaurant.delete({
-            where: { id },
+        await this.access.assert(ownerId, id, 'owner');
+        const now = new Date();
+        return this.prisma.$transaction(async (tx) => {
+            await tx.branch.updateMany({
+                where: { restaurantId: id, isDeleted: false },
+                data: { isDeleted: true, deletedAt: now, deletedBy: ownerId },
+            });
+            return tx.restaurant.update({
+                where: { id },
+                data: { isDeleted: true, isActive: false, deletedAt: now, deletedBy: ownerId },
+                select: { id: true, name: true, isDeleted: true },
+            });
         });
+    }
+    async findOneFor(id, userId) {
+        await this.access.assert(userId, id, 'member');
+        return this.findOne(id);
     }
 };
 exports.RestaurantsService = RestaurantsService;
 exports.RestaurantsService = RestaurantsService = __decorate([
     (0, common_1.Injectable)(),
     __metadata("design:paramtypes", [prisma_service_1.PrismaService,
-        storage_service_1.StorageService])
+        storage_service_1.StorageService,
+        restaurant_access_service_1.RestaurantAccessService])
 ], RestaurantsService);
 //# sourceMappingURL=restaurants.service.js.map

@@ -44,11 +44,25 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 var AuthService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AuthService = void 0;
+exports.toPublicUser = toPublicUser;
 const common_1 = require("@nestjs/common");
 const jwt_1 = require("@nestjs/jwt");
 const bcrypt = __importStar(require("bcrypt"));
 const crypto_1 = require("crypto");
 const prisma_service_1 = require("../prisma/prisma.service");
+const pin_util_1 = require("../staff/pin.util");
+function toPublicUser(user) {
+    const { passwordHash: _hash, ...rest } = user;
+    if (!Array.isArray(rest.staffProfiles))
+        return rest;
+    return {
+        ...rest,
+        staffProfiles: rest.staffProfiles.map(({ pinCode, ...sp }) => ({ ...sp, hasPin: Boolean(pinCode) })),
+    };
+}
+const FAILED_LIMIT = 8;
+const FAILED_WINDOW_MS = 15 * 60 * 1000;
+const failedLogins = new Map();
 let AuthService = class AuthService {
     static { AuthService_1 = this; }
     prisma;
@@ -76,7 +90,7 @@ let AuthService = class AuthService {
             },
         });
         const accessToken = this.generateToken(user.id, user.email, user.role);
-        const { passwordHash: _, ...sanitizedUser } = user;
+        const sanitizedUser = toPublicUser(user);
         return {
             user: sanitizedUser,
             accessToken,
@@ -104,8 +118,10 @@ let AuthService = class AuthService {
         if (!user && cleanDigits.length >= 7) {
             const candidates = await this.prisma.user.findMany({
                 where: {
-                    phone: { not: null },
+                    phone: { endsWith: cleanDigits.slice(-7) },
+                    isDeleted: false,
                 },
+                take: 20,
                 include: {
                     staffProfiles: {
                         include: {
@@ -116,15 +132,14 @@ let AuthService = class AuthService {
                     },
                 },
             });
-            user =
-                candidates.find((u) => {
-                    if (!u.phone)
-                        return false;
-                    const uDigits = u.phone.replace(/\D/g, '');
-                    return (uDigits === cleanDigits ||
-                        uDigits.endsWith(cleanDigits) ||
-                        cleanDigits.endsWith(uDigits));
-                }) || null;
+            const matches = candidates.filter((u) => {
+                if (!u.phone)
+                    return false;
+                const uDigits = u.phone.replace(/\D/g, '');
+                const withCode = `${(u.countryCode || '').replace(/\D/g, '')}${uDigits}`;
+                return uDigits === cleanDigits || withCode === cleanDigits;
+            });
+            user = matches.length === 1 ? matches[0] : null;
         }
         if (!user && !isEmail) {
             user = await this.prisma.user.findUnique({
@@ -140,8 +155,13 @@ let AuthService = class AuthService {
                 },
             });
         }
-        if (!user) {
+        if (!user || user.isDeleted) {
             throw new common_1.UnauthorizedException('Invalid email, mobile number, or password / PIN');
+        }
+        const failKey = user.id;
+        const failed = failedLogins.get(failKey);
+        if (failed && failed.count >= FAILED_LIMIT && failed.until > Date.now()) {
+            throw new common_1.HttpException('Too many wrong attempts. Please wait 15 minutes and try again.', common_1.HttpStatus.TOO_MANY_REQUESTS);
         }
         if (user.role === 'STAFF' && user.staffProfiles.length > 0) {
             const hasActiveProfile = user.staffProfiles.some((sp) => sp.isActive);
@@ -154,22 +174,41 @@ let AuthService = class AuthService {
         if (user.passwordHash) {
             isPasswordValid = await bcrypt.compare(trimmedInput, user.passwordHash);
         }
-        if (!isPasswordValid && user.staffProfiles?.length > 0) {
-            const matchingStaff = user.staffProfiles.find((sp) => sp.isActive && sp.pinCode && sp.pinCode.trim() === trimmedInput);
-            if (matchingStaff) {
-                isPasswordValid = true;
-                const syncedHash = await bcrypt.hash(trimmedInput, 10);
-                await this.prisma.user.update({
-                    where: { id: user.id },
-                    data: { passwordHash: syncedHash },
-                });
+        const pinAllowed = user.role === 'STAFF' && !user.isPlatformAdmin && /^\d{4,6}$/.test(trimmedInput);
+        if (!isPasswordValid && pinAllowed && user.staffProfiles?.length > 0) {
+            const ownsRestaurant = await this.prisma.restaurant.count({ where: { ownerId: user.id, isDeleted: false } });
+            if (ownsRestaurant === 0) {
+                for (const sp of user.staffProfiles) {
+                    if (!sp.isActive || !sp.pinCode)
+                        continue;
+                    if (await (0, pin_util_1.checkPin)(trimmedInput, sp.pinCode)) {
+                        isPasswordValid = true;
+                        if (!(0, pin_util_1.isPinHash)(sp.pinCode)) {
+                            await this.prisma.staffMember.update({
+                                where: { id: sp.id },
+                                data: { pinCode: await bcrypt.hash(trimmedInput, 10) },
+                            });
+                        }
+                        break;
+                    }
+                }
             }
         }
         if (!isPasswordValid) {
+            const now = Date.now();
+            const prev = failedLogins.get(failKey);
+            const count = prev && prev.until > now ? prev.count + 1 : 1;
+            failedLogins.set(failKey, { count, until: now + FAILED_WINDOW_MS });
+            if (failedLogins.size > 10_000) {
+                for (const [k, v] of failedLogins)
+                    if (v.until <= now)
+                        failedLogins.delete(k);
+            }
             throw new common_1.UnauthorizedException('Invalid email, mobile number, or password / PIN');
         }
+        failedLogins.delete(failKey);
         const accessToken = this.generateToken(user.id, user.email, user.role);
-        const { passwordHash: _, ...sanitizedUser } = user;
+        const sanitizedUser = toPublicUser(user);
         return {
             user: sanitizedUser,
             accessToken,
@@ -217,7 +256,7 @@ let AuthService = class AuthService {
         if (user.role === 'STAFF' && user.staffProfiles.length > 0 && !user.staffProfiles.some((sp) => sp.isActive)) {
             throw new common_1.ForbiddenException('Your staff account has been deactivated. Please contact your restaurant administrator.');
         }
-        const { passwordHash: _, ...sanitizedUser } = user;
+        const sanitizedUser = toPublicUser(user);
         return { user: sanitizedUser, accessToken: this.generateToken(user.id, user.email, user.role) };
     }
     generateToken(userId, email, role) {
@@ -246,7 +285,7 @@ let AuthService = class AuthService {
                 ...(dto.phone !== undefined ? { phone: dto.phone?.trim() || null } : {}),
             },
         });
-        const { passwordHash: _, ...sanitizedUser } = updatedUser;
+        const sanitizedUser = toPublicUser(updatedUser);
         return sanitizedUser;
     }
     async changePassword(userId, currentPass, newPass) {
@@ -256,7 +295,7 @@ let AuthService = class AuthService {
         }
         const isMatch = await bcrypt.compare(currentPass, user.passwordHash);
         if (!isMatch) {
-            throw new common_1.UnauthorizedException('Current password does not match');
+            throw new common_1.BadRequestException('Current password does not match');
         }
         const newPasswordHash = await bcrypt.hash(newPass, 10);
         await this.prisma.user.update({
@@ -285,8 +324,12 @@ let AuthService = class AuthService {
             },
         });
         if (existingSuperAdminCount > 0) {
-            const configuredSecret = process.env.ADMIN_SETUP_SECRET || 'instant-qr-admin-secret-2026';
-            if (!dto.setupKey || dto.setupKey !== configuredSecret) {
+            const configuredSecret = (process.env.ADMIN_SETUP_SECRET || '').trim();
+            const given = (dto.setupKey || '').trim();
+            const valid = configuredSecret.length >= 16 &&
+                given.length === configuredSecret.length &&
+                (0, crypto_1.timingSafeEqual)(Buffer.from(given), Buffer.from(configuredSecret));
+            if (!valid) {
                 throw new common_1.ForbiddenException('Platform bootstrap is locked because a Super Admin account already exists. Provide a valid ADMIN_SETUP_SECRET key to create additional administrators.');
             }
         }
@@ -309,7 +352,7 @@ let AuthService = class AuthService {
             },
         });
         const accessToken = this.generateToken(user.id, user.email, user.role);
-        const { passwordHash: _, ...sanitizedUser } = user;
+        const sanitizedUser = toPublicUser(user);
         return {
             user: sanitizedUser,
             accessToken,
@@ -330,7 +373,7 @@ let AuthService = class AuthService {
             throw new common_1.ForbiddenException('Access denied. This portal is strictly restricted to Platform Super Administrators.');
         }
         const accessToken = this.generateToken(user.id, user.email, user.role);
-        const { passwordHash: _, ...sanitizedUser } = user;
+        const sanitizedUser = toPublicUser(user);
         return {
             user: sanitizedUser,
             accessToken,

@@ -37,7 +37,7 @@ import { InstagramQRModal } from '../branches/components/InstagramQRModal';
 import { ThermalReceiptModal } from '../orders/components/ThermalReceiptModal';
 import { QuickSetupWizard } from '../quick-setup/QuickSetupWizard';
 import { getProducts, getCategories } from '../menu/api/menu-api';
-import { getOwnerSocket } from '../../lib/socket';
+import { getOwnerSocket, joinRoom } from '../../lib/socket';
 import { ordersApi, type Order } from '../orders/api/ordersApi';
 import { useEncryptedBranchTokens } from '../../lib/urls';
 import { ROUTES } from '../../constants/routes';
@@ -168,13 +168,10 @@ export const DashboardPage: React.FC = () => {
         void queryClient.invalidateQueries({ queryKey: ['overview-orders'] });
       }, 600);
     };
-    const join = () => socket.emit('join:restaurant', { restaurantId: selectedRestaurantId });
-    const onReconnect = () => {
-      join();
-      reload();
-    };
+    const release = joinRoom('restaurant', selectedRestaurantId);
+    // Catch up after a reconnect (joinRoom rejoins the room itself)
+    const onReconnect = () => reload();
     const onVisible = () => document.visibilityState === 'visible' && reload();
-    join();
     socket.on('order:created', reload);
     socket.on('order:updated', reload);
     socket.on('connect', onReconnect);
@@ -182,6 +179,7 @@ export const DashboardPage: React.FC = () => {
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       window.clearTimeout(timer);
+      release();
       socket.off('order:created', reload);
       socket.off('order:updated', reload);
       socket.off('connect', onReconnect);

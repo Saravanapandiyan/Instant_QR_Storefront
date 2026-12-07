@@ -1,4 +1,8 @@
 import "multer";
+import { UploadImageFormat } from './upload-limits';
+export { UPLOAD_LIMITS } from './upload-limits';
+export declare function detectImageFormat(buffer: Buffer): Promise<UploadImageFormat | null>;
+export declare function reencodeImage(buffer: Buffer, format: UploadImageFormat): Promise<Buffer>;
 export declare class StorageService {
     private readonly uploadDir;
     constructor();

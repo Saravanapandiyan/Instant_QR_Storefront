@@ -193,7 +193,8 @@ export const Header: React.FC<HeaderProps> = ({ onMenuClick }) => {
                 <Smartphone size={18} />
               </button>
 
-              <NotificationsBell />
+              {/* Second copy on the same screen: the phone one above listens, so toasts are not shown twice */}
+              <NotificationsBell listen={false} />
             </div>
 
             {/* User DP Avatar Trigger (Click opens Popover) */}

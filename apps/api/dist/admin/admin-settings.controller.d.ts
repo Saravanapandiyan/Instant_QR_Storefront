@@ -256,7 +256,7 @@ export declare class AdminSettingsController {
         enableGraceCredits: boolean;
     }>;
     getBranding(): Promise<import("./admin-settings.service").SiteBrandingConfig>;
-    updateBranding(dto: any, user: any): Promise<import("./admin-settings.service").SiteBrandingConfig>;
+    updateBranding(dto: Record<string, any>, user: any): Promise<import("./admin-settings.service").SiteBrandingConfig>;
     uploadLogo(file: Express.Multer.File): Promise<{
         url: string;
     }>;
@@ -270,12 +270,12 @@ export declare class AdminSettingsController {
         success: boolean;
         mode: "test" | "live";
         message: string;
-        currency: any;
+        currency?: undefined;
     } | {
         success: boolean;
         mode: "test" | "live";
-        message: any;
-        currency?: undefined;
+        message: string;
+        currency: any;
     }>;
     getCreditConfig(): Promise<import("./admin-settings.service").CreditConfig>;
     updateCreditConfig(dto: any, user: any): Promise<import("./admin-settings.service").CreditConfig>;

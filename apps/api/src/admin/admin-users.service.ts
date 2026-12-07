@@ -5,10 +5,17 @@ import {
   ForbiddenException,
   ConflictException,
 } from '@nestjs/common';
-import { IsOptional, IsString, IsEnum, IsBoolean, IsNotEmpty, IsEmail } from 'class-validator';
+import { IsOptional, IsString, IsEnum, IsBoolean, IsNotEmpty, IsEmail, Matches } from 'class-validator';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
 import { Role } from '@prisma/client';
+import { PIN_PATTERN, hashPin } from '../staff/pin.util';
+
+/** Staff PINs are never returned: only whether one is set */
+function withoutPin<T extends { pinCode?: string | null }>(profile: T): Omit<T, 'pinCode'> & { hasPin: boolean } {
+  const { pinCode, ...rest } = profile;
+  return { ...rest, hasPin: Boolean(pinCode) };
+}
 
 export class AdminUsersQuery {
   @IsOptional()
@@ -58,6 +65,7 @@ export class CreateAdminUserDto {
 
   @IsOptional()
   @IsString()
+  @Matches(PIN_PATTERN, { message: 'PIN must be 4 to 6 digits' })
   pinCode?: string;
 }
 
@@ -88,6 +96,7 @@ export class UpdateAdminUserDto {
 
   @IsOptional()
   @IsString()
+  @Matches(PIN_PATTERN, { message: 'PIN must be 4 to 6 digits' })
   pinCode?: string;
 }
 
@@ -221,7 +230,7 @@ export class AdminUsersService {
       createdAt: u.createdAt,
       updatedAt: u.updatedAt,
       restaurants: u.restaurants,
-      staffProfiles: u.staffProfiles,
+      staffProfiles: u.staffProfiles.map(withoutPin),
     }));
 
     return {
@@ -294,6 +303,7 @@ export class AdminUsersService {
 
     return {
       ...user,
+      staffProfiles: user.staffProfiles.map(withoutPin),
       isActive: !user.isDeleted,
       formattedPhone: user.phone ? `${user.countryCode || '+91'} ${user.phone}` : null,
     };
@@ -332,7 +342,8 @@ export class AdminUsersService {
           restaurantId: dto.restaurantId,
           userId: user.id,
           role: dto.role === Role.MANAGER ? 'MANAGER' : 'CASHIER',
-          pinCode: dto.pinCode?.trim() || '1234',
+          // No PIN unless one is given; stored only as a hash
+          pinCode: dto.pinCode?.trim() ? await hashPin(dto.pinCode.trim()) : null,
           assignedBranches: ['ALL'],
           permissions: {
             canCreateOrders: true,
@@ -381,9 +392,11 @@ export class AdminUsersService {
 
     // If PIN code provided, update in staffProfiles
     if (dto.pinCode && dto.pinCode.trim().length > 0) {
+      const pin = dto.pinCode.trim();
+      if (!PIN_PATTERN.test(pin)) throw new BadRequestException('PIN must be 4 to 6 digits');
       await this.prisma.staffMember.updateMany({
         where: { userId: id },
-        data: { pinCode: dto.pinCode.trim() },
+        data: { pinCode: await hashPin(pin) },
       });
     }
 

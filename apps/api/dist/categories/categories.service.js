@@ -12,12 +12,16 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.CategoriesService = void 0;
 const common_1 = require("@nestjs/common");
 const prisma_service_1 = require("../prisma/prisma.service");
+const restaurant_access_service_1 = require("../common/access/restaurant-access.service");
 let CategoriesService = class CategoriesService {
     prisma;
-    constructor(prisma) {
+    access;
+    constructor(prisma, access) {
         this.prisma = prisma;
+        this.access = access;
     }
-    async create(createDto) {
+    async create(createDto, userId) {
+        await this.access.assert(userId, createDto.restaurantId, 'menu.catalog');
         const restaurant = await this.prisma.restaurant.findUnique({
             where: { id: createDto.restaurantId, isDeleted: false },
         });
@@ -42,7 +46,8 @@ let CategoriesService = class CategoriesService {
             },
         });
     }
-    async findAllByRestaurant(restaurantId) {
+    async findAllByRestaurant(restaurantId, userId) {
+        await this.access.assert(userId, restaurantId, 'member');
         return this.prisma.category.findMany({
             where: { restaurantId, isDeleted: false },
             orderBy: { sortOrder: 'asc' },
@@ -53,6 +58,11 @@ let CategoriesService = class CategoriesService {
             },
         });
     }
+    async findOneFor(id, userId) {
+        const category = await this.findOne(id);
+        await this.access.assert(userId, category.restaurantId, 'member');
+        return category;
+    }
     async findOne(id) {
         const category = await this.prisma.category.findUnique({
             where: { id, isDeleted: false },
@@ -62,15 +72,18 @@ let CategoriesService = class CategoriesService {
         }
         return category;
     }
-    async update(id, updateDto) {
-        await this.findOne(id);
+    async update(id, updateDto, userId) {
+        const category = await this.findOne(id);
+        await this.access.assert(userId, category.restaurantId, 'menu.catalog');
+        const { restaurantId: _ignored, ...data } = updateDto;
         return this.prisma.category.update({
             where: { id },
-            data: updateDto,
+            data,
         });
     }
     async remove(id, userId) {
-        await this.findOne(id);
+        const category = await this.findOne(id);
+        await this.access.assert(userId, category.restaurantId, 'menu.catalog');
         return this.prisma.category.update({
             where: { id },
             data: {
@@ -84,6 +97,7 @@ let CategoriesService = class CategoriesService {
 exports.CategoriesService = CategoriesService;
 exports.CategoriesService = CategoriesService = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [prisma_service_1.PrismaService])
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService,
+        restaurant_access_service_1.RestaurantAccessService])
 ], CategoriesService);
 //# sourceMappingURL=categories.service.js.map

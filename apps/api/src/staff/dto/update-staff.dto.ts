@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { STAFF_ROLES } from '../role-presets';
-import { IsEmail, IsIn, IsOptional, IsString, IsArray, IsObject, IsBoolean, MinLength } from 'class-validator';
+import { IsEmail, IsIn, IsOptional, IsString, IsArray, IsObject, IsBoolean, MinLength, Matches } from 'class-validator';
 
 export class UpdateStaffDto {
   @ApiPropertyOptional({ example: 'Ramesh Kumar' })
@@ -26,13 +26,19 @@ export class UpdateStaffDto {
   @ApiPropertyOptional({ example: 'NewPass123!' })
   @IsString()
   @IsOptional()
-  @MinLength(6)
+  @MinLength(8, { message: 'Password must be at least 8 characters' })
   password?: string;
 
   @ApiPropertyOptional({ example: '1234' })
   @IsString()
   @IsOptional()
+  @Matches(/^(\d{4,6})?$/, { message: 'PIN must be 4 to 6 digits' })
   pinCode?: string;
+
+  @ApiPropertyOptional({ description: 'Remove the PIN' })
+  @IsBoolean()
+  @IsOptional()
+  clearPin?: boolean;
 
   @ApiPropertyOptional({ example: 'MANAGER' })
   @IsIn(STAFF_ROLES as unknown as string[], { message: 'Role must be MANAGER, CASHIER, KITCHEN or CUSTOM' })
@@ -41,6 +47,7 @@ export class UpdateStaffDto {
 
   @ApiPropertyOptional({ example: ['branch-id-1'] })
   @IsArray()
+  @IsString({ each: true })
   @IsOptional()
   assignedBranches?: string[];
 

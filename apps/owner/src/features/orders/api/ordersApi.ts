@@ -28,7 +28,7 @@ export interface Order {
   orderNotes?: string | null;
   orderType: 'DINE_IN' | 'TAKEAWAY';
   status: 'PENDING' | 'CONFIRMED' | 'PREPARING' | 'READY' | 'COMPLETED' | 'CANCELLED';
-  paymentMethod: 'CASH' | 'STRIPE';
+  paymentMethod: 'CASH' | 'STRIPE' | 'UPI';
   paymentStatus: 'PENDING' | 'PAID' | 'FAILED';
   subtotal: number;
   tax: number;
@@ -85,11 +85,20 @@ export interface OrdersListResponse {
 export const ordersApi = {
   getOrders: async (
     restaurantId: string,
-    params?: { status?: string; branchId?: string; startDate?: string; endDate?: string },
+    params?: {
+      status?: string;
+      /** Comma list, e.g. 'CONFIRMED,PREPARING,READY' */
+      statuses?: string;
+      branchId?: string;
+      startDate?: string;
+      endDate?: string;
+      limit?: number;
+    },
+    options?: { signal?: AbortSignal },
   ): Promise<OrdersListResponse> => {
     return apiClient.get<OrdersListResponse>(
       API_ENDPOINTS.ORDERS.BY_RESTAURANT(restaurantId),
-      { params },
+      { params, signal: options?.signal },
     );
   },
 

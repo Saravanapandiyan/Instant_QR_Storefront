@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Building2,
@@ -31,6 +31,7 @@ import { adminRestaurantsApi } from '../../api/adminRestaurantsApi.ts';
 import { useAdminScopeStore } from '../../store/useAdminScopeStore.ts';
 import { toast } from '../../components/ui/toast/useAdminToastStore.ts';
 import { closeOnBackdrop } from '../../lib/backdrop.ts';
+import { getCustomerStorefrontUrl } from '../../lib/urls.ts';
 
 export function AdminBranchesPage() {
   const queryClient = useQueryClient();
@@ -45,6 +46,15 @@ export function AdminBranchesPage() {
   // Pagination state
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  // Reset to the first page whenever search/status/scope or page size changes,
+  // otherwise a user on page 2+ sees an empty table after narrowing the results.
+  useEffect(() => {
+    setPage(1);
+  }, [searchQuery, statusFilter, selectedRestaurantId, pageSize]);
+
+  // Two-step confirmation for deleting a table standee in the tables drawer
+  const [confirmingDeleteTableId, setConfirmingDeleteTableId] = useState<string | null>(null);
 
   // Modals state
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -107,10 +117,12 @@ export function AdminBranchesPage() {
 
   const branches = data?.branches ?? [];
   const totalPages = Math.ceil(branches.length / pageSize) || 1;
+  // Clamp so a shrinking result set (e.g. after archive/refetch) never leaves us past the last page
+  const currentPage = Math.min(Math.max(page, 1), totalPages);
   const paginatedBranches = useMemo(() => {
-    const start = (page - 1) * pageSize;
+    const start = (currentPage - 1) * pageSize;
     return branches.slice(start, start + pageSize);
-  }, [branches, page, pageSize]);
+  }, [branches, currentPage, pageSize]);
   const counts = data?.counts ?? { total: 0, active: 0, inactive: 0 };
   const availableRestaurants = restaurantsData?.restaurants ?? [];
 
@@ -177,6 +189,7 @@ export function AdminBranchesPage() {
       adminBranchesApi.deleteTable(branchId, tableId),
     onSuccess: () => {
       toast.success('Table removed.');
+      setConfirmingDeleteTableId(null);
       refetchTables();
       queryClient.invalidateQueries({ queryKey: ['admin-branches'] });
     },
@@ -456,7 +469,7 @@ export function AdminBranchesPage() {
                         {/* Storefront Route */}
                         <td className="py-3 px-4 text-xs">
                           <a
-                            href={`http://localhost:5174/r/${b.slug}`}
+                            href={getCustomerStorefrontUrl(b.slug)}
                             target="_blank"
                             rel="noreferrer"
                             className="inline-flex items-center gap-1 font-mono text-blue-600 dark:text-blue-400 hover:underline"
@@ -548,7 +561,7 @@ export function AdminBranchesPage() {
 
           {/* Outlets Table Pagination */}
           <AdminPagination
-            currentPage={page}
+            currentPage={currentPage}
             totalPages={totalPages}
             totalItems={branches.length}
             pageSize={pageSize}
@@ -669,9 +682,14 @@ export function AdminBranchesPage() {
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {branchTables.map((tbl: TableItem) => {
-                      const tableUrl = `http://localhost:5174/r/${inspectingTablesBranch.slug}?table=${encodeURIComponent(
+                      const tableUrl = getCustomerStorefrontUrl(
+                        inspectingTablesBranch.slug,
                         tbl.tableNumber,
-                      )}`;
+                      );
+                      const isConfirmingDelete = confirmingDeleteTableId === tbl.id;
+                      const isDeletingThis =
+                        deleteTableMutation.isPending &&
+                        deleteTableMutation.variables?.tableId === tbl.id;
 
                       return (
                         <div
@@ -706,19 +724,43 @@ export function AdminBranchesPage() {
                               <ExternalLink className="w-3 h-3" />
                             </a>
 
-                            <button
-                              type="button"
-                              onClick={() =>
-                                deleteTableMutation.mutate({
-                                  branchId: inspectingTablesBranch.id,
-                                  tableId: tbl.id,
-                                })
-                              }
-                              className="p-1 rounded text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
-                              title="Delete Table"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {isConfirmingDelete ? (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    deleteTableMutation.mutate({
+                                      branchId: inspectingTablesBranch.id,
+                                      tableId: tbl.id,
+                                    })
+                                  }
+                                  disabled={deleteTableMutation.isPending}
+                                  className="px-2 py-0.5 rounded text-[11px] font-bold text-white bg-rose-600 hover:bg-rose-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                  title="Confirm delete table"
+                                >
+                                  {isDeletingThis ? 'Deleting...' : 'Delete'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmingDeleteTableId(null)}
+                                  disabled={isDeletingThis}
+                                  className="px-2 py-0.5 rounded text-[11px] font-semibold border cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                  style={{ borderColor: 'var(--adm-border)' }}
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmingDeleteTableId(tbl.id)}
+                                disabled={deleteTableMutation.isPending}
+                                className="p-1 rounded text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                title="Delete Table"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
                           </div>
                         </div>
                       );

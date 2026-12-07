@@ -41,14 +41,47 @@ var __importStar = (this && this.__importStar) || (function () {
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var __importDefault = (this && this.__importDefault) || function (mod) {
+    return (mod && mod.__esModule) ? mod : { "default": mod };
+};
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.StorageService = void 0;
+exports.StorageService = exports.UPLOAD_LIMITS = void 0;
+exports.detectImageFormat = detectImageFormat;
+exports.reencodeImage = reencodeImage;
 require("multer");
 const common_1 = require("@nestjs/common");
 const fs = __importStar(require("fs"));
 const path = __importStar(require("path"));
 const crypto_1 = require("crypto");
+const sharp_1 = __importDefault(require("sharp"));
 const dish_image_util_1 = require("./dish-image.util");
+const upload_limits_1 = require("./upload-limits");
+var upload_limits_2 = require("./upload-limits");
+Object.defineProperty(exports, "UPLOAD_LIMITS", { enumerable: true, get: function () { return upload_limits_2.UPLOAD_LIMITS; } });
+const MAX_INPUT_PIXELS = 50_000_000;
+async function detectImageFormat(buffer) {
+    try {
+        const meta = await (0, sharp_1.default)(buffer, { limitInputPixels: MAX_INPUT_PIXELS }).metadata();
+        const format = meta.format;
+        if (!format || !meta.width || !meta.height)
+            return null;
+        return upload_limits_1.UPLOAD_IMAGE_FORMATS.includes(format) ? format : null;
+    }
+    catch {
+        return null;
+    }
+}
+async function reencodeImage(buffer, format) {
+    if (format === 'gif') {
+        return (0, sharp_1.default)(buffer, { animated: true, limitInputPixels: MAX_INPUT_PIXELS }).gif().toBuffer();
+    }
+    const image = (0, sharp_1.default)(buffer, { limitInputPixels: MAX_INPUT_PIXELS }).rotate();
+    if (format === 'jpeg')
+        return image.jpeg({ quality: 85, mozjpeg: true }).toBuffer();
+    if (format === 'png')
+        return image.png({ compressionLevel: 9 }).toBuffer();
+    return image.webp({ quality: 85 }).toBuffer();
+}
 let StorageService = class StorageService {
     uploadDir = path.resolve(process.cwd(), 'uploads');
     constructor() {
@@ -57,31 +90,20 @@ let StorageService = class StorageService {
         }
     }
     async uploadFile(file, folder = 'products') {
-        if (!file) {
+        if (!file?.buffer?.length) {
             throw new common_1.BadRequestException('No file provided');
         }
-        const allowedMimeTypes = [
-            'image/jpeg',
-            'image/png',
-            'image/webp',
-            'image/avif',
-            'image/svg+xml',
-            'image/x-icon',
-            'image/vnd.microsoft.icon',
-            'image/ico',
-        ];
-        if (!allowedMimeTypes.includes(file.mimetype)) {
-            throw new common_1.BadRequestException('Only JPG, PNG, WebP, SVG, and ICO images are allowed');
-        }
-        const maxSize = 5 * 1024 * 1024;
-        if (file.size > maxSize) {
+        if (file.buffer.length > upload_limits_1.UPLOAD_LIMITS.fileSize) {
             throw new common_1.BadRequestException('Image size cannot exceed 5MB');
         }
-        const targetFolder = path.join(this.uploadDir, folder);
-        if (!fs.existsSync(targetFolder)) {
-            fs.mkdirSync(targetFolder, { recursive: true });
+        if (!/^[a-z0-9-]+(\/[a-z0-9-]+)*$/i.test(folder)) {
+            throw new common_1.BadRequestException('Invalid upload folder');
         }
-        if (folder === 'products' && /^image\/(jpeg|png|webp|avif)$/.test(file.mimetype)) {
+        const format = await detectImageFormat(file.buffer);
+        if (!format) {
+            throw new common_1.BadRequestException('Only JPG, PNG, WebP and GIF images are allowed');
+        }
+        if (folder === 'products' && format !== 'gif') {
             try {
                 return await this.saveDishImage(file.buffer);
             }
@@ -89,11 +111,15 @@ let StorageService = class StorageService {
                 throw new common_1.BadRequestException('The image file could not be read. Please try another photo.');
             }
         }
-        const ext = path.extname(file.originalname).toLowerCase();
-        const uniqueFileName = `${Date.now()}-${(0, crypto_1.randomUUID)()}${ext}`;
-        const destinationPath = path.join(targetFolder, uniqueFileName);
-        await fs.promises.writeFile(destinationPath, file.buffer);
-        return `${folder}/${uniqueFileName}`;
+        let data;
+        try {
+            data = await reencodeImage(file.buffer, format);
+        }
+        catch {
+            throw new common_1.BadRequestException('The image file could not be read. Please try another photo.');
+        }
+        const uniqueFileName = `${Date.now()}-${(0, crypto_1.randomUUID)()}${upload_limits_1.UPLOAD_EXTENSIONS[format]}`;
+        return this.writeAtomic(`${folder}/${uniqueFileName}`, data);
     }
     async saveDishImage(buffer) {
         const resized = await (0, dish_image_util_1.resizeDishImage)(buffer);

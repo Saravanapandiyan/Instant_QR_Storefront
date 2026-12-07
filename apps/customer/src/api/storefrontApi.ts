@@ -1,6 +1,6 @@
 import type { StorefrontBranch, StorefrontMenuData } from '../types/storefront.ts';
 
-const API_BASE = (import.meta.env as any).VITE_API_BASE_URL || '/api/v1';
+import { API_BASE } from '../lib/apiBase';
 const CACHE_KEY_PREFIX = 'instadine_cached_menu_';
 
 export interface ResolvedQrPayload {
@@ -39,9 +39,63 @@ export async function fetchBranchMenu(branchId: string): Promise<StorefrontMenuD
   return res.json();
 }
 
-export async function fetchStorefrontBySlug(slug: string): Promise<StorefrontMenuData> {
-  const cacheKey = `${CACHE_KEY_PREFIX}${slug}`;
+/** How many restaurants' menus are kept for offline use */
+const MAX_CACHED_MENUS = 3;
 
+/** fetch() rejects with a TypeError when the network is down; HTTP errors (404, 500) are not network errors */
+export function isNetworkError(err: unknown): boolean {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+  return err instanceof TypeError;
+}
+
+function saveMenuSnapshot(slug: string, menuData: StorefrontMenuData) {
+  try {
+    localStorage.setItem(`${CACHE_KEY_PREFIX}${slug}`, JSON.stringify({ ...menuData, cachedAt: Date.now() }));
+    // Keep only the most recently used few
+    const entries: { key: string; at: number }[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith(CACHE_KEY_PREFIX)) continue;
+      let at = 0;
+      try {
+        at = Number(JSON.parse(localStorage.getItem(key) || '{}')?.cachedAt) || 0;
+      } catch {
+        // unreadable entry: oldest
+      }
+      entries.push({ key, at });
+    }
+    entries
+      .sort((a, b) => b.at - a.at)
+      .slice(MAX_CACHED_MENUS)
+      .forEach((e) => localStorage.removeItem(e.key));
+  } catch {
+    // quota exceeded or disabled
+  }
+}
+
+function readMenuSnapshot(slug: string): StorefrontMenuData | null {
+  try {
+    const cached = localStorage.getItem(`${CACHE_KEY_PREFIX}${slug}`);
+    if (!cached) return null;
+    const parsed = JSON.parse(cached) as StorefrontMenuData & { cachedAt?: number };
+    delete parsed.cachedAt;
+    (parsed as any).isOfflineCached = true;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Loads a branch's live menu.
+ * The saved snapshot is only used when `allowOfflineCache` is set (nothing is on screen yet) and
+ * the request failed because the device is offline: a closed or missing branch (404) or a server
+ * error is reported, never hidden behind an old menu.
+ */
+export async function fetchStorefrontBySlug(
+  slug: string,
+  options: { allowOfflineCache?: boolean } = {},
+): Promise<StorefrontMenuData> {
   try {
     // 1. Resolve branch by public slug
     const branchData = await fetchBranchBySlug(slug);
@@ -67,25 +121,14 @@ export async function fetchStorefrontBySlug(slug: string): Promise<StorefrontMen
       menuData.storefrontToken = branchData.storefrontToken;
     }
 
-    // Persist snapshot to localStorage for offline / poor network resilience
-    try {
-      localStorage.setItem(cacheKey, JSON.stringify(menuData));
-    } catch {
-      // quota exceeded or disabled
-    }
+    // Snapshot for opening the menu with a poor connection
+    saveMenuSnapshot(slug, menuData);
 
     return menuData;
   } catch (err) {
-    // Offline / Network Failure Fallback: Load saved menu snapshot
-    try {
-      const cached = localStorage.getItem(cacheKey);
-      if (cached) {
-        const parsed = JSON.parse(cached) as StorefrontMenuData;
-        (parsed as any).isOfflineCached = true;
-        return parsed;
-      }
-    } catch {
-      // ignore
+    if (options.allowOfflineCache && isNetworkError(err)) {
+      const cached = readMenuSnapshot(slug);
+      if (cached) return cached;
     }
     throw err;
   }

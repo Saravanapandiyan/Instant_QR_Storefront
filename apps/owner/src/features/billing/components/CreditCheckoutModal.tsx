@@ -14,7 +14,7 @@ import {
 import type { DynamicPack } from '../api/packsApi';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { closeOnBackdrop } from '../../../lib/backdrop';
-import { creditsApi, type PurchasePackResponse } from '../api/creditsApi';
+import { creditsApi, getBillingReturnUrl, type PurchasePackResponse } from '../api/creditsApi';
 
 interface CreditCheckoutModalProps {
   isOpen: boolean;
@@ -80,6 +80,7 @@ export const CreditCheckoutModal: React.FC<CreditCheckoutModalProps> = ({
         restaurantId,
         packId: pack.id,
         currency,
+        returnUrl: getBillingReturnUrl(),
       });
 
       if (response?.checkoutUrl) {
@@ -92,7 +93,7 @@ export const CreditCheckoutModal: React.FC<CreditCheckoutModalProps> = ({
     } catch (err: any) {
       console.error('Checkout error:', err);
       setError(err?.response?.data?.message || err?.message || 'Payment processing failed. Please try again.');
-    } finally {
+      // Only on failure: while the browser is leaving for the payment page the button stays busy
       setIsProcessing(false);
     }
   };

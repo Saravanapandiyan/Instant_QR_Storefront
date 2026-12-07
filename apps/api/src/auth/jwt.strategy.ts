@@ -2,6 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '../prisma/prisma.service';
+import { jwtSecret } from '../common/config/secrets';
 
 export interface JwtPayload {
   sub: string;
@@ -15,7 +16,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: process.env.JWT_SECRET ?? 'instant-qr-dev-secret-key-change-in-production-2026',
+      secretOrKey: jwtSecret(),
     });
   }
 
@@ -35,12 +36,16 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       },
     });
 
-    if (!user) {
-      throw new UnauthorizedException('User no longer exists');
+    // Removed or disabled accounts lose access at once, not when their token runs out
+    if (!user || user.isDeleted) {
+      throw new UnauthorizedException('This account is no longer active');
     }
 
-    // Exclude passwordHash from request.user
+    // Never pass the password hash or staff PINs on (request.user is returned by /auth/me)
     const { passwordHash, ...sanitizedUser } = user;
-    return sanitizedUser;
+    return {
+      ...sanitizedUser,
+      staffProfiles: sanitizedUser.staffProfiles.map(({ pinCode, ...sp }) => ({ ...sp, hasPin: Boolean(pinCode) })),
+    };
   }
 }

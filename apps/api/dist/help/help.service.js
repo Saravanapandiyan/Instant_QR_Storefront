@@ -12,6 +12,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.HelpService = void 0;
 const common_1 = require("@nestjs/common");
 const prisma_service_1 = require("../prisma/prisma.service");
+const sanitize_article_1 = require("./sanitize-article");
 function slugify(text) {
     return text
         .toString()
@@ -39,6 +40,7 @@ let HelpService = class HelpService {
         return this.prisma.helpArticle.findMany({
             where,
             orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+            take: 500,
         });
     }
     async getArticleBySlug(slug) {
@@ -58,6 +60,7 @@ let HelpService = class HelpService {
         return this.prisma.helpArticle.findMany({
             where,
             orderBy: [{ sortOrder: 'asc' }, { updatedAt: 'desc' }],
+            take: 1000,
         });
     }
     async createArticle(dto) {
@@ -72,7 +75,7 @@ let HelpService = class HelpService {
             data: {
                 title: dto.title.trim(),
                 slug,
-                content: dto.content,
+                content: this.cleanContent(dto.content),
                 audience: dto.audience ? dto.audience.toUpperCase() : 'ALL',
                 category: dto.category?.trim() || 'General',
                 sortOrder: dto.sortOrder ?? 0,
@@ -101,13 +104,19 @@ let HelpService = class HelpService {
             data: {
                 ...(dto.title ? { title: dto.title.trim() } : {}),
                 slug,
-                ...(dto.content ? { content: dto.content } : {}),
+                ...(dto.content ? { content: this.cleanContent(dto.content) } : {}),
                 ...(dto.audience ? { audience: dto.audience.toUpperCase() } : {}),
                 ...(dto.category ? { category: dto.category.trim() } : {}),
                 ...(dto.sortOrder !== undefined ? { sortOrder: dto.sortOrder } : {}),
                 ...(dto.isPublished !== undefined ? { isPublished: dto.isPublished } : {}),
             },
         });
+    }
+    cleanContent(html) {
+        const clean = (0, sanitize_article_1.sanitizeArticleHtml)(html);
+        if (!clean)
+            throw new common_1.BadRequestException('The article has no content.');
+        return clean;
     }
     async deleteArticle(id) {
         return this.prisma.helpArticle.delete({

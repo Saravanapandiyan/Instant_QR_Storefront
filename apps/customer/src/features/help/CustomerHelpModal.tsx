@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { API_BASE } from '../../lib/apiBase';
+import { sanitizeHtml } from '../../lib/sanitize';
 import {
   HelpCircle,
   X,
@@ -41,7 +43,7 @@ export const CustomerHelpModal: React.FC<CustomerHelpModalProps> = ({
     let isMounted = true;
     setLoading(true);
 
-    fetch('/api/v1/help?audience=CUSTOMER')
+    fetch(`${API_BASE}/help?audience=CUSTOMER`)
       .then((res) => res.json())
       .then((data) => {
         if (isMounted && Array.isArray(data)) {
@@ -227,7 +229,7 @@ export const CustomerHelpModal: React.FC<CustomerHelpModalProps> = ({
                       style={{ borderColor: 'var(--sf-border)' }}
                     >
                       <div
-                        dangerouslySetInnerHTML={{ __html: art.content }}
+                        dangerouslySetInnerHTML={{ __html: sanitizeHtml(art.content) }}
                         className="space-y-2 prose prose-sm dark:prose-invert max-w-none text-[12px]"
                       />
                     </div>

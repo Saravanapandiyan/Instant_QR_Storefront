@@ -49,16 +49,17 @@ __decorate([
     __metadata("design:type", String)
 ], CreateStaffDto.prototype, "phone", void 0);
 __decorate([
-    (0, swagger_1.ApiPropertyOptional)({ example: 'StaffPass123!', description: 'Password (min 6 characters)' }),
+    (0, swagger_1.ApiPropertyOptional)({ example: 'StaffPass123!', description: 'Password (min 8 characters). Required for a new account.' }),
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.IsOptional)(),
-    (0, class_validator_1.MinLength)(6, { message: 'Password must be at least 6 characters' }),
+    (0, class_validator_1.MinLength)(8, { message: 'Password must be at least 8 characters' }),
     __metadata("design:type", String)
 ], CreateStaffDto.prototype, "password", void 0);
 __decorate([
     (0, swagger_1.ApiPropertyOptional)({ example: '1234', description: 'Optional 4-digit quick POS PIN' }),
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.Matches)(/^(\d{4,6})?$/, { message: 'PIN must be 4 to 6 digits' }),
     __metadata("design:type", String)
 ], CreateStaffDto.prototype, "pinCode", void 0);
 __decorate([
@@ -69,6 +70,7 @@ __decorate([
 __decorate([
     (0, swagger_1.ApiProperty)({ example: ['ALL'], description: 'Assigned branch IDs or ["ALL"]' }),
     (0, class_validator_1.IsArray)(),
+    (0, class_validator_1.IsString)({ each: true }),
     __metadata("design:type", Array)
 ], CreateStaffDto.prototype, "assignedBranches", void 0);
 __decorate([

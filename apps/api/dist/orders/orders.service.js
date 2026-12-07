@@ -14,21 +14,65 @@ var __param = (this && this.__param) || function (paramIndex, decorator) {
 var OrdersService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.OrdersService = void 0;
+exports.minAllowedCreditBalance = minAllowedCreditBalance;
+exports.claimNextOrderNumber = claimNextOrderNumber;
 const common_1 = require("@nestjs/common");
 const prisma_service_1 = require("../prisma/prisma.service");
 const client_1 = require("@prisma/client");
+const restaurant_access_service_1 = require("../common/access/restaurant-access.service");
 const qr_token_util_1 = require("../common/crypto/qr-token.util");
 const orders_gateway_1 = require("./orders.gateway");
 const push_service_1 = require("../push/push.service");
 const notifications_service_1 = require("../notifications/notifications.service");
+const DEFAULT_ORDER_LIST_LIMIT = 200;
+const MAX_ORDER_LIST_LIMIT = 500;
+function minAllowedCreditBalance(creditConfig) {
+    return creditConfig?.enableGraceCredits !== false ? -20 : 0;
+}
+async function claimNextOrderNumber(tx, restaurantId) {
+    const rows = await tx.$queryRaw `
+    UPDATE "restaurants"
+    SET "lastOrderNumber" = GREATEST(
+      "lastOrderNumber",
+      (SELECT COALESCE(MAX("orderNumber"), 0) FROM "orders" WHERE "restaurantId" = ${restaurantId})
+    ) + 1
+    WHERE "id" = ${restaurantId}
+    RETURNING "lastOrderNumber"`;
+    const next = Number(rows?.[0]?.lastOrderNumber);
+    if (!Number.isInteger(next) || next < 1)
+        throw new common_1.NotFoundException('Restaurant not found.');
+    return next;
+}
+const ORDER_PUBLIC_INCLUDE = {
+    items: {
+        include: {
+            product: { select: { id: true, name: true, imageUrl: true, translations: true } },
+        },
+    },
+    branch: {
+        select: { id: true, name: true, slug: true, currency: true, address: true, phone: true },
+    },
+    restaurant: {
+        select: {
+            id: true,
+            name: true,
+            slug: true,
+            defaultCurrency: true,
+            themeConfig: true,
+            paymentConfig: true,
+        },
+    },
+};
 let OrdersService = OrdersService_1 = class OrdersService {
     prisma;
+    access;
     ordersGateway;
     push;
     notifications;
     logger = new common_1.Logger(OrdersService_1.name);
-    constructor(prisma, ordersGateway, push, notifications) {
+    constructor(prisma, access, ordersGateway, push, notifications) {
         this.prisma = prisma;
+        this.access = access;
         this.ordersGateway = ordersGateway;
         this.push = push;
         this.notifications = notifications;
@@ -64,6 +108,12 @@ let OrdersService = OrdersService_1 = class OrdersService {
         }
         else if (process.env.ENFORCE_STOREFRONT_TOKEN === 'true') {
             throw new common_1.BadRequestException('Missing storefront ordering session. Please open the menu from the QR code.');
+        }
+        const clientRequestId = dto.clientRequestId?.trim() || undefined;
+        if (clientRequestId) {
+            const existing = await this.findOrderByClientRequestId(clientRequestId, dto.branchSlug);
+            if (existing)
+                return existing;
         }
         const hasConfiguredTurnstile = Boolean(process.env.TURNSTILE_SECRET_KEY &&
             process.env.TURNSTILE_SECRET_KEY !== '1x0000000000000000000000000000000AA');
@@ -117,12 +167,13 @@ let OrdersService = OrdersService_1 = class OrdersService {
                 throw new common_1.BadRequestException(`You are ${Math.round(distanceMeters)}m away from ${branch.name}. Orders can only be placed within ${allowedRadius}m of the restaurant.`);
             }
         }
-        const productIds = dto.items.map((i) => i.productId);
+        const productIds = [...new Set(dto.items.map((i) => i.productId))];
         const products = await this.prisma.product.findMany({
             where: {
                 id: { in: productIds },
                 restaurantId: branch.restaurantId,
                 isDeleted: false,
+                category: { isActive: true, isDeleted: false },
             },
             include: {
                 branchProducts: {
@@ -141,7 +192,7 @@ let OrdersService = OrdersService_1 = class OrdersService {
                 throw new common_1.BadRequestException(`Dish "${product.name}" is currently sold out at this outlet.`);
             }
             const unitPrice = bp?.priceOverride ? Number(bp.priceOverride) : Number(product.basePrice);
-            const totalPrice = unitPrice * cartItem.quantity;
+            const totalPrice = Math.round(unitPrice * cartItem.quantity * 100) / 100;
             subtotal += totalPrice;
             return {
                 productId: product.id,
@@ -164,69 +215,48 @@ let OrdersService = OrdersService_1 = class OrdersService {
         const taxRate = enableTax && typeof paymentConfig.taxRate === 'number' && paymentConfig.taxRate > 0
             ? paymentConfig.taxRate
             : 0;
+        subtotal = Math.round(subtotal * 100) / 100;
         const tax = taxRate > 0 ? Math.round(subtotal * (taxRate / 100) * 100) / 100 : 0;
         const totalAmount = Math.round((subtotal + tax) * 100) / 100;
-        const lastOrderForRestaurant = await this.prisma.order.findFirst({
-            where: { restaurantId: branch.restaurantId },
-            orderBy: { orderNumber: 'desc' },
-            select: { orderNumber: true },
-        });
-        const nextOrderNumber = (lastOrderForRestaurant?.orderNumber ?? 0) + 1;
-        const order = await this.prisma.order.create({
-            data: {
-                orderNumber: nextOrderNumber,
-                restaurantId: branch.restaurantId,
-                branchId: branch.id,
-                tableNumber: dto.tableNumber?.trim() || null,
-                customerName: dto.customerName.trim(),
-                customerPhone: dto.customerPhone.trim(),
-                orderNotes: dto.orderNotes?.trim() || null,
-                orderType: dto.orderType || client_1.OrderType.DINE_IN,
-                status: client_1.OrderStatus.PENDING,
-                paymentMethod: dto.paymentMethod || client_1.PaymentMethod.CASH,
-                paymentStatus: client_1.PaymentStatus.PENDING,
-                subtotal,
-                tax,
-                totalAmount,
-                items: {
-                    create: orderItemsData,
-                },
-            },
-            include: {
-                items: {
-                    include: {
-                        product: {
-                            select: {
-                                id: true,
-                                name: true,
-                                imageUrl: true,
-                                translations: true,
-                            },
+        let order;
+        try {
+            order = await this.prisma.$transaction(async (tx) => {
+                const orderNumber = await claimNextOrderNumber(tx, branch.restaurantId);
+                return tx.order.create({
+                    data: {
+                        orderNumber,
+                        clientRequestId: clientRequestId ?? null,
+                        restaurantId: branch.restaurantId,
+                        branchId: branch.id,
+                        tableNumber: dto.tableNumber?.trim() || null,
+                        customerName: dto.customerName.trim(),
+                        customerPhone: dto.customerPhone.trim(),
+                        orderNotes: dto.orderNotes?.trim() || null,
+                        orderType: dto.orderType || client_1.OrderType.DINE_IN,
+                        status: client_1.OrderStatus.PENDING,
+                        paymentMethod: dto.paymentMethod || client_1.PaymentMethod.CASH,
+                        paymentStatus: client_1.PaymentStatus.PENDING,
+                        subtotal,
+                        tax,
+                        totalAmount,
+                        items: {
+                            create: orderItemsData,
                         },
                     },
-                },
-                branch: {
-                    select: {
-                        id: true,
-                        name: true,
-                        slug: true,
-                        currency: true,
-                        address: true,
-                        phone: true,
-                    },
-                },
-                restaurant: {
-                    select: {
-                        id: true,
-                        name: true,
-                        slug: true,
-                        defaultCurrency: true,
-                        themeConfig: true,
-                        paymentConfig: true,
-                    },
-                },
-            },
-        });
+                    include: ORDER_PUBLIC_INCLUDE,
+                });
+            });
+        }
+        catch (err) {
+            if (clientRequestId &&
+                err instanceof client_1.Prisma.PrismaClientKnownRequestError &&
+                err.code === 'P2002') {
+                const existing = await this.findOrderByClientRequestId(clientRequestId, dto.branchSlug);
+                if (existing)
+                    return existing;
+            }
+            throw err;
+        }
         this.ordersGateway?.emitOrderCreated(order);
         void this.push?.notifyNewOrder(order).catch(() => undefined);
         return {
@@ -234,6 +264,24 @@ let OrdersService = OrdersService_1 = class OrdersService {
                 ? 'Order placed with UPI. Please complete payment using your UPI app or scan the QR code.'
                 : 'Order placed successfully. Please proceed with payment at the counter.',
             order,
+        };
+    }
+    async findOrderByClientRequestId(clientRequestId, branchSlug) {
+        const order = await this.prisma.order.findUnique({
+            where: { clientRequestId },
+            include: ORDER_PUBLIC_INCLUDE,
+        });
+        if (!order)
+            return null;
+        if (order.branch?.slug !== branchSlug) {
+            throw new common_1.ConflictException('Please try placing your order again.');
+        }
+        return {
+            message: order.paymentMethod === client_1.PaymentMethod.UPI
+                ? 'Order placed with UPI. Please complete payment using your UPI app or scan the QR code.'
+                : 'Order placed successfully. Please proceed with payment at the counter.',
+            order,
+            isDuplicate: true,
         };
     }
     async getOrderById(orderId) {
@@ -280,39 +328,20 @@ let OrdersService = OrdersService_1 = class OrdersService {
         }
         return order;
     }
-    async getOwnerOrders(restaurantId, ownerUserId, query) {
-        const restaurant = await this.prisma.restaurant.findUnique({
-            where: { id: restaurantId },
-        });
-        if (!restaurant || restaurant.isDeleted) {
-            throw new common_1.NotFoundException('Restaurant not found.');
-        }
-        let staffAssignedBranches = null;
-        if (restaurant.ownerId !== ownerUserId) {
-            const staff = await this.prisma.staffMember.findUnique({
-                where: { restaurantId_userId: { restaurantId, userId: ownerUserId } },
-            });
-            const perms = staff?.permissions;
-            if (!staff || !staff.isActive || !perms?.orders?.view) {
-                throw new common_1.ForbiddenException('You do not have access to view orders for this restaurant.');
-            }
-            const assigned = Array.isArray(staff.assignedBranches)
-                ? staff.assignedBranches
-                : [];
-            if (!assigned.includes('ALL') && assigned.length > 0) {
-                staffAssignedBranches = assigned;
-            }
-        }
+    async getOwnerOrders(restaurantId, userId, query) {
+        const access = await this.access.assert(userId, restaurantId, 'orders.view');
+        const staffAssignedBranches = access.branches === 'ALL' ? null : access.branches;
         const baseWhere = { restaurantId };
         if (query?.branchId && query.branchId !== 'ALL') {
             if (staffAssignedBranches && !staffAssignedBranches.includes(query.branchId)) {
-                throw new common_1.ForbiddenException('You do not have access to this branch.');
+                throw new common_1.ForbiddenException('You do not have access to this outlet');
             }
             baseWhere.branchId = query.branchId;
         }
         else if (staffAssignedBranches) {
             baseWhere.branchId = { in: staffAssignedBranches };
         }
+        let hasDateRange = false;
         if (query?.startDate || query?.endDate) {
             const dateFilter = {};
             if (query.startDate) {
@@ -329,10 +358,18 @@ let OrdersService = OrdersService_1 = class OrdersService {
             }
             if (dateFilter.gte || dateFilter.lte) {
                 baseWhere.createdAt = dateFilter;
+                hasDateRange = true;
             }
         }
         const where = { ...baseWhere };
-        if (query?.status && query.status !== 'ALL') {
+        const statuses = (query?.statuses || '')
+            .split(',')
+            .map((v) => v.trim())
+            .filter((v) => Object.values(client_1.OrderStatus).includes(v));
+        if (statuses.length > 0) {
+            where.status = { in: [...new Set(statuses)] };
+        }
+        else if (query?.status && query.status !== 'ALL') {
             if (query.status === client_1.OrderStatus.PREPARING) {
                 where.status = { in: [client_1.OrderStatus.CONFIRMED, client_1.OrderStatus.PREPARING] };
             }
@@ -340,6 +377,7 @@ let OrdersService = OrdersService_1 = class OrdersService {
                 where.status = query.status;
             }
         }
+        const take = Math.min(MAX_ORDER_LIST_LIMIT, Math.max(1, Number(query?.limit) || (hasDateRange ? MAX_ORDER_LIST_LIMIT : DEFAULT_ORDER_LIST_LIMIT)));
         const [allCount, pendingCount, preparingCount, readyCount, completedCount, cancelledCount, orders,] = await Promise.all([
             this.prisma.order.count({ where: baseWhere }),
             this.prisma.order.count({ where: { ...baseWhere, status: client_1.OrderStatus.PENDING } }),
@@ -350,6 +388,7 @@ let OrdersService = OrdersService_1 = class OrdersService {
             this.prisma.order.findMany({
                 where,
                 orderBy: { createdAt: 'desc' },
+                take,
                 include: {
                     items: {
                         include: {
@@ -382,9 +421,10 @@ let OrdersService = OrdersService_1 = class OrdersService {
                 cancelled: cancelledCount,
             },
             orders,
+            limit: take,
         };
     }
-    async getTvBoardOrders(targetId) {
+    async getTvBoardOrders(targetId, user) {
         let restaurantId = null;
         let branchId = null;
         let restaurantName = 'Kitchen';
@@ -419,6 +459,7 @@ let OrdersService = OrdersService_1 = class OrdersService {
         if (!restaurantId) {
             throw new common_1.NotFoundException('Branch or Restaurant not found for TV board.');
         }
+        const access = await this.access.assert(user, restaurantId, 'member', branchId);
         const twelveHoursAgo = new Date(Date.now() - 12 * 60 * 60 * 1000);
         const whereClause = {
             restaurantId,
@@ -427,6 +468,9 @@ let OrdersService = OrdersService_1 = class OrdersService {
         };
         if (branchId) {
             whereClause.branchId = branchId;
+        }
+        else if (access.branches !== 'ALL') {
+            whereClause.branchId = { in: access.branches };
         }
         const orders = await this.prisma.order.findMany({
             where: whereClause,
@@ -454,7 +498,7 @@ let OrdersService = OrdersService_1 = class OrdersService {
             orders,
         };
     }
-    async updateOrderStatus(orderId, ownerUserId, dto) {
+    async updateOrderStatus(orderId, userId, dto) {
         const order = await this.prisma.order.findUnique({
             where: { id: orderId },
             include: { restaurant: true },
@@ -462,16 +506,7 @@ let OrdersService = OrdersService_1 = class OrdersService {
         if (!order) {
             throw new common_1.NotFoundException('Order not found.');
         }
-        if (order.restaurant.ownerId !== ownerUserId) {
-            const staff = await this.prisma.staffMember.findUnique({
-                where: { restaurantId_userId: { restaurantId: order.restaurantId, userId: ownerUserId } },
-            });
-            const perms = staff?.permissions;
-            const isAllowed = dto.status === client_1.OrderStatus.CANCELLED ? perms?.orders?.cancel : perms?.orders?.accept;
-            if (!staff || !staff.isActive || !isAllowed) {
-                throw new common_1.ForbiddenException('You do not have permission to manage this order.');
-            }
-        }
+        await this.access.assert(userId, order.restaurantId, dto.status === client_1.OrderStatus.CANCELLED ? 'orders.cancel' : 'orders.accept', order.branchId);
         const updateData = {
             status: dto.status,
         };
@@ -494,54 +529,15 @@ let OrdersService = OrdersService_1 = class OrdersService {
                 updateData.paymentStatus = client_1.PaymentStatus.PAID;
             }
         }
+        const chargesCredit = (dto.status === client_1.OrderStatus.CONFIRMED || dto.status === client_1.OrderStatus.PREPARING) &&
+            order.status === client_1.OrderStatus.PENDING;
         const updated = await this.prisma.$transaction(async (tx) => {
-            if ((dto.status === client_1.OrderStatus.CONFIRMED || dto.status === client_1.OrderStatus.PREPARING) &&
-                order.status === client_1.OrderStatus.PENDING) {
-                const existingDebit = await tx.creditLedger.findFirst({
-                    where: {
-                        restaurantId: order.restaurantId,
-                        refId: order.id,
-                        reason: 'ORDER_CONFIRMED',
-                    },
-                });
-                if (!existingDebit) {
-                    const [currentRest, creditSetting] = await Promise.all([
-                        tx.restaurant.findUnique({
-                            where: { id: order.restaurantId },
-                            select: { creditBalance: true, name: true },
-                        }),
-                        tx.platformSetting.findUnique({ where: { key: 'CREDIT_CONFIG' } }),
-                    ]);
-                    const enableGraceCredits = creditSetting?.value?.enableGraceCredits !== false;
-                    const minAllowedBalance = enableGraceCredits ? -20 : 0;
-                    if ((currentRest?.creditBalance ?? 0) <= minAllowedBalance) {
-                        throw new common_1.BadRequestException(enableGraceCredits
-                            ? `Credit balance exhausted (-20 grace buffer orders used). Please top up credits to accept new orders.`
-                            : `Credit balance exhausted. Please top up credits to accept new orders.`);
-                    }
-                    const rest = await tx.restaurant.update({
-                        where: { id: order.restaurantId },
-                        data: {
-                            creditBalance: {
-                                decrement: 1,
-                            },
-                        },
-                        select: { creditBalance: true },
-                    });
-                    await tx.creditLedger.create({
-                        data: {
-                            restaurantId: order.restaurantId,
-                            delta: -1,
-                            reason: 'ORDER_CONFIRMED',
-                            refId: order.id,
-                            balanceAfter: rest.creditBalance,
-                        },
-                    });
-                }
+            await this.claimOrderStatus(tx, orderId, order.status, updateData);
+            if (chargesCredit) {
+                await this.chargeOrderCredit(tx, order.restaurantId, order.id);
             }
-            return tx.order.update({
+            return tx.order.findUniqueOrThrow({
                 where: { id: orderId },
-                data: updateData,
                 include: {
                     items: {
                         include: {
@@ -578,8 +574,7 @@ let OrdersService = OrdersService_1 = class OrdersService {
             });
         });
         this.ordersGateway?.emitOrderUpdated(updated);
-        if (order.status === client_1.OrderStatus.PENDING &&
-            (dto.status === client_1.OrderStatus.CONFIRMED || dto.status === client_1.OrderStatus.PREPARING)) {
+        if (chargesCredit) {
             void this.push?.notifyKitchen(updated).catch(() => undefined);
         }
         void this.push?.notifyCustomer(updated).catch(() => undefined);
@@ -593,31 +588,73 @@ let OrdersService = OrdersService_1 = class OrdersService {
             order: updated,
         };
     }
-    async updatePaymentStatus(orderId, ownerUserId, dto) {
+    async claimOrderStatus(tx, orderId, readStatus, data) {
+        const claimed = await tx.order.updateMany({ where: { id: orderId, status: readStatus }, data });
+        if (claimed.count !== 1) {
+            throw new common_1.ConflictException('This order was already updated');
+        }
+    }
+    async chargeOrderCredit(tx, restaurantId, orderId) {
+        const idempotencyKey = `ORDER_CONFIRMED:${orderId}`;
+        const existingDebit = await tx.creditLedger.findFirst({
+            where: {
+                restaurantId,
+                OR: [{ idempotencyKey }, { refId: orderId, reason: 'ORDER_CONFIRMED' }],
+            },
+            select: { id: true },
+        });
+        if (existingDebit)
+            return;
+        const creditSetting = await tx.platformSetting.findUnique({ where: { key: 'CREDIT_CONFIG' } });
+        const minAllowedBalance = minAllowedCreditBalance(creditSetting?.value);
+        const debited = await tx.restaurant.updateMany({
+            where: { id: restaurantId, creditBalance: { gt: minAllowedBalance } },
+            data: { creditBalance: { decrement: 1 } },
+        });
+        if (debited.count !== 1) {
+            throw new common_1.BadRequestException(minAllowedBalance < 0
+                ? `Credit balance exhausted (-20 grace buffer orders used). Please top up credits to accept new orders.`
+                : `Credit balance exhausted. Please top up credits to accept new orders.`);
+        }
+        const rest = await tx.restaurant.findUniqueOrThrow({
+            where: { id: restaurantId },
+            select: { creditBalance: true },
+        });
+        await tx.creditLedger.create({
+            data: {
+                restaurantId,
+                delta: -1,
+                reason: 'ORDER_CONFIRMED',
+                refId: orderId,
+                idempotencyKey,
+                balanceAfter: rest.creditBalance,
+            },
+        });
+    }
+    async updatePaymentStatus(orderId, userId, dto) {
         const order = await this.prisma.order.findUnique({
             where: { id: orderId },
-            include: { restaurant: true },
+            select: { id: true, restaurantId: true, branchId: true, paymentStatus: true },
         });
         if (!order) {
             throw new common_1.NotFoundException('Order not found.');
         }
-        if (order.restaurant.ownerId !== ownerUserId) {
-            const staff = await this.prisma.staffMember.findUnique({
-                where: { restaurantId_userId: { restaurantId: order.restaurantId, userId: ownerUserId } },
-            });
-            const perms = staff?.permissions;
-            if (!staff || !staff.isActive || !perms?.orders?.collectCash) {
-                throw new common_1.ForbiddenException('You do not have permission to mark payment status for this order.');
-            }
-        }
+        await this.access.assert(userId, order.restaurantId, 'orders.collectCash', order.branchId);
         if (order.paymentStatus === client_1.PaymentStatus.PAID && dto.paymentStatus !== client_1.PaymentStatus.PAID) {
             throw new common_1.BadRequestException('A paid order cannot be changed back to unpaid.');
         }
-        const updated = await this.prisma.order.update({
-            where: { id: orderId },
-            data: {
-                paymentStatus: dto.paymentStatus,
+        const changed = await this.prisma.order.updateMany({
+            where: {
+                id: orderId,
+                ...(dto.paymentStatus !== client_1.PaymentStatus.PAID ? { paymentStatus: { not: client_1.PaymentStatus.PAID } } : {}),
             },
+            data: { paymentStatus: dto.paymentStatus },
+        });
+        if (changed.count !== 1) {
+            throw new common_1.ConflictException('This order was already updated');
+        }
+        const updated = await this.prisma.order.findUniqueOrThrow({
+            where: { id: orderId },
             include: {
                 items: {
                     include: {
@@ -640,29 +677,16 @@ let OrdersService = OrdersService_1 = class OrdersService {
             order: updated,
         };
     }
-    async getPaymentSettings(restaurantId, ownerUserId) {
-        const restaurant = await this.prisma.restaurant.findUnique({
+    async getPaymentSettings(restaurantId, userId) {
+        await this.access.assert(userId, restaurantId, 'payments.view');
+        const restaurant = await this.prisma.restaurant.findUniqueOrThrow({
             where: { id: restaurantId },
             select: {
                 id: true,
                 name: true,
-                ownerId: true,
                 paymentConfig: true,
-                isDeleted: true,
             },
         });
-        if (!restaurant || restaurant.isDeleted) {
-            throw new common_1.NotFoundException('Restaurant not found.');
-        }
-        if (restaurant.ownerId !== ownerUserId) {
-            const staff = await this.prisma.staffMember.findUnique({
-                where: { restaurantId_userId: { restaurantId, userId: ownerUserId } },
-            });
-            const perms = staff?.permissions;
-            if (!staff || !staff.isActive || !perms?.payments?.view) {
-                throw new common_1.ForbiddenException('You do not have access to view payment settings.');
-            }
-        }
         const config = restaurant.paymentConfig || {};
         return {
             restaurantId: restaurant.id,
@@ -676,31 +700,28 @@ let OrdersService = OrdersService_1 = class OrdersService {
             gstNumber: config.gstNumber || '',
         };
     }
-    async updatePaymentSettings(restaurantId, ownerUserId, dto) {
-        const restaurant = await this.prisma.restaurant.findUnique({
+    async updatePaymentSettings(restaurantId, userId, dto) {
+        await this.access.assert(userId, restaurantId, 'payments.manage');
+        const restaurant = await this.prisma.restaurant.findUniqueOrThrow({
             where: { id: restaurantId },
+            select: { name: true, paymentConfig: true },
         });
-        if (!restaurant || restaurant.isDeleted) {
-            throw new common_1.NotFoundException('Restaurant not found.');
+        const enableCash = Boolean(dto.enableCash);
+        const enableUpi = Boolean(dto.enableUpi);
+        if (!enableCash && !enableUpi) {
+            throw new common_1.BadRequestException('Keep at least one way to pay');
         }
-        if (restaurant.ownerId !== ownerUserId) {
-            const staff = await this.prisma.staffMember.findUnique({
-                where: { restaurantId_userId: { restaurantId, userId: ownerUserId } },
-            });
-            const perms = staff?.permissions;
-            if (!staff || !staff.isActive || !perms?.payments?.manage) {
-                throw new common_1.ForbiddenException('You do not have permission to configure payment settings.');
-            }
-        }
+        const rawRate = Number(dto.taxRate ?? 0);
+        const taxRate = Number.isFinite(rawRate) ? Math.round(Math.min(100, Math.max(0, rawRate)) * 100) / 100 : 0;
         const currentConfig = restaurant.paymentConfig || {};
         const newConfig = {
             ...currentConfig,
-            enableCash: dto.enableCash,
-            enableUpi: Boolean(dto.enableUpi),
+            enableCash,
+            enableUpi,
             upiId: dto.upiId?.trim() || '',
             upiName: dto.upiName?.trim() || restaurant.name || '',
             enableTax: Boolean(dto.enableTax),
-            taxRate: Number(dto.taxRate || 0),
+            taxRate,
             gstNumber: dto.gstNumber?.trim() || '',
         };
         await this.prisma.restaurant.update({
@@ -720,30 +741,42 @@ let OrdersService = OrdersService_1 = class OrdersService {
     }
     async verifyTurnstile(token) {
         const secretKey = process.env.TURNSTILE_SECRET_KEY || '1x0000000000000000000000000000000AA';
+        const formData = new URLSearchParams();
+        formData.append('secret', secretKey);
+        formData.append('response', token);
+        let res;
         try {
-            const formData = new URLSearchParams();
-            formData.append('secret', secretKey);
-            formData.append('response', token);
-            const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+            res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: formData.toString(),
+                signal: AbortSignal.timeout(5000),
             });
-            const data = await res.json();
-            return Boolean(data.success);
         }
         catch (err) {
-            this.logger.warn(`Turnstile check network error: ${err.message}`);
+            this.logger.warn(`Turnstile could not be reached (${err?.name || 'error'}); order allowed without the check`);
             return true;
+        }
+        if (res.status >= 500) {
+            this.logger.warn(`Turnstile answered ${res.status}; order allowed without the check`);
+            return true;
+        }
+        try {
+            const data = await res.json();
+            return data?.success === true;
+        }
+        catch {
+            return false;
         }
     }
 };
 exports.OrdersService = OrdersService;
 exports.OrdersService = OrdersService = OrdersService_1 = __decorate([
     (0, common_1.Injectable)(),
-    __param(2, (0, common_1.Optional)()),
     __param(3, (0, common_1.Optional)()),
+    __param(4, (0, common_1.Optional)()),
     __metadata("design:paramtypes", [prisma_service_1.PrismaService,
+        restaurant_access_service_1.RestaurantAccessService,
         orders_gateway_1.OrdersGateway,
         push_service_1.PushService,
         notifications_service_1.NotificationsService])

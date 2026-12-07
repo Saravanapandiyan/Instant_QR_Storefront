@@ -9,7 +9,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.UpdatePaymentSettingsDto = exports.UpdatePaymentStatusDto = exports.UpdateOrderStatusDto = exports.CreateOrderDto = exports.OrderItemDto = void 0;
+exports.UpdatePaymentSettingsDto = exports.UpdatePaymentStatusDto = exports.UpdateOrderStatusDto = exports.OwnerOrdersQueryDto = exports.CreateOrderDto = exports.OrderItemDto = void 0;
 const class_validator_1 = require("class-validator");
 const class_transformer_1 = require("class-transformer");
 const client_1 = require("@prisma/client");
@@ -27,6 +27,7 @@ __decorate([
 __decorate([
     (0, class_validator_1.IsInt)(),
     (0, class_validator_1.Min)(1),
+    (0, class_validator_1.Max)(99),
     __metadata("design:type", Number)
 ], OrderItemDto.prototype, "quantity", void 0);
 __decorate([
@@ -46,6 +47,7 @@ class CreateOrderDto {
     language;
     customerLat;
     customerLng;
+    clientRequestId;
     items;
 }
 exports.CreateOrderDto = CreateOrderDto;
@@ -109,11 +111,66 @@ __decorate([
     __metadata("design:type", Number)
 ], CreateOrderDto.prototype, "customerLng", void 0);
 __decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MaxLength)(64),
+    __metadata("design:type", String)
+], CreateOrderDto.prototype, "clientRequestId", void 0);
+__decorate([
     (0, class_validator_1.IsArray)(),
+    (0, class_validator_1.ArrayMinSize)(1),
+    (0, class_validator_1.ArrayMaxSize)(100),
     (0, class_validator_1.ValidateNested)({ each: true }),
     (0, class_transformer_1.Type)(() => OrderItemDto),
     __metadata("design:type", Array)
 ], CreateOrderDto.prototype, "items", void 0);
+const STATUS_ALT = Object.values(client_1.OrderStatus).join('|');
+const STATUS_LIST = new RegExp(`^(${STATUS_ALT})(,(${STATUS_ALT}))*$`);
+class OwnerOrdersQueryDto {
+    status;
+    statuses;
+    branchId;
+    startDate;
+    endDate;
+    limit;
+}
+exports.OwnerOrdersQueryDto = OwnerOrdersQueryDto;
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], OwnerOrdersQueryDto.prototype, "status", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.Matches)(STATUS_LIST, {
+        message: 'statuses must be a comma list of order statuses',
+    }),
+    __metadata("design:type", String)
+], OwnerOrdersQueryDto.prototype, "statuses", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], OwnerOrdersQueryDto.prototype, "branchId", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], OwnerOrdersQueryDto.prototype, "startDate", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], OwnerOrdersQueryDto.prototype, "endDate", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_transformer_1.Type)(() => Number),
+    (0, class_validator_1.IsInt)(),
+    (0, class_validator_1.Min)(1),
+    (0, class_validator_1.Max)(500),
+    __metadata("design:type", Number)
+], OwnerOrdersQueryDto.prototype, "limit", void 0);
 class UpdateOrderStatusDto {
     status;
     paymentStatus;

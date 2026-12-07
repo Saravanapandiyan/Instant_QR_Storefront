@@ -6,15 +6,18 @@ import { AuthController } from './auth.controller';
 import { JwtStrategy } from './jwt.strategy';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { SuperAdminGuard } from './guards/super-admin.guard';
+import { jwtSecret } from '../common/config/secrets';
 
 @Module({
   imports: [
     PassportModule.register({ defaultStrategy: 'jwt' }),
-    JwtModule.register({
-      secret: process.env.JWT_SECRET ?? 'instant-qr-dev-secret-key-change-in-production-2026',
-      signOptions: {
-        expiresIn: (process.env.JWT_EXPIRES_IN as any) ?? '7d',
-      },
+    JwtModule.registerAsync({
+      useFactory: () => ({
+        secret: jwtSecret(),
+        signOptions: {
+          expiresIn: (process.env.JWT_EXPIRES_IN as any) ?? '7d',
+        },
+      }),
     }),
   ],
   controllers: [AuthController],

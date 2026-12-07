@@ -36,6 +36,7 @@ export interface PurchasePackInput {
   paymentMethod: 'STRIPE' | 'RAZORPAY' | 'MOCK_CARD';
   idempotencyKey?: string;
   currency?: string;
+  returnUrl?: string;
 }
 
 export interface StripeCheckoutResponse {
@@ -47,7 +48,12 @@ export interface CreateCheckoutSessionInput {
   restaurantId: string;
   packId: string;
   currency?: string;
+  returnUrl?: string;
 }
+
+/** Absolute address of the billing page; the payment provider sends the owner back here. */
+export const getBillingReturnUrl = (): string =>
+  `${window.location.origin}${import.meta.env.BASE_URL || '/owner/'}billing`;
 
 export interface PurchasePackResponse {
   success: boolean;
@@ -88,14 +94,20 @@ export const creditsApi = {
    * Purchase a credit pack (transactional top-up)
    */
   purchasePack: async (data: PurchasePackInput): Promise<PurchasePackResponse> => {
-    return apiClient.post<PurchasePackResponse>('/credits/purchase', data);
+    return apiClient.post<PurchasePackResponse>('/credits/purchase', {
+      ...data,
+      returnUrl: data.returnUrl || getBillingReturnUrl(),
+    });
   },
 
   /**
    * Create a real Stripe Checkout Session for pack purchase
    */
   createCheckoutSession: async (data: CreateCheckoutSessionInput): Promise<StripeCheckoutResponse> => {
-    return apiClient.post<StripeCheckoutResponse>('/credits/checkout', data);
+    return apiClient.post<StripeCheckoutResponse>('/credits/checkout', {
+      ...data,
+      returnUrl: data.returnUrl || getBillingReturnUrl(),
+    });
   },
 
   /**

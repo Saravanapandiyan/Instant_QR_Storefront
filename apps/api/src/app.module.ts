@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
+import { AccessModule } from './common/access/access.module';
 import { RestaurantsModule } from './restaurants/restaurants.module';
 import { BranchesModule } from './branches/branches.module';
 import { AuthModule } from './auth/auth.module';
@@ -22,6 +23,7 @@ import { PushModule } from './push/push.module';
 @Module({
   imports: [
     PrismaModule,
+    AccessModule,
     RestaurantsModule,
     BranchesModule,
     AuthModule,

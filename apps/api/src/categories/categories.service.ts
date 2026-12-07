@@ -1,14 +1,20 @@
 import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { RestaurantAccessService } from '../common/access/restaurant-access.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 
 @Injectable()
 export class CategoriesService {
-    constructor(private readonly prisma: PrismaService) { }
+    constructor(
+        private readonly prisma: PrismaService,
+        private readonly access: RestaurantAccessService,
+    ) { }
 
     // 1. Create a category with auto-incrementing sortOrder
-    async create(createDto: CreateCategoryDto) {
+    async create(createDto: CreateCategoryDto, userId: string) {
+        // Categories are shared by every outlet
+        await this.access.assert(userId, createDto.restaurantId, 'menu.catalog');
         // Check if the restaurant branch exists
         const restaurant = await this.prisma.restaurant.findUnique({
             where: { id: createDto.restaurantId, isDeleted: false },
@@ -41,7 +47,8 @@ export class CategoriesService {
     }
 
     // 2. Get all non-deleted categories for a restaurant (ordered by sortOrder)
-    async findAllByRestaurant(restaurantId: string) {
+    async findAllByRestaurant(restaurantId: string, userId: string) {
+        await this.access.assert(userId, restaurantId, 'member');
         return this.prisma.category.findMany({
             where: { restaurantId, isDeleted: false },
             orderBy: { sortOrder: 'asc' },
@@ -52,6 +59,12 @@ export class CategoriesService {
                 },
             },
         });
+    }
+
+    async findOneFor(id: string, userId: string) {
+        const category = await this.findOne(id);
+        await this.access.assert(userId, category.restaurantId, 'member');
+        return category;
     }
 
     // 3. Find one category by ID
@@ -68,18 +81,22 @@ export class CategoriesService {
     }
 
     // 4. Update category details (name, description, isActive, sortOrder)
-    async update(id: string, updateDto: UpdateCategoryDto) {
-        await this.findOne(id); // Ensures category exists and is not deleted
+    async update(id: string, updateDto: UpdateCategoryDto, userId: string) {
+        const category = await this.findOne(id); // Ensures category exists and is not deleted
+        await this.access.assert(userId, category.restaurantId, 'menu.catalog');
 
+        // A category never moves to another restaurant
+        const { restaurantId: _ignored, ...data } = updateDto as UpdateCategoryDto & { restaurantId?: string };
         return this.prisma.category.update({
             where: { id },
-            data: updateDto,
+            data,
         });
     }
 
     // 5. Soft-delete a category (records who deleted it and when)
     async remove(id: string, userId: string) {
-        await this.findOne(id); // Ensures category exists
+        const category = await this.findOne(id); // Ensures category exists
+        await this.access.assert(userId, category.restaurantId, 'menu.catalog');
 
         return this.prisma.category.update({
             where: { id },

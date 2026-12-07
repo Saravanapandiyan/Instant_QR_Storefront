@@ -18,6 +18,7 @@ import { AdminPageHeader } from '../../components/layout/AdminPageHeader.tsx';
 import { adminSettingsApi, type SiteBrandingConfig } from '../../api/adminSettingsApi.ts';
 import { toast } from '../../components/ui/toast/useAdminToastStore.ts';
 import { AppIconsCard } from './AppIconsCard.tsx';
+import { isSafeLink, SAFE_LINK_ERROR } from '../../lib/safeLink.ts';
 
 interface AssetUploaderProps {
   label: string;
@@ -116,7 +117,7 @@ function BrandAssetUploader({
             }`}
           >
             <img
-              src={value}
+              src={isSafeLink(value) ? value : undefined}
               alt={label}
               className={`max-h-full object-contain ${
                 aspect === 'icon' ? 'w-10 h-10' : 'max-w-full'
@@ -190,7 +191,8 @@ function BrandAssetUploader({
 
       {showUrlInput && (
         <input
-          type="url"
+          type="text"
+          aria-invalid={!isSafeLink(value)}
           value={value || ''}
           onChange={(e) => onChange(e.target.value || null)}
           placeholder="https://... or /uploads/..."
@@ -201,6 +203,12 @@ function BrandAssetUploader({
             color: 'var(--adm-text)',
           }}
         />
+      )}
+
+      {!isSafeLink(value) && (
+        <p className="text-[11px] text-red-500" role="alert">
+          {SAFE_LINK_ERROR}
+        </p>
       )}
 
       <p className="text-[11px]" style={{ color: 'var(--adm-muted)' }}>
@@ -252,9 +260,25 @@ export function AdminBrandingPage() {
     },
   });
 
+  const linkFields: { key: 'poweredByLink' | 'lightLogoUrl' | 'darkLogoUrl' | 'faviconUrl'; label: string }[] = [
+    { key: 'poweredByLink', label: 'Referral / Registration Target Link' },
+    { key: 'lightLogoUrl', label: 'Light logo URL' },
+    { key: 'darkLogoUrl', label: 'Dark logo URL' },
+    { key: 'faviconUrl', label: 'Favicon URL' },
+  ];
+  const poweredByLinkValid = isSafeLink(form.poweredByLink);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    saveMutation.mutate(form);
+    const invalid = linkFields.find((f) => !isSafeLink(form[f.key]));
+    if (invalid) {
+      toast.error(`${invalid.label}: ${SAFE_LINK_ERROR}`);
+      return;
+    }
+    saveMutation.mutate({
+      ...form,
+      poweredByLink: form.poweredByLink.trim(),
+    });
   };
 
   return (
@@ -501,21 +525,26 @@ export function AdminBrandingPage() {
 
               <div>
                 <label className="block text-xs font-semibold mb-1" style={{ color: 'var(--adm-text)' }}>
-                  Referral / Registration Target Link <span className="text-red-500">*</span>
+                  Referral / Registration Target Link
                 </label>
                 <input
                   type="text"
-                  required
                   value={form.poweredByLink}
                   onChange={(e) => setForm({ ...form, poweredByLink: e.target.value })}
                   placeholder="e.g. /register or https://yourdomain.com"
+                  aria-invalid={!poweredByLinkValid}
                   className="w-full h-9 px-3 rounded-lg text-xs border focus:outline-none focus:ring-1 transition-all"
                   style={{
                     backgroundColor: 'var(--adm-surface-subtle)',
-                    borderColor: 'var(--adm-border)',
+                    borderColor: poweredByLinkValid ? 'var(--adm-border)' : '#ef4444',
                     color: 'var(--adm-text)',
                   }}
                 />
+                {!poweredByLinkValid && (
+                  <p className="text-[11px] mt-1 text-red-500" role="alert">
+                    {SAFE_LINK_ERROR}
+                  </p>
+                )}
                 <p className="text-[11px] mt-1" style={{ color: 'var(--adm-muted)' }}>
                   The destination URL when customers click "Powered by".
                 </p>
@@ -591,15 +620,22 @@ export function AdminBrandingPage() {
                 {form.showPoweredByBadge && (
                   <>
                     <span className="opacity-40">•</span>
-                    <a
-                      href={form.poweredByLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 hover:underline font-medium text-emerald-600 dark:text-emerald-400"
-                    >
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                      <span>{form.poweredByText || 'Powered by InstaDine'}</span>
-                    </a>
+                    {poweredByLinkValid && form.poweredByLink.trim() ? (
+                      <a
+                        href={form.poweredByLink.trim()}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 hover:underline font-medium text-emerald-600 dark:text-emerald-400"
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        <span>{form.poweredByText || 'Powered by InstaDine'}</span>
+                      </a>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 font-medium text-emerald-600 dark:text-emerald-400">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        <span>{form.poweredByText || 'Powered by InstaDine'}</span>
+                      </span>
+                    )}
                   </>
                 )}
               </div>

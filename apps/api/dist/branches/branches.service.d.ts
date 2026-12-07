@@ -1,24 +1,27 @@
 import { PrismaService } from '../prisma/prisma.service';
+import { RestaurantAccessService } from '../common/access/restaurant-access.service';
 import { StorageService } from '../common/storage/storage.service';
 import { CreateBranchDto } from './dto/create-branch.dto';
 import { UpdateBranchDto } from './dto/update-branch.dto';
 export declare class BranchesService {
     private readonly prisma;
     private readonly storage;
-    constructor(prisma: PrismaService, storage: StorageService);
+    private readonly access;
+    constructor(prisma: PrismaService, storage: StorageService, access: RestaurantAccessService);
     private slugify;
     private generateUniqueSlug;
     create(createDto: CreateBranchDto, ownerId: string): Promise<{
         restaurant: {
-            description: string | null;
-            name: string;
+            id: string;
             slug: string;
+            ownerId: string;
+            name: string;
+            description: string | null;
             logoUrl: string | null;
             defaultCurrency: string;
-            themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
-            id: string;
-            ownerId: string;
             creditBalance: number;
+            lastOrderNumber: number;
+            themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
             paymentConfig: import("@prisma/client/runtime/library").JsonValue | null;
             isActive: boolean;
             createdAt: Date;
@@ -28,10 +31,10 @@ export declare class BranchesService {
             deletedBy: string | null;
         };
     } & {
-        name: string;
-        slug: string;
-        logoUrl: string | null;
         id: string;
+        slug: string;
+        name: string;
+        logoUrl: string | null;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -49,17 +52,18 @@ export declare class BranchesService {
         currency: string;
     }>;
     findMine(userId: string): Promise<any[]>;
-    findByRestaurant(restaurantId: string): Promise<({
+    findByRestaurant(restaurantId: string, userId: string): Promise<({
         restaurant: {
-            description: string | null;
-            name: string;
+            id: string;
             slug: string;
+            ownerId: string;
+            name: string;
+            description: string | null;
             logoUrl: string | null;
             defaultCurrency: string;
-            themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
-            id: string;
-            ownerId: string;
             creditBalance: number;
+            lastOrderNumber: number;
+            themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
             paymentConfig: import("@prisma/client/runtime/library").JsonValue | null;
             isActive: boolean;
             createdAt: Date;
@@ -69,10 +73,10 @@ export declare class BranchesService {
             deletedBy: string | null;
         };
     } & {
-        name: string;
-        slug: string;
-        logoUrl: string | null;
         id: string;
+        slug: string;
+        name: string;
+        logoUrl: string | null;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -92,27 +96,21 @@ export declare class BranchesService {
     findBySlug(slug: string): Promise<{
         storefrontToken: string;
         restaurant: {
-            description: string | null;
-            name: string;
+            id: string;
             slug: string;
+            name: string;
+            description: string | null;
             logoUrl: string | null;
             defaultCurrency: string;
-            themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
-            id: string;
-            ownerId: string;
-            creditBalance: number;
-            paymentConfig: import("@prisma/client/runtime/library").JsonValue | null;
+            themeConfig: import("@prisma/client/runtime/library").JsonValue;
+            paymentConfig: import("@prisma/client/runtime/library").JsonValue;
             isActive: boolean;
-            createdAt: Date;
-            updatedAt: Date;
             isDeleted: boolean;
-            deletedAt: Date | null;
-            deletedBy: string | null;
         };
-        name: string;
-        slug: string;
-        logoUrl: string | null;
         id: string;
+        slug: string;
+        name: string;
+        logoUrl: string | null;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -134,21 +132,22 @@ export declare class BranchesService {
         tableNumber: string | null;
         storefrontToken: string;
     }>;
-    generateQrTokens(branchSlug: string, tableNumbers?: (string | number)[]): {
+    generateQrTokens(branchSlug: string, tableNumbers: (string | number)[] | undefined, userId: string): Promise<{
         baseToken: string;
         tableTokens: Record<string, string>;
-    };
-    findOne(id: string): Promise<{
+    }>;
+    findOneFor(id: string, userId: string): Promise<{
         restaurant: {
-            description: string | null;
-            name: string;
+            id: string;
             slug: string;
+            ownerId: string;
+            name: string;
+            description: string | null;
             logoUrl: string | null;
             defaultCurrency: string;
-            themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
-            id: string;
-            ownerId: string;
             creditBalance: number;
+            lastOrderNumber: number;
+            themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
             paymentConfig: import("@prisma/client/runtime/library").JsonValue | null;
             isActive: boolean;
             createdAt: Date;
@@ -158,10 +157,51 @@ export declare class BranchesService {
             deletedBy: string | null;
         };
     } & {
-        name: string;
-        slug: string;
-        logoUrl: string | null;
         id: string;
+        slug: string;
+        name: string;
+        logoUrl: string | null;
+        isActive: boolean;
+        createdAt: Date;
+        updatedAt: Date;
+        isDeleted: boolean;
+        deletedAt: Date | null;
+        deletedBy: string | null;
+        restaurantId: string;
+        address: string | null;
+        latitude: number | null;
+        longitude: number | null;
+        orderRadiusMeters: number;
+        geofenceEnabled: boolean;
+        phone: string | null;
+        countryCode: string | null;
+        currency: string;
+    }>;
+    findOne(id: string): Promise<{
+        restaurant: {
+            id: string;
+            slug: string;
+            ownerId: string;
+            name: string;
+            description: string | null;
+            logoUrl: string | null;
+            defaultCurrency: string;
+            creditBalance: number;
+            lastOrderNumber: number;
+            themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
+            paymentConfig: import("@prisma/client/runtime/library").JsonValue | null;
+            isActive: boolean;
+            createdAt: Date;
+            updatedAt: Date;
+            isDeleted: boolean;
+            deletedAt: Date | null;
+            deletedBy: string | null;
+        };
+    } & {
+        id: string;
+        slug: string;
+        name: string;
+        logoUrl: string | null;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -180,15 +220,16 @@ export declare class BranchesService {
     }>;
     update(id: string, updateDto: UpdateBranchDto, ownerId: string): Promise<{
         restaurant: {
-            description: string | null;
-            name: string;
+            id: string;
             slug: string;
+            ownerId: string;
+            name: string;
+            description: string | null;
             logoUrl: string | null;
             defaultCurrency: string;
-            themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
-            id: string;
-            ownerId: string;
             creditBalance: number;
+            lastOrderNumber: number;
+            themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
             paymentConfig: import("@prisma/client/runtime/library").JsonValue | null;
             isActive: boolean;
             createdAt: Date;
@@ -198,10 +239,10 @@ export declare class BranchesService {
             deletedBy: string | null;
         };
     } & {
-        name: string;
-        slug: string;
-        logoUrl: string | null;
         id: string;
+        slug: string;
+        name: string;
+        logoUrl: string | null;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -220,15 +261,16 @@ export declare class BranchesService {
     }>;
     setLogo(id: string, ownerId: string, file?: Express.Multer.File): Promise<{
         restaurant: {
-            description: string | null;
-            name: string;
+            id: string;
             slug: string;
+            ownerId: string;
+            name: string;
+            description: string | null;
             logoUrl: string | null;
             defaultCurrency: string;
-            themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
-            id: string;
-            ownerId: string;
             creditBalance: number;
+            lastOrderNumber: number;
+            themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
             paymentConfig: import("@prisma/client/runtime/library").JsonValue | null;
             isActive: boolean;
             createdAt: Date;
@@ -238,10 +280,10 @@ export declare class BranchesService {
             deletedBy: string | null;
         };
     } & {
-        name: string;
-        slug: string;
-        logoUrl: string | null;
         id: string;
+        slug: string;
+        name: string;
+        logoUrl: string | null;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -259,10 +301,10 @@ export declare class BranchesService {
         currency: string;
     }>;
     remove(id: string, ownerId: string): Promise<{
-        name: string;
-        slug: string;
-        logoUrl: string | null;
         id: string;
+        slug: string;
+        name: string;
+        logoUrl: string | null;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -279,7 +321,7 @@ export declare class BranchesService {
         countryCode: string | null;
         currency: string;
     }>;
-    getBranchTables(branchId: string): Promise<{
+    getBranchTables(branchId: string, userId: string): Promise<{
         activeOrder: {
             id: string;
             orderNumber: number;
@@ -303,7 +345,7 @@ export declare class BranchesService {
         tableNumber: string;
         section?: string;
         capacity?: number;
-    }): Promise<{
+    }, userId: string): Promise<{
         id: string;
         isActive: boolean;
         createdAt: Date;
@@ -319,7 +361,7 @@ export declare class BranchesService {
         startNumber: number;
         count: number;
         capacity?: number;
-    }): Promise<{
+    }, userId: string): Promise<{
         id: string;
         isActive: boolean;
         createdAt: Date;
@@ -329,12 +371,13 @@ export declare class BranchesService {
         branchId: string;
         capacity: number;
     }[]>;
-    updateTable(tableId: string, data: {
+    private tableIn;
+    updateTable(branchId: string, tableId: string, data: {
         tableNumber?: string;
         section?: string;
         capacity?: number;
         isActive?: boolean;
-    }): Promise<{
+    }, userId: string): Promise<{
         id: string;
         isActive: boolean;
         createdAt: Date;
@@ -344,7 +387,7 @@ export declare class BranchesService {
         branchId: string;
         capacity: number;
     }>;
-    deleteTable(tableId: string): Promise<{
+    deleteTable(branchId: string, tableId: string, userId: string): Promise<{
         id: string;
         isActive: boolean;
         createdAt: Date;

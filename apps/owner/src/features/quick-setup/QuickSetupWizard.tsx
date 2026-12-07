@@ -214,6 +214,10 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
       toast.error('Dish name cannot be empty');
       return;
     }
+    if (!Number.isFinite(Number(item.price)) || Number(item.price) <= 0) {
+      toast.error('Price must be more than 0');
+      return;
+    }
 
     setCategories((prev) => {
       const updated = [...prev];
@@ -268,11 +272,30 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
     return null;
   };
 
+  /** Every dish needs a price above 0 (a 0 or negative price cannot be ordered or paid) */
+  const getMenuPriceError = (): string | null => {
+    for (const cat of categories) {
+      for (const dish of cat.items || []) {
+        const price = Number(dish.price);
+        if (!Number.isFinite(price) || price <= 0) {
+          return `"${dish.name || 'Unnamed dish'}" needs a price above 0.`;
+        }
+      }
+    }
+    return null;
+  };
+
   const goToStep = (step: number) => {
     const profileError = step > 1 ? getProfileError() : null;
     if (profileError) {
       toast.error(profileError);
       setCurrentStep(1);
+      return;
+    }
+    const priceError = step > 2 && currentStep <= 2 ? getMenuPriceError() : null;
+    if (priceError) {
+      toast.error(priceError);
+      setCurrentStep(2);
       return;
     }
     setCurrentStep(step);
@@ -285,6 +308,12 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
     if (profileError || latitude == null || longitude == null) {
       toast.error(`${profileError} (Step 1)`);
       setCurrentStep(1);
+      return;
+    }
+    const priceError = getMenuPriceError();
+    if (priceError) {
+      toast.error(`${priceError} (Step 2)`);
+      setCurrentStep(2);
       return;
     }
 
@@ -782,13 +811,16 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                                     <span>{currency === 'INR' ? '₹' : '$'}</span>
                                     <input
                                       type="number"
+                                      min="0.01"
+                                      step="any"
+                                      aria-invalid={!(Number(dish.price) > 0)}
                                       value={dish.price}
                                       onChange={(e) => {
                                         const updated = [...categories];
                                         updated[cIdx].items[dIdx].price = Number(e.target.value) || 0;
                                         setCategories(updated);
                                       }}
-                                      className="w-14 bg-transparent border-b border-transparent hover:border-border focus:border-primary focus:outline-none text-right"
+                                      className={`w-14 bg-transparent border-b hover:border-border focus:border-primary focus:outline-none text-right ${Number(dish.price) > 0 ? 'border-transparent' : 'border-danger text-danger'}`}
                                     />
                                   </div>
                                 </div>
@@ -1676,6 +1708,8 @@ export const QuickSetupWizard: React.FC<QuickSetupWizardProps> = ({ onComplete, 
                   </label>
                   <input
                     type="number"
+                    min="0.01"
+                    step="any"
                     value={editingDish.item.price}
                     onChange={(e) =>
                       setEditingDish({

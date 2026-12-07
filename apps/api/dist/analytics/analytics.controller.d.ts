@@ -6,7 +6,12 @@ export declare class AnalyticsController {
         restaurantId: string;
         restaurantName: string;
         currency: string;
-        period: "all" | "7d" | "today" | "30d" | "custom";
+        period: NonNullable<"all" | "7d" | "today" | "30d" | "custom" | undefined>;
+        timeZone: string;
+        range: {
+            from: Date | null;
+            to: Date | null;
+        };
         summary: {
             totalGrossRevenue: number;
             totalTax: number;
@@ -20,6 +25,8 @@ export declare class AnalyticsController {
             onlineCollected: number;
             averageOrderValue: number;
             averagePrepTimeMinutes: number;
+            pendingOrders: number;
+            cancelledOrders: number;
         };
         hourlyPeak: {
             hour: number;
@@ -33,9 +40,9 @@ export declare class AnalyticsController {
             revenue: number;
         }[];
         timeline: {
+            revenue: number;
             date: string;
             count: number;
-            revenue: number;
         }[];
         recentOrders: {
             id: string;

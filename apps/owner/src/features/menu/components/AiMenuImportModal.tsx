@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Upload,
   Loader2,
@@ -83,6 +83,12 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
     .filter((c) => c.items.length > 0);
   const importCount = importable.reduce((sum, c) => sum + c.items.length, 0);
 
+  // Each time it opens, import into the restaurant chosen on the page (not the one picked last time)
+  useEffect(() => {
+    if (isOpen) setSelectedRestaurantId(defaultRestaurantId || (restaurants[0]?.id ?? ''));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, defaultRestaurantId]);
+
   if (!isOpen) return null;
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -145,6 +151,10 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
       toast.error('Dish name cannot be empty');
       return;
     }
+    if (!(Number(item.price) > 0)) {
+      toast.error('Enter a price above 0 for this dish');
+      return;
+    }
 
     setCategories((prev) => {
       const updated = [...prev];
@@ -194,6 +204,14 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
     }
     if (importable.length === 0) {
       toast.error('No new items to import. Upload a menu or tick the dishes already in the menu.');
+      return;
+    }
+    const unpriced = importable.flatMap((c) => c.items.filter((i) => !(Number(i.price) > 0)).map((i) => i.name));
+    if (unpriced.length > 0) {
+      toast.error(
+        `Set a price above 0 for: ${unpriced.slice(0, 5).join(', ')}${unpriced.length > 5 ? ` and ${unpriced.length - 5} more` : ''}.`,
+        'Missing prices',
+      );
       return;
     }
 
@@ -600,6 +618,8 @@ export const AiMenuImportModal: React.FC<AiMenuImportModalProps> = ({
                   </label>
                   <input
                     type="number"
+                    min="0.01"
+                    step="0.01"
                     value={editingDish.item.price}
                     onChange={(e) =>
                       setEditingDish({

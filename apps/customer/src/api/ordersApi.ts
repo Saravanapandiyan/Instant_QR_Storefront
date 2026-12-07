@@ -1,4 +1,4 @@
-const API_BASE = (import.meta.env as any).VITE_API_BASE_URL || '/api/v1';
+import { API_BASE } from '../lib/apiBase';
 
 export interface CreateOrderItemInput {
   productId: string;
@@ -18,6 +18,8 @@ export interface CreateOrderInput {
   language?: string;
   customerLat?: number;
   customerLng?: number;
+  /** One id per checkout attempt: sending it again returns the order already placed instead of a second one */
+  clientRequestId?: string;
   items: CreateOrderItemInput[];
 }
 
@@ -71,6 +73,30 @@ export interface PlacedOrder {
   };
 }
 
+/** An HTTP error from the API, with its status (network failures stay TypeErrors) */
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+async function readJson(res: Response): Promise<any> {
+  try {
+    return await res.json();
+  } catch {
+    return {};
+  }
+}
+
+function errorMessage(data: any, fallback: string): string {
+  const m = data?.message;
+  if (Array.isArray(m)) return m.join(' ');
+  return typeof m === 'string' && m ? m : fallback;
+}
+
 export async function placeCashOrder(
   input: CreateOrderInput,
   storefrontToken?: string | null,
@@ -79,15 +105,24 @@ export async function placeCashOrder(
   if (storefrontToken) {
     headers['X-Storefront-Token'] = storefrontToken;
   }
-  const res = await fetch(`${API_BASE}/orders`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(input),
-  });
+  // A request that hangs counts as a network error; the customer can retry with the same clientRequestId
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/orders`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(input),
+      signal: controller.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
 
-  const data = await res.json();
+  const data = await readJson(res);
   if (!res.ok) {
-    throw new Error(data.message || 'Failed to place order. Please try again.');
+    throw new ApiError(errorMessage(data, 'Failed to place order. Please try again.'), res.status);
   }
 
   return data;
@@ -95,10 +130,9 @@ export async function placeCashOrder(
 
 export async function fetchOrderDetails(orderId: string): Promise<PlacedOrder> {
   const res = await fetch(`${API_BASE}/orders/${encodeURIComponent(orderId)}`);
-  const data = await res.json();
+  const data = await readJson(res);
   if (!res.ok) {
-    throw new Error(data.message || 'Failed to fetch order status.');
+    throw new ApiError(errorMessage(data, 'Failed to fetch order status.'), res.status);
   }
   return data;
 }
-

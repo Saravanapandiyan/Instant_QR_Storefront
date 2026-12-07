@@ -20,7 +20,7 @@ import {
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { useAuthStore } from '../../store/useAuthStore';
-import { getOwnerSocket } from '../../lib/socket';
+import { getOwnerSocket, joinRoom } from '../../lib/socket';
 import { useRestaurants } from '../restaurants/hooks/useRestaurants';
 import { useBranches } from '../branches/hooks/useBranches';
 import { ordersApi, type TvBoardOrder } from '../orders/api/ordersApi';
@@ -183,23 +183,16 @@ export const TvDisplayPage: React.FC = () => {
     fetchBoardOrders(true);
 
     const socket = getOwnerSocket();
-    const joinRooms = () => {
-      if (selectedRestaurantId) {
-        socket.emit('join:restaurant', { restaurantId: selectedRestaurantId });
-      }
-      if (targetBranchId) {
-        socket.emit('join:branch', { branchId: targetBranchId });
-      }
-    };
+    const releaseRestaurant = joinRoom('restaurant', selectedRestaurantId);
+    const releaseBranch = joinRoom('branch', targetBranchId);
     const handleSocketOrder = () => {
       fetchBoardOrders(false);
     };
+    // Catch up after a reconnect (joinRoom rejoins the rooms itself)
     const handleReconnect = () => {
-      joinRooms();
       fetchBoardOrders(false);
     };
 
-    joinRooms();
     socket.on('order:created', handleSocketOrder);
     socket.on('order:updated', handleSocketOrder);
     socket.on('connect', handleReconnect);
@@ -208,12 +201,8 @@ export const TvDisplayPage: React.FC = () => {
       socket.off('order:created', handleSocketOrder);
       socket.off('order:updated', handleSocketOrder);
       socket.off('connect', handleReconnect);
-      if (selectedRestaurantId) {
-        socket.emit('leave:restaurant', { restaurantId: selectedRestaurantId });
-      }
-      if (targetBranchId) {
-        socket.emit('leave:branch', { branchId: targetBranchId });
-      }
+      releaseRestaurant();
+      releaseBranch();
     };
   }, [fetchBoardOrders, selectedRestaurantId, selectedBranchId, paramBranchId, searchParams]);
 

@@ -3,7 +3,36 @@ import { Injectable, BadRequestException } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
+import sharp from 'sharp';
 import { downloadPublicImage, isStockPhotoUrl, resizeDishImage } from './dish-image.util';
+import { UPLOAD_EXTENSIONS, UPLOAD_IMAGE_FORMATS, UPLOAD_LIMITS, UploadImageFormat } from './upload-limits';
+
+export { UPLOAD_LIMITS } from './upload-limits';
+
+const MAX_INPUT_PIXELS = 50_000_000;
+
+/** The picture type read from the file's bytes, or null when it is not an allowed picture */
+export async function detectImageFormat(buffer: Buffer): Promise<UploadImageFormat | null> {
+    try {
+        const meta = await sharp(buffer, { limitInputPixels: MAX_INPUT_PIXELS }).metadata();
+        const format = meta.format as string | undefined;
+        if (!format || !meta.width || !meta.height) return null;
+        return (UPLOAD_IMAGE_FORMATS as readonly string[]).includes(format) ? (format as UploadImageFormat) : null;
+    } catch {
+        return null;
+    }
+}
+
+/** Decodes and writes the picture again in the same format (drops metadata and anything hidden in it) */
+export async function reencodeImage(buffer: Buffer, format: UploadImageFormat): Promise<Buffer> {
+    if (format === 'gif') {
+        return sharp(buffer, { animated: true, limitInputPixels: MAX_INPUT_PIXELS }).gif().toBuffer();
+    }
+    const image = sharp(buffer, { limitInputPixels: MAX_INPUT_PIXELS }).rotate();
+    if (format === 'jpeg') return image.jpeg({ quality: 85, mozjpeg: true }).toBuffer();
+    if (format === 'png') return image.png({ compressionLevel: 9 }).toBuffer();
+    return image.webp({ quality: 85 }).toBuffer();
+}
 
 @Injectable()
 export class StorageService {
@@ -17,41 +46,27 @@ export class StorageService {
         }
     }
 
-    // 1. Upload a file to a specific subfolder (e.g., 'products', 'banners')
+    // 1. Upload a picture to a specific subfolder (e.g., 'products', 'branding').
+    // The type is read from the file's bytes; only JPG, PNG, WebP and GIF are accepted (no SVG / HTML).
+    // Every picture is re-encoded, which also removes hidden data (location, camera details, scripts).
     async uploadFile(file: Express.Multer.File, folder: string = 'products'): Promise<string> {
-        if (!file) {
+        if (!file?.buffer?.length) {
             throw new BadRequestException('No file provided');
         }
-
-        // Allowed image types
-        const allowedMimeTypes = [
-            'image/jpeg',
-            'image/png',
-            'image/webp',
-            'image/avif',
-            'image/svg+xml',
-            'image/x-icon',
-            'image/vnd.microsoft.icon',
-            'image/ico',
-        ];
-        if (!allowedMimeTypes.includes(file.mimetype)) {
-            throw new BadRequestException('Only JPG, PNG, WebP, SVG, and ICO images are allowed');
-        }
-
-        // Max 5MB size limit
-        const maxSize = 5 * 1024 * 1024;
-        if (file.size > maxSize) {
+        if (file.buffer.length > UPLOAD_LIMITS.fileSize) {
             throw new BadRequestException('Image size cannot exceed 5MB');
         }
+        if (!/^[a-z0-9-]+(\/[a-z0-9-]+)*$/i.test(folder)) {
+            throw new BadRequestException('Invalid upload folder');
+        }
 
-        // Create target subfolder if it does not exist (e.g. uploads/products)
-        const targetFolder = path.join(this.uploadDir, folder);
-        if (!fs.existsSync(targetFolder)) {
-            fs.mkdirSync(targetFolder, { recursive: true });
+        const format = await detectImageFormat(file.buffer);
+        if (!format) {
+            throw new BadRequestException('Only JPG, PNG, WebP and GIF images are allowed');
         }
 
         // Raster dish photos are stored once, at the single menu size
-        if (folder === 'products' && /^image\/(jpeg|png|webp|avif)$/.test(file.mimetype)) {
+        if (folder === 'products' && format !== 'gif') {
             try {
                 return await this.saveDishImage(file.buffer);
             } catch {
@@ -59,16 +74,16 @@ export class StorageService {
             }
         }
 
-        // Generate unique filename: timestamp-uuid.extension
-        const ext = path.extname(file.originalname).toLowerCase();
-        const uniqueFileName = `${Date.now()}-${randomUUID()}${ext}`;
-        const destinationPath = path.join(targetFolder, uniqueFileName);
+        let data: Buffer;
+        try {
+            data = await reencodeImage(file.buffer, format);
+        } catch {
+            throw new BadRequestException('The image file could not be read. Please try another photo.');
+        }
 
-        // Save file buffer to disk
-        await fs.promises.writeFile(destinationPath, file.buffer);
-
-        // Return the relative storage key/path (e.g., 'products/17300000-uuid.png')
-        return `${folder}/${uniqueFileName}`;
+        // Name and extension come from us, never from the uploaded file name
+        const uniqueFileName = `${Date.now()}-${randomUUID()}${UPLOAD_EXTENSIONS[format]}`;
+        return this.writeAtomic(`${folder}/${uniqueFileName}`, data);
     }
 
     // Resize a dish photo to the standard size and save it as WebP

@@ -98,7 +98,34 @@ export function AdminStripeSettingsPage() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    saveMutation.mutate(form);
+
+    if (form.mode !== 'test' && form.mode !== 'live') {
+      toast.error('Gateway mode must be either Test or Live.');
+      return;
+    }
+    const platformFeePercentage = Number(form.platformFeePercentage ?? 0);
+    if (!Number.isFinite(platformFeePercentage) || platformFeePercentage < 0 || platformFeePercentage > 100) {
+      toast.error('Platform fee must be a number between 0 and 100.');
+      return;
+    }
+
+    // Only send the fields the API accepts. UI-only flags (hasTestSecretKey / hasLiveSecretKey)
+    // are never sent back, and masked secrets ("sk_...•••") are omitted so the saved value is kept.
+    const isNewSecret = (v?: string) => Boolean(v && v.trim() && !v.includes('•••'));
+    const payload: Partial<StripeAdminConfig> = {
+      mode: form.mode,
+      testPublishableKey: form.testPublishableKey.trim(),
+      livePublishableKey: form.livePublishableKey.trim(),
+      defaultCurrency: form.defaultCurrency,
+      platformFeePercentage,
+      isActive: Boolean(form.isActive),
+    };
+    if (isNewSecret(form.testSecretKey)) payload.testSecretKey = form.testSecretKey.trim();
+    if (isNewSecret(form.liveSecretKey)) payload.liveSecretKey = form.liveSecretKey.trim();
+    if (isNewSecret(form.testWebhookSecret)) payload.testWebhookSecret = form.testWebhookSecret!.trim();
+    if (isNewSecret(form.liveWebhookSecret)) payload.liveWebhookSecret = form.liveWebhookSecret!.trim();
+
+    saveMutation.mutate(payload);
   };
 
   return (

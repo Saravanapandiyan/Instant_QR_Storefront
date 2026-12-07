@@ -8,9 +8,11 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var AdminRestaurantsService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AdminRestaurantsService = exports.AdminRestaurantsQuery = void 0;
 const common_1 = require("@nestjs/common");
+const jwt_1 = require("@nestjs/jwt");
 const class_validator_1 = require("class-validator");
 const prisma_service_1 = require("../prisma/prisma.service");
 const auth_service_1 = require("../auth/auth.service");
@@ -36,14 +38,18 @@ __decorate([
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], AdminRestaurantsQuery.prototype, "planTier", void 0);
-let AdminRestaurantsService = class AdminRestaurantsService {
+const IMPERSONATION_TTL = '1h';
+let AdminRestaurantsService = AdminRestaurantsService_1 = class AdminRestaurantsService {
     prisma;
     authService;
     creditsService;
-    constructor(prisma, authService, creditsService) {
+    jwtService;
+    logger = new common_1.Logger(AdminRestaurantsService_1.name);
+    constructor(prisma, authService, creditsService, jwtService) {
         this.prisma = prisma;
         this.authService = authService;
         this.creditsService = creditsService;
+        this.jwtService = jwtService;
     }
     async getRestaurants(query) {
         const { search, status = 'ALL', planTier = 'ALL' } = query;
@@ -246,7 +252,7 @@ let AdminRestaurantsService = class AdminRestaurantsService {
             notes,
         }, adminUserId);
     }
-    async impersonateRestaurant(restaurantId) {
+    async impersonateRestaurant(restaurantId, adminUserId) {
         const restaurant = await this.prisma.restaurant.findUnique({
             where: { id: restaurantId },
             include: {
@@ -256,6 +262,7 @@ let AdminRestaurantsService = class AdminRestaurantsService {
                         name: true,
                         email: true,
                         role: true,
+                        isDeleted: true,
                     },
                 },
             },
@@ -263,13 +270,21 @@ let AdminRestaurantsService = class AdminRestaurantsService {
         if (!restaurant) {
             throw new common_1.NotFoundException(`Restaurant ${restaurantId} not found`);
         }
-        if (!restaurant.owner) {
-            throw new common_1.NotFoundException(`Restaurant has no associated owner account`);
+        if (!restaurant.owner || restaurant.owner.isDeleted) {
+            throw new common_1.NotFoundException(`Restaurant has no active owner account`);
         }
-        const token = this.authService.generateToken(restaurant.owner.id, restaurant.owner.email, restaurant.owner.role);
+        this.logger.log(`AUDIT impersonation admin=${adminUserId} restaurant=${restaurant.id} owner=${restaurant.owner.id} at=${new Date().toISOString()}`);
+        const token = this.jwtService.sign({
+            sub: restaurant.owner.id,
+            email: restaurant.owner.email,
+            role: restaurant.owner.role,
+            impersonatedBy: adminUserId,
+        }, { expiresIn: IMPERSONATION_TTL });
+        const { isDeleted: _deleted, ...owner } = restaurant.owner;
         return {
             accessToken: token,
-            user: restaurant.owner,
+            expiresIn: 3600,
+            user: owner,
             restaurant: {
                 id: restaurant.id,
                 name: restaurant.name,
@@ -279,10 +294,11 @@ let AdminRestaurantsService = class AdminRestaurantsService {
     }
 };
 exports.AdminRestaurantsService = AdminRestaurantsService;
-exports.AdminRestaurantsService = AdminRestaurantsService = __decorate([
+exports.AdminRestaurantsService = AdminRestaurantsService = AdminRestaurantsService_1 = __decorate([
     (0, common_1.Injectable)(),
     __metadata("design:paramtypes", [prisma_service_1.PrismaService,
         auth_service_1.AuthService,
-        credits_service_1.CreditsService])
+        credits_service_1.CreditsService,
+        jwt_1.JwtService])
 ], AdminRestaurantsService);
 //# sourceMappingURL=admin-restaurants.service.js.map

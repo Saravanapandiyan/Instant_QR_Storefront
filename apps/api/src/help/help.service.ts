@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateHelpArticleDto, UpdateHelpArticleDto } from './dto/help-article.dto';
+import { sanitizeArticleHtml } from './sanitize-article';
 
 function slugify(text: string): string {
   return text
@@ -33,6 +34,7 @@ export class HelpService {
     return this.prisma.helpArticle.findMany({
       where,
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+      take: 500,
     });
   }
 
@@ -56,6 +58,7 @@ export class HelpService {
     return this.prisma.helpArticle.findMany({
       where,
       orderBy: [{ sortOrder: 'asc' }, { updatedAt: 'desc' }],
+      take: 1000,
     });
   }
 
@@ -74,7 +77,7 @@ export class HelpService {
       data: {
         title: dto.title.trim(),
         slug,
-        content: dto.content,
+        content: this.cleanContent(dto.content),
         audience: dto.audience ? dto.audience.toUpperCase() : 'ALL',
         category: dto.category?.trim() || 'General',
         sortOrder: dto.sortOrder ?? 0,
@@ -106,13 +109,20 @@ export class HelpService {
       data: {
         ...(dto.title ? { title: dto.title.trim() } : {}),
         slug,
-        ...(dto.content ? { content: dto.content } : {}),
+        ...(dto.content ? { content: this.cleanContent(dto.content) } : {}),
         ...(dto.audience ? { audience: dto.audience.toUpperCase() } : {}),
         ...(dto.category ? { category: dto.category.trim() } : {}),
         ...(dto.sortOrder !== undefined ? { sortOrder: dto.sortOrder } : {}),
         ...(dto.isPublished !== undefined ? { isPublished: dto.isPublished } : {}),
       },
     });
+  }
+
+  /** Saved HTML is always cleaned; an article that is empty after cleaning is refused */
+  private cleanContent(html: string): string {
+    const clean = sanitizeArticleHtml(html);
+    if (!clean) throw new BadRequestException('The article has no content.');
+    return clean;
   }
 
   // 6. Admin: Delete article

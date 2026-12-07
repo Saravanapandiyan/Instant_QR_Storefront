@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Store,
@@ -26,6 +26,7 @@ import { adminRestaurantsApi, type AdminRestaurantTenant } from '../../api/admin
 import { useAdminScopeStore } from '../../store/useAdminScopeStore.ts';
 import { toast } from '../../components/ui/toast/useAdminToastStore.ts';
 import { closeOnBackdrop } from '../../lib/backdrop.ts';
+import { getCustomerStorefrontUrl, getOwnerAppUrl } from '../../lib/urls.ts';
 
 type StatusTab = 'ALL' | 'ACTIVE' | 'SUSPENDED';
 type PlanTab = 'ALL' | 'FREE' | 'PAID';
@@ -42,6 +43,12 @@ export function AdminRestaurantsPage() {
   // Pagination state
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
+
+  // Reset to the first page whenever any filter/search/scope or page size changes,
+  // otherwise a user on page 2+ sees an empty table after narrowing the results.
+  useEffect(() => {
+    setPage(1);
+  }, [statusTab, planTab, searchQuery, selectedRestaurantId, pageSize]);
 
   // Credit Adjustment Modal State
   const [adjustingTenant, setAdjustingTenant] = useState<AdminRestaurantTenant | null>(null);
@@ -115,10 +122,11 @@ export function AdminRestaurantsPage() {
     mutationFn: (restaurantId: string) => adminRestaurantsApi.impersonate(restaurantId),
     onSuccess: (res) => {
       toast.success(`Launching console for "${res.restaurant.name}"...`);
-      const targetUrl = `http://localhost:5173/auth/impersonate?token=${encodeURIComponent(
+      // Token goes in the URL fragment (never sent to servers / logged in access logs)
+      const targetUrl = `${getOwnerAppUrl()}/auth/impersonate#token=${encodeURIComponent(
         res.accessToken,
-      )}&restaurantId=${encodeURIComponent(res.restaurant.id)}`;
-      window.open(targetUrl, '_blank');
+      )}`;
+      window.open(targetUrl, '_blank', 'noopener,noreferrer');
     },
     onError: (err: any) => {
       toast.error(err.message || 'Failed to launch tenant console.');
@@ -147,10 +155,12 @@ export function AdminRestaurantsPage() {
   );
 
   const totalPages = Math.ceil(scopedRestaurants.length / pageSize) || 1;
+  // Clamp so a shrinking result set (e.g. after suspend/refetch) never leaves us past the last page
+  const currentPage = Math.min(Math.max(page, 1), totalPages);
   const paginatedRestaurants = useMemo(() => {
-    const start = (page - 1) * pageSize;
+    const start = (currentPage - 1) * pageSize;
     return scopedRestaurants.slice(start, start + pageSize);
-  }, [scopedRestaurants, page, pageSize]);
+  }, [scopedRestaurants, currentPage, pageSize]);
 
   return (
     <AdminLayout>
@@ -480,7 +490,7 @@ export function AdminRestaurantsPage() {
                         {/* Storefront Route */}
                         <td className="py-3 px-4 text-xs">
                           <a
-                            href={`http://localhost:5174/r/${tenant.slug}`}
+                            href={getCustomerStorefrontUrl(tenant.slug)}
                             target="_blank"
                             rel="noreferrer"
                             onClick={(e) => e.stopPropagation()}
@@ -608,7 +618,7 @@ export function AdminRestaurantsPage() {
 
           {/* Table Pagination */}
           <AdminPagination
-            currentPage={page}
+            currentPage={currentPage}
             totalPages={totalPages}
             totalItems={scopedRestaurants.length}
             pageSize={pageSize}
@@ -843,7 +853,7 @@ export function AdminRestaurantsPage() {
                   <div className="flex items-center justify-between">
                     <span style={{ color: 'var(--adm-muted)' }}>Storefront Route:</span>
                     <a
-                      href={`http://localhost:5174/r/${activeSelectedTenant.slug}`}
+                      href={getCustomerStorefrontUrl(activeSelectedTenant.slug)}
                       target="_blank"
                       rel="noreferrer"
                       className="font-mono text-[11px] text-indigo-500 hover:underline flex items-center gap-1"

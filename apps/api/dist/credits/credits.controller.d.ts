@@ -1,5 +1,5 @@
 import { CreditsService } from './credits.service';
-import { PurchasePackDto } from './dto/purchase-pack.dto';
+import { CreateCheckoutDto, PurchasePackDto, VerifySessionDto } from './dto/purchase-pack.dto';
 import { AdjustCreditsDto } from './dto/adjust-credits.dto';
 export declare class CreditsController {
     private readonly creditsService;
@@ -31,17 +31,11 @@ export declare class CreditsController {
         limit: number;
         totalPages: number;
     }>;
-    createCheckout(dto: {
-        restaurantId: string;
-        packId: string;
-        currency?: string;
-    }, req: any): Promise<{
+    createCheckout(dto: CreateCheckoutDto, req: any): Promise<{
         checkoutUrl: string;
         sessionId: string;
     }>;
-    verifySession(dto: {
-        sessionId: string;
-    }, req: any): Promise<{
+    verifySession(dto: VerifySessionDto, req: any): Promise<{
         success: boolean;
         message: string;
         packName: string;
@@ -65,6 +59,19 @@ export declare class CreditsController {
     purchasePack(dto: PurchasePackDto, req: any): Promise<{
         checkoutUrl: string;
         sessionId: string;
+    }>;
+    stripeWebhook(req: any, signature?: string): Promise<{
+        received: boolean;
+        ignored: boolean;
+        fulfilled?: undefined;
+    } | {
+        received: boolean;
+        fulfilled: boolean;
+        ignored?: undefined;
+    } | {
+        received: boolean;
+        ignored?: undefined;
+        fulfilled?: undefined;
     }>;
     adjustCredits(dto: AdjustCreditsDto, req: any): Promise<{
         success: boolean;

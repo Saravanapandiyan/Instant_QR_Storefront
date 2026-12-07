@@ -24,6 +24,8 @@ const QUICK_TAGS = [
 ];
 
 import { getAssetUrl } from '../../lib/assets.ts';
+import { formatMoney } from '../../lib/money.ts';
+import { MAX_QTY_PER_LINE } from '../../store/useCartStore.ts';
 
 export function DishDetailModal({
   item,
@@ -51,7 +53,7 @@ export function DishDetailModal({
   if (!item) return null;
 
   const price = Number(item.finalPrice || item.basePrice || 0);
-  const totalPrice = (price * quantity).toFixed(2).replace(/\.00$/, '');
+  const totalPrice = formatMoney(price * quantity);
   const isSoldOut = !item.isAvailable;
 
   const handleTagClick = (tag: string) => {
@@ -194,7 +196,7 @@ export function DishDetailModal({
                   {displayName || item.name}
                 </h2>
                 <div className="text-sm sm:text-base md:text-lg font-bold whitespace-nowrap" style={{ color: 'var(--sf-primary)' }}>
-                  {currencySymbol}{price}
+                  {currencySymbol}{formatMoney(price)}
                 </div>
               </div>
 
@@ -315,7 +317,7 @@ export function DishDetailModal({
                 </span>
                 <button
                   type="button"
-                  onClick={() => setQuantity((q) => q + 1)}
+                  onClick={() => setQuantity((q) => Math.min(MAX_QTY_PER_LINE, q + 1))}
                   className="p-1.5 rounded-lg hover:bg-black/10 active:scale-90 transition-all cursor-pointer"
                   style={{ color: 'var(--sf-text)' }}
                   aria-label="Increase quantity"

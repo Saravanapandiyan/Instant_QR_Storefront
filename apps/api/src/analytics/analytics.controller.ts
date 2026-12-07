@@ -4,6 +4,7 @@ import {
   Param,
   Query,
   UseGuards,
+  BadRequestException,
 } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { AnalyticsService } from './analytics.service';
@@ -27,6 +28,9 @@ export class AnalyticsController {
     @Query('startDate') startDate?: string,
     @Query('endDate') endDate?: string,
   ) {
+    if (period && !['today', '7d', '30d', 'all', 'custom'].includes(period)) {
+      throw new BadRequestException('Unknown period');
+    }
     return this.analyticsService.getRestaurantAnalytics(restaurantId, user.id, {
       branchId,
       period,

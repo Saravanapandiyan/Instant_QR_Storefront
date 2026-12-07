@@ -38,10 +38,13 @@ exports.decryptQrToken = decryptQrToken;
 exports.signStorefrontSession = signStorefrontSession;
 exports.verifyStorefrontSession = verifyStorefrontSession;
 const crypto = __importStar(require("crypto"));
+function devFallback() {
+    if (process.env.NODE_ENV === 'production')
+        throw new Error('Set QR_TOKEN_SECRET (or JWT_SECRET) in production');
+    return 'instadine-qr-encryption-secret-2026';
+}
 function getAesKey() {
-    const secret = process.env.QR_TOKEN_SECRET ||
-        process.env.JWT_SECRET ||
-        'instadine-qr-encryption-secret-2026';
+    const secret = process.env.QR_TOKEN_SECRET || process.env.JWT_SECRET || devFallback();
     return crypto.createHash('sha256').update(secret).digest();
 }
 function encryptQrToken(branchSlug, tableNumber) {

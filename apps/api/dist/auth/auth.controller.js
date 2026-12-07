@@ -64,6 +64,8 @@ let AuthController = class AuthController {
 exports.AuthController = AuthController;
 __decorate([
     (0, common_1.Post)('register'),
+    (0, common_1.UseGuards)(rate_limit_guard_1.RateLimitGuard),
+    (0, rate_limit_guard_1.RateLimit)({ limit: 5, windowMs: 60_000 }),
     (0, swagger_1.ApiOperation)({ summary: 'Register a new restaurant owner account' }),
     (0, swagger_1.ApiResponse)({ status: 201, description: 'Account registered successfully.' }),
     (0, swagger_1.ApiResponse)({ status: 409, description: 'Email already exists.' }),
@@ -74,6 +76,8 @@ __decorate([
 ], AuthController.prototype, "register", null);
 __decorate([
     (0, common_1.Post)('login'),
+    (0, common_1.UseGuards)(rate_limit_guard_1.RateLimitGuard),
+    (0, rate_limit_guard_1.RateLimit)({ limit: 10, windowMs: 60_000 }),
     (0, swagger_1.ApiOperation)({ summary: 'Login to restaurant owner account' }),
     (0, swagger_1.ApiResponse)({ status: 200, description: 'Login successful, returns JWT token.' }),
     (0, swagger_1.ApiResponse)({ status: 401, description: 'Invalid email or password.' }),
@@ -153,6 +157,8 @@ __decorate([
 ], AuthController.prototype, "getAdminStatus", null);
 __decorate([
     (0, common_1.Post)('admin/bootstrap'),
+    (0, common_1.UseGuards)(rate_limit_guard_1.RateLimitGuard),
+    (0, rate_limit_guard_1.RateLimit)({ limit: 5, windowMs: 60_000 }),
     (0, swagger_1.ApiOperation)({ summary: 'Bootstrap initial Super Admin or add with setup secret' }),
     (0, swagger_1.ApiResponse)({ status: 201, description: 'Super Admin created successfully, returns JWT.' }),
     (0, swagger_1.ApiResponse)({ status: 403, description: 'Bootstrap locked; invalid setup key.' }),
@@ -164,6 +170,8 @@ __decorate([
 ], AuthController.prototype, "bootstrapSuperAdmin", null);
 __decorate([
     (0, common_1.Post)('admin/login'),
+    (0, common_1.UseGuards)(rate_limit_guard_1.RateLimitGuard),
+    (0, rate_limit_guard_1.RateLimit)({ limit: 10, windowMs: 60_000 }),
     (0, swagger_1.ApiOperation)({ summary: 'Dedicated Super Admin login for Platform Control Plane' }),
     (0, swagger_1.ApiResponse)({ status: 200, description: 'Login successful, returns JWT token.' }),
     (0, swagger_1.ApiResponse)({ status: 401, description: 'Invalid email or password.' }),

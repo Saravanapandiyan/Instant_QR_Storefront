@@ -40,11 +40,31 @@ const app_module_1 = require("./app.module");
 const express = __importStar(require("express"));
 const path = __importStar(require("path"));
 const appkodes_license_1 = require("./common/license/appkodes-license");
+const secrets_1 = require("./common/config/secrets");
 async function bootstrap() {
-    const app = await core_1.NestFactory.create(app_module_1.AppModule);
+    (0, secrets_1.assertProductionSecrets)();
+    const app = await core_1.NestFactory.create(app_module_1.AppModule, {
+        rawBody: true,
+    });
+    const trustProxy = process.env.TRUST_PROXY ?? 'loopback';
+    app.set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
+    const allowed = (process.env.CORS_ORIGINS || '')
+        .split(',')
+        .map((o) => o.trim().replace(/\/+$/, ''))
+        .filter(Boolean);
+    if (!allowed.length && (0, secrets_1.isProduction)()) {
+        console.warn('⚠️  CORS_ORIGINS is not set: any website may call this API. Set it to your app addresses.');
+    }
     app.enableCors({
-        origin: true,
+        origin: allowed.length ? allowed : true,
         credentials: true,
+    });
+    app.use((_req, res, next) => {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('X-Frame-Options', 'DENY');
+        res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+        res.removeHeader('X-Powered-By');
+        next();
     });
     const licenseGuard = (0, appkodes_license_1.createLicenseGuard)({
         productId: 'instant-qr-storefront',
@@ -58,6 +78,8 @@ async function bootstrap() {
         setHeaders: (res) => {
             res.setHeader('Access-Control-Allow-Origin', '*');
             res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox");
         },
     }));
     app.setGlobalPrefix('api/v1');
@@ -74,12 +96,16 @@ async function bootstrap() {
         .addTag('restaurants', 'Restaurant management & public storefront endpoints')
         .addBearerAuth()
         .build();
-    const document = swagger_1.SwaggerModule.createDocument(app, config);
-    swagger_1.SwaggerModule.setup('api/docs', app, document);
+    const showDocs = !(0, secrets_1.isProduction)() || process.env.ENABLE_SWAGGER === 'true';
+    if (showDocs) {
+        const document = swagger_1.SwaggerModule.createDocument(app, config);
+        swagger_1.SwaggerModule.setup('api/docs', app, document);
+    }
     const port = process.env.PORT ?? 3000;
     await app.listen(port, '0.0.0.0');
     console.log(`🚀 API is running on: http://0.0.0.0:${port}/api/v1`);
-    console.log(`📚 Swagger Docs available at: http://localhost:${port}/api/docs`);
+    if (showDocs)
+        console.log(`📚 Swagger Docs available at: http://localhost:${port}/api/docs`);
 }
 void bootstrap();
 //# sourceMappingURL=main.js.map

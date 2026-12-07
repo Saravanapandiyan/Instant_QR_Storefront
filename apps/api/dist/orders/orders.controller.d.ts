@@ -1,5 +1,5 @@
 import { OrdersService } from './orders.service';
-import { CreateOrderDto, UpdateOrderStatusDto, UpdatePaymentStatusDto, UpdatePaymentSettingsDto } from './dto/order.dto';
+import { CreateOrderDto, UpdateOrderStatusDto, UpdatePaymentStatusDto, UpdatePaymentSettingsDto, OwnerOrdersQueryDto } from './dto/order.dto';
 export declare class OrdersController {
     private readonly ordersService;
     constructor(ordersService: OrdersService);
@@ -7,27 +7,27 @@ export declare class OrdersController {
         message: string;
         order: {
             restaurant: {
-                name: string;
+                id: string;
                 slug: string;
+                name: string;
                 defaultCurrency: string;
                 themeConfig: import("@prisma/client/runtime/library").JsonValue;
-                id: string;
                 paymentConfig: import("@prisma/client/runtime/library").JsonValue;
             };
             branch: {
-                name: string;
-                slug: string;
                 id: string;
+                slug: string;
+                name: string;
                 address: string | null;
                 phone: string | null;
                 currency: string;
             };
             items: ({
                 product: {
-                    name: string;
                     id: string;
-                    imageUrl: string | null;
+                    name: string;
                     translations: import("@prisma/client/runtime/library").JsonValue;
+                    imageUrl: string | null;
                 };
             } & {
                 id: string;
@@ -63,9 +63,73 @@ export declare class OrdersController {
             cancelReason: string | null;
             cancelledAt: Date | null;
             waitingNotifiedAt: Date | null;
+            clientRequestId: string | null;
+        };
+        isDuplicate: boolean;
+    } | {
+        message: string;
+        order: {
+            restaurant: {
+                id: string;
+                slug: string;
+                name: string;
+                defaultCurrency: string;
+                themeConfig: import("@prisma/client/runtime/library").JsonValue;
+                paymentConfig: import("@prisma/client/runtime/library").JsonValue;
+            };
+            branch: {
+                id: string;
+                slug: string;
+                name: string;
+                address: string | null;
+                phone: string | null;
+                currency: string;
+            };
+            items: ({
+                product: {
+                    id: string;
+                    name: string;
+                    translations: import("@prisma/client/runtime/library").JsonValue;
+                    imageUrl: string | null;
+                };
+            } & {
+                id: string;
+                orderId: string;
+                productId: string;
+                productName: string;
+                quantity: number;
+                unitPrice: import("@prisma/client/runtime/library").Decimal;
+                totalPrice: import("@prisma/client/runtime/library").Decimal;
+                notes: string | null;
+            })[];
+        } & {
+            id: string;
+            createdAt: Date;
+            updatedAt: Date;
+            restaurantId: string;
+            tableNumber: string | null;
+            branchId: string;
+            orderNumber: number;
+            customerName: string;
+            customerPhone: string;
+            orderNotes: string | null;
+            orderType: import("@prisma/client").$Enums.OrderType;
+            status: import("@prisma/client").$Enums.OrderStatus;
+            paymentMethod: import("@prisma/client").$Enums.PaymentMethod;
+            paymentStatus: import("@prisma/client").$Enums.PaymentStatus;
+            subtotal: import("@prisma/client/runtime/library").Decimal;
+            tax: import("@prisma/client/runtime/library").Decimal;
+            totalAmount: import("@prisma/client/runtime/library").Decimal;
+            prepTimeMinutes: number | null;
+            prepStartedAt: Date | null;
+            estimatedReadyAt: Date | null;
+            cancelReason: string | null;
+            cancelledAt: Date | null;
+            waitingNotifiedAt: Date | null;
+            clientRequestId: string | null;
         };
     }>;
-    getTvBoardOrders(targetId: string): Promise<{
+    getTvBoardOrders(targetId: string, user: any): Promise<{
         restaurantName: string;
         branchName: string;
         restaurantId: string;
@@ -86,28 +150,28 @@ export declare class OrdersController {
     }>;
     getOrderById(id: string): Promise<{
         restaurant: {
-            name: string;
+            id: string;
             slug: string;
+            name: string;
             logoUrl: string | null;
             defaultCurrency: string;
             themeConfig: import("@prisma/client/runtime/library").JsonValue;
-            id: string;
             paymentConfig: import("@prisma/client/runtime/library").JsonValue;
         };
         branch: {
-            name: string;
-            slug: string;
             id: string;
+            slug: string;
+            name: string;
             address: string | null;
             phone: string | null;
             currency: string;
         };
         items: ({
             product: {
-                name: string;
                 id: string;
-                imageUrl: string | null;
+                name: string;
                 translations: import("@prisma/client/runtime/library").JsonValue;
+                imageUrl: string | null;
             };
         } & {
             id: string;
@@ -143,8 +207,9 @@ export declare class OrdersController {
         cancelReason: string | null;
         cancelledAt: Date | null;
         waitingNotifiedAt: Date | null;
+        clientRequestId: string | null;
     }>;
-    getOwnerOrders(restaurantId: string, user: any, status?: string, branchId?: string, startDate?: string, endDate?: string): Promise<{
+    getOwnerOrders(restaurantId: string, user: any, query: OwnerOrdersQueryDto): Promise<{
         counts: {
             all: number;
             pending: number;
@@ -155,14 +220,14 @@ export declare class OrdersController {
         };
         orders: ({
             branch: {
-                name: string;
-                slug: string;
                 id: string;
+                slug: string;
+                name: string;
             };
             items: ({
                 product: {
-                    name: string;
                     id: string;
+                    name: string;
                     imageUrl: string | null;
                 };
             } & {
@@ -199,31 +264,33 @@ export declare class OrdersController {
             cancelReason: string | null;
             cancelledAt: Date | null;
             waitingNotifiedAt: Date | null;
+            clientRequestId: string | null;
         })[];
+        limit: number;
     }>;
     updateOrderStatus(id: string, user: any, dto: UpdateOrderStatusDto): Promise<{
         message: string;
         order: {
             restaurant: {
-                name: string;
+                id: string;
                 slug: string;
+                name: string;
                 logoUrl: string | null;
                 defaultCurrency: string;
-                id: string;
                 creditBalance: number;
             };
             branch: {
-                name: string;
-                slug: string;
                 id: string;
+                slug: string;
+                name: string;
                 address: string | null;
                 phone: string | null;
                 currency: string;
             };
             items: ({
                 product: {
-                    name: string;
                     id: string;
+                    name: string;
                     imageUrl: string | null;
                 };
             } & {
@@ -260,21 +327,22 @@ export declare class OrdersController {
             cancelReason: string | null;
             cancelledAt: Date | null;
             waitingNotifiedAt: Date | null;
+            clientRequestId: string | null;
         };
     }>;
     updatePaymentStatus(id: string, user: any, dto: UpdatePaymentStatusDto): Promise<{
         message: string;
         order: {
             branch: {
-                name: string;
                 id: string;
+                name: string;
             };
             items: ({
                 product: {
-                    name: string;
                     id: string;
-                    imageUrl: string | null;
+                    name: string;
                     translations: import("@prisma/client/runtime/library").JsonValue;
+                    imageUrl: string | null;
                 };
             } & {
                 id: string;
@@ -310,6 +378,7 @@ export declare class OrdersController {
             cancelReason: string | null;
             cancelledAt: Date | null;
             waitingNotifiedAt: Date | null;
+            clientRequestId: string | null;
         };
     }>;
     getPaymentSettings(restaurantId: string, user: any): Promise<{

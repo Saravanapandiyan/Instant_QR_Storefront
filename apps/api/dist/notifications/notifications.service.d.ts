@@ -25,12 +25,12 @@ export declare class NotificationsService implements OnModuleInit, OnModuleDestr
     onModuleInit(): void;
     onModuleDestroy(): void;
     create(input: NewNotification): Promise<{
-        type: string;
-        title: string;
         id: string;
         createdAt: Date;
         link: string;
         restaurantId: string;
+        type: string;
+        title: string;
         branchId: string | null;
         audience: string;
         body: string;
@@ -41,12 +41,12 @@ export declare class NotificationsService implements OnModuleInit, OnModuleDestr
     list(userId: string, restaurantId: string, limit?: number): Promise<{
         items: {
             unread: boolean;
-            type: string;
-            title: string;
             id: string;
             createdAt: Date;
             link: string;
             restaurantId: string;
+            type: string;
+            title: string;
             branchId: string | null;
             audience: string;
             body: string;

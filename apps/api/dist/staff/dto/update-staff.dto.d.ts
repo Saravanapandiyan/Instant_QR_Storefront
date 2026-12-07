@@ -5,6 +5,7 @@ export declare class UpdateStaffDto {
     phone?: string;
     password?: string;
     pinCode?: string;
+    clearPin?: boolean;
     role?: string;
     assignedBranches?: string[];
     permissions?: Record<string, any>;

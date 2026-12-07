@@ -1,19 +1,5 @@
 import { STAFF_ROLES } from '../../staff/role-presets';
-import {
-  IsString,
-  IsOptional,
-  IsNumber,
-  IsArray,
-  ValidateNested,
-  IsBoolean,
-  IsInt,
-  Min,
-  Max,
-  IsIn,
-  ArrayMaxSize,
-  ArrayNotEmpty,
-  MaxLength,
-} from 'class-validator';
+import { IsString, IsOptional, IsNumber, IsArray, ValidateNested, IsBoolean, IsInt, Min, Max, IsIn, ArrayMaxSize, ArrayNotEmpty, MaxLength, MinLength, Matches } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class ImageCreditDto {
@@ -45,6 +31,8 @@ export class MenuItemDto {
   descriptionEn?: string;
 
   @IsNumber()
+  @Min(0, { message: 'Price cannot be negative' })
+  @Max(10_000_000)
   price: number;
 
   @IsString()
@@ -137,6 +125,7 @@ export class QuickSetupDto {
 
   @IsString()
   @IsOptional()
+  @MinLength(8, { message: 'Staff password must be at least 8 characters' })
   staffPassword?: string;
 
   @IsIn(STAFF_ROLES as unknown as string[])
@@ -145,7 +134,8 @@ export class QuickSetupDto {
 
   @IsString()
   @IsOptional()
-  staffPin?: string; // 4-digit PIN
+  @Matches(/^(\d{4,6})?$/, { message: 'PIN must be 4 to 6 digits' })
+  staffPin?: string; // 4-6 digit PIN
 
   @IsArray()
   @IsOptional()
@@ -216,6 +206,7 @@ export class TranslateMenuDto {
 
   @IsArray()
   @IsString({ each: true })
+  @ArrayMaxSize(12)
   targetLanguages: string[]; // e.g. ['hi', 'ta', 'te', 'es', 'ar']
 }
 

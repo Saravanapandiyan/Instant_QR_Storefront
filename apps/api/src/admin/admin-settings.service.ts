@@ -2,6 +2,31 @@ import { Injectable, BadRequestException } from '@nestjs/common';
 import sharp from 'sharp';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../common/storage/storage.service';
+import { STRIPE_SECRET_FIELDS, openSecret, openStripeSecrets, sealSecret, isEncryptedSecret } from './stripe-secrets.util';
+
+/** Branding fields an admin may change (app icons change only through their own upload) */
+const BRANDING_TEXT_FIELDS = [
+  'siteTitle',
+  'siteTagline',
+  'supportEmail',
+  'defaultCurrency',
+  'poweredByText',
+  'customFooterNote',
+] as const;
+const BRANDING_URL_FIELDS = ['lightLogoUrl', 'darkLogoUrl', 'faviconUrl'] as const;
+const BRANDING_LINK_FIELDS = ['poweredByLink'] as const;
+
+/** Empty, a path on this site ('/register') or an http(s) address; anything else (javascript:, data:) is refused */
+export function isSafeLink(value: string): boolean {
+  if (value === '') return true;
+  if (value.startsWith('/')) return !value.startsWith('//') && !value.startsWith('/\\');
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
 
 export interface SiteBrandingConfig {
   siteTitle: string;
@@ -104,10 +129,7 @@ export class AdminSettingsService {
   async uploadAppIcon(target: string, file: Express.Multer.File, background: string | undefined, userId: string) {
     const app = this.appIconTarget(target);
     if (!file?.buffer?.length) throw new BadRequestException('Choose a picture to upload.');
-    if (!['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'].includes(file.mimetype)) {
-      throw new BadRequestException('Use a PNG, JPG, WebP or SVG picture.');
-    }
-    if (file.size > 5 * 1024 * 1024) throw new BadRequestException('The picture must be smaller than 5 MB.');
+    if (file.buffer.length > 5 * 1024 * 1024) throw new BadRequestException('The picture must be smaller than 5 MB.');
     const bg = /^#[0-9a-f]{6}$/i.test(String(background || '')) ? String(background).toLowerCase() : '#ffffff';
 
     let meta: sharp.Metadata;
@@ -116,7 +138,11 @@ export class AdminSettingsService {
     } catch {
       throw new BadRequestException('This picture could not be read. Try a PNG file.');
     }
-    const isSvg = file.mimetype === 'image/svg+xml';
+    // Type read from the file itself. SVG is fine here: it is only rendered to PNG, never stored or served.
+    if (!['png', 'jpeg', 'webp', 'svg'].includes(String(meta.format))) {
+      throw new BadRequestException('Use a PNG, JPG, WebP or SVG picture.');
+    }
+    const isSvg = meta.format === 'svg';
     const w = meta.width || 0;
     const h = meta.height || 0;
     if (!isSvg && (w < 512 || h < 512)) {
@@ -275,11 +301,40 @@ export class AdminSettingsService {
   }
 
   // 3. Admin: Update branding settings
-  async updateBranding(dto: Partial<SiteBrandingConfig>, userId: string): Promise<SiteBrandingConfig> {
-    const current = await this.getPublicBranding();
+  async updateBranding(dto: Record<string, any>, userId: string): Promise<SiteBrandingConfig> {
+    const { enableGraceCredits: _grace, ...current } = await this.getPublicBranding();
+    const input = dto && typeof dto === 'object' ? dto : {};
+    const changes: Partial<SiteBrandingConfig> = {};
+
+    for (const key of BRANDING_TEXT_FIELDS) {
+      if (input[key] === undefined) continue;
+      if (typeof input[key] !== 'string') throw new BadRequestException(`${key} must be text.`);
+      const value = input[key].trim();
+      if (value.length > 500) throw new BadRequestException(`${key} is too long.`);
+      (changes as any)[key] = value;
+    }
+    if (changes.defaultCurrency !== undefined && !/^[A-Z]{3}$/.test(changes.defaultCurrency.toUpperCase())) {
+      throw new BadRequestException('Use a 3-letter currency code, like INR.');
+    }
+    if (changes.defaultCurrency) changes.defaultCurrency = changes.defaultCurrency.toUpperCase();
+
+    for (const key of [...BRANDING_URL_FIELDS, ...BRANDING_LINK_FIELDS]) {
+      if (input[key] === undefined) continue;
+      if (input[key] !== null && typeof input[key] !== 'string') throw new BadRequestException(`${key} must be a link.`);
+      const value = String(input[key] ?? '').trim();
+      if (value.length > 2048 || !isSafeLink(value)) {
+        throw new BadRequestException('Links must start with / or http(s)://');
+      }
+      (changes as any)[key] = (BRANDING_URL_FIELDS as readonly string[]).includes(key) ? value || null : value;
+    }
+
+    if (input.showPoweredByBadge !== undefined) {
+      if (typeof input.showPoweredByBadge !== 'boolean') throw new BadRequestException('showPoweredByBadge must be true or false.');
+      changes.showPoweredByBadge = input.showPoweredByBadge;
+    }
+
     // App icons change only through their own upload and reset (a form saved later must not undo them)
-    const { appIcons: _icons, ...changes } = (dto || {}) as Partial<SiteBrandingConfig>;
-    const updated = {
+    const updated: SiteBrandingConfig = {
       ...current,
       ...changes,
       appIcons: current.appIcons,
@@ -310,9 +365,9 @@ export class AdminSettingsService {
         where: { key: 'STRIPE_CONFIG' },
       });
 
-      const raw: StripeConfig = setting?.value
-        ? { ...DEFAULT_STRIPE_CONFIG, ...(setting.value as any) }
-        : DEFAULT_STRIPE_CONFIG;
+      const raw: StripeConfig = this.pickStripeConfig(
+        setting?.value ? openStripeSecrets({ ...DEFAULT_STRIPE_CONFIG, ...(setting.value as any) }) : DEFAULT_STRIPE_CONFIG,
+      );
 
       // Mask secret keys for safe UI presentation
       return {
@@ -325,53 +380,92 @@ export class AdminSettingsService {
         hasLiveSecretKey: Boolean(raw.liveSecretKey),
       };
     } catch {
-      return DEFAULT_STRIPE_CONFIG;
+      return { ...DEFAULT_STRIPE_CONFIG, hasTestSecretKey: false, hasLiveSecretKey: false };
     }
   }
 
+  /** Only the known Stripe settings (UI flags such as hasTestSecretKey are never stored) */
+  private pickStripeConfig(value: Record<string, any>): StripeConfig {
+    return {
+      mode: value.mode === 'live' ? 'live' : 'test',
+      testPublishableKey: String(value.testPublishableKey || ''),
+      testSecretKey: String(value.testSecretKey || ''),
+      testWebhookSecret: String(value.testWebhookSecret || ''),
+      livePublishableKey: String(value.livePublishableKey || ''),
+      liveSecretKey: String(value.liveSecretKey || ''),
+      liveWebhookSecret: String(value.liveWebhookSecret || ''),
+      defaultCurrency: String(value.defaultCurrency || DEFAULT_STRIPE_CONFIG.defaultCurrency),
+      platformFeePercentage: Number.isFinite(Number(value.platformFeePercentage)) ? Number(value.platformFeePercentage) : 0,
+      isActive: Boolean(value.isActive),
+    };
+  }
+
   // 5. Admin: Update Stripe configuration
-  async updateStripeConfig(dto: Partial<StripeConfig>, userId: string) {
+  async updateStripeConfig(dto: Record<string, any>, userId: string) {
+    const input = dto && typeof dto === 'object' ? dto : {};
     const existing = await this.prisma.platformSetting.findUnique({
       where: { key: 'STRIPE_CONFIG' },
     });
 
-    const currentRaw: StripeConfig = existing?.value
+    // Stored value: secrets may be encrypted (new) or plain (older saves)
+    const stored: Record<string, any> = existing?.value
       ? { ...DEFAULT_STRIPE_CONFIG, ...(existing.value as any) }
-      : DEFAULT_STRIPE_CONFIG;
+      : { ...DEFAULT_STRIPE_CONFIG };
+    const current = this.pickStripeConfig(stored);
 
-    const updatedRaw: StripeConfig = {
-      ...currentRaw,
-      ...dto,
-      // If client sent empty/masked secret key, keep existing secret
-      testSecretKey:
-        dto.testSecretKey && !dto.testSecretKey.includes('•••')
-          ? dto.testSecretKey.trim()
-          : currentRaw.testSecretKey,
-      testWebhookSecret:
-        dto.testWebhookSecret && !dto.testWebhookSecret.includes('•••')
-          ? dto.testWebhookSecret.trim()
-          : currentRaw.testWebhookSecret,
-      liveSecretKey:
-        dto.liveSecretKey && !dto.liveSecretKey.includes('•••')
-          ? dto.liveSecretKey.trim()
-          : currentRaw.liveSecretKey,
-      liveWebhookSecret:
-        dto.liveWebhookSecret && !dto.liveWebhookSecret.includes('•••')
-          ? dto.liveWebhookSecret.trim()
-          : currentRaw.liveWebhookSecret,
-    };
+    const next: StripeConfig = { ...current };
+
+    if (input.mode !== undefined) {
+      if (input.mode !== 'test' && input.mode !== 'live') throw new BadRequestException('Mode must be test or live.');
+      next.mode = input.mode;
+    }
+    if (input.platformFeePercentage !== undefined) {
+      const fee = Number(input.platformFeePercentage);
+      if (!Number.isFinite(fee) || fee < 0 || fee > 100) {
+        throw new BadRequestException('Platform fee must be between 0 and 100.');
+      }
+      next.platformFeePercentage = Math.round(fee * 100) / 100;
+    }
+    if (input.isActive !== undefined) {
+      if (typeof input.isActive !== 'boolean') throw new BadRequestException('isActive must be true or false.');
+      next.isActive = input.isActive;
+    }
+    if (input.defaultCurrency !== undefined) {
+      const cur = String(input.defaultCurrency || '').trim().toUpperCase();
+      if (!/^[A-Z]{3}$/.test(cur)) throw new BadRequestException('Use a 3-letter currency code, like INR.');
+      next.defaultCurrency = cur;
+    }
+    for (const key of ['testPublishableKey', 'livePublishableKey'] as const) {
+      if (input[key] === undefined) continue;
+      const value = String(input[key] ?? '').trim();
+      if (value.length > 255) throw new BadRequestException('That key is too long.');
+      next[key] = value;
+    }
+
+    // Secrets: an empty or masked value keeps the saved one; a new value is encrypted.
+    // Older plain values are encrypted on this save.
+    for (const key of STRIPE_SECRET_FIELDS) {
+      const sent = input[key];
+      if (typeof sent === 'string' && sent.trim() && !sent.includes('•••')) {
+        if (sent.trim().length > 500) throw new BadRequestException('That key is too long.');
+        next[key] = sealSecret(sent.trim());
+      } else {
+        const prev = stored[key];
+        next[key] = !prev ? '' : isEncryptedSecret(prev) ? prev : sealSecret(openSecret(prev));
+      }
+    }
 
     await this.prisma.platformSetting.upsert({
       where: { key: 'STRIPE_CONFIG' },
       create: {
         key: 'STRIPE_CONFIG',
-        value: updatedRaw as any,
+        value: next as any,
         description: 'Global Stripe payment gateway credentials and mode',
         isSecret: true,
         updatedBy: userId,
       },
       update: {
-        value: updatedRaw as any,
+        value: next as any,
         updatedBy: userId,
       },
     });
@@ -385,9 +479,9 @@ export class AdminSettingsService {
       where: { key: 'STRIPE_CONFIG' },
     });
 
-    const config: StripeConfig = setting?.value
-      ? { ...DEFAULT_STRIPE_CONFIG, ...(setting.value as any) }
-      : DEFAULT_STRIPE_CONFIG;
+    const config: StripeConfig = this.pickStripeConfig(
+      setting?.value ? openStripeSecrets({ ...DEFAULT_STRIPE_CONFIG, ...(setting.value as any) }) : DEFAULT_STRIPE_CONFIG,
+    );
 
     const activeSecretKey =
       config.mode === 'live' ? config.liveSecretKey : config.testSecretKey;
@@ -413,10 +507,14 @@ export class AdminSettingsService {
         currency: balance.available?.[0]?.currency?.toUpperCase() || config.defaultCurrency,
       };
     } catch (err: any) {
+      // Stripe's message can echo part of the key: keep it out of the response
+      const auth = err?.type === 'StripeAuthenticationError' || err?.statusCode === 401;
       return {
         success: false,
         mode: config.mode,
-        message: err.message || 'Failed to authenticate with Stripe. Check your Secret Key.',
+        message: auth
+          ? 'Stripe did not accept this Secret Key. Check the key and try again.'
+          : 'Could not reach Stripe. Please try again.',
       };
     }
   }

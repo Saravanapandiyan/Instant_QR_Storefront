@@ -259,6 +259,7 @@ export interface PagePermissions {
   staff: boolean;        // Staff & Roles (/staff)
   billing: boolean;      // Plans & Credits (/billing)
   payments: boolean;     // Payment Settings (/payments)
+  restaurants?: boolean; // Restaurants (/restaurants): see; editing needs restaurants.edit. Only the owner creates or deletes.
 }
 
 export interface StaffPermissions {
@@ -294,6 +295,10 @@ export interface StaffPermissions {
   staff: {
     view: boolean;
     manage: boolean;
+  };
+  restaurants?: {
+    view: boolean;
+    edit: boolean; // name, logo, description, theme. Never delete.
   };
 }
 

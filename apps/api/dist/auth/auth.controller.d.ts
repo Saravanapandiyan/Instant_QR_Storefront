@@ -9,9 +9,9 @@ export declare class AuthController {
     private readonly authService;
     constructor(authService: AuthService);
     register(dto: RegisterDto): Promise<{
-        user: {
-            name: string;
+        user: Omit<{
             id: string;
+            name: string;
             createdAt: Date;
             updatedAt: Date;
             isDeleted: boolean;
@@ -21,17 +21,18 @@ export declare class AuthController {
             phone: string | null;
             countryCode: string | null;
             email: string;
+            passwordHash: string;
             isPlatformAdmin: boolean;
-        };
+        }, "passwordHash">;
         accessToken: string;
     }>;
     login(dto: LoginDto): Promise<{
-        user: {
+        user: Omit<{
             staffProfiles: ({
                 restaurant: {
-                    name: string;
-                    slug: string;
                     id: string;
+                    slug: string;
+                    name: string;
                 };
             } & {
                 id: string;
@@ -39,14 +40,15 @@ export declare class AuthController {
                 createdAt: Date;
                 updatedAt: Date;
                 restaurantId: string;
+                permissions: import("@prisma/client/runtime/library").JsonValue;
                 userId: string;
                 role: string;
                 assignedBranches: import("@prisma/client/runtime/library").JsonValue;
-                permissions: import("@prisma/client/runtime/library").JsonValue;
                 pinCode: string | null;
             })[];
-            name: string;
+        } & {
             id: string;
+            name: string;
             createdAt: Date;
             updatedAt: Date;
             isDeleted: boolean;
@@ -56,8 +58,9 @@ export declare class AuthController {
             phone: string | null;
             countryCode: string | null;
             email: string;
+            passwordHash: string;
             isPlatformAdmin: boolean;
-        };
+        }, "passwordHash">;
         accessToken: string;
     }>;
     createQrLogin(user: any, req: any): Promise<{
@@ -65,12 +68,12 @@ export declare class AuthController {
         expiresAt: Date;
     }>;
     redeemQrLogin(dto: RedeemQrLoginDto, req: any): Promise<{
-        user: {
+        user: Omit<{
             staffProfiles: ({
                 restaurant: {
-                    name: string;
-                    slug: string;
                     id: string;
+                    slug: string;
+                    name: string;
                 };
             } & {
                 id: string;
@@ -78,14 +81,15 @@ export declare class AuthController {
                 createdAt: Date;
                 updatedAt: Date;
                 restaurantId: string;
+                permissions: import("@prisma/client/runtime/library").JsonValue;
                 userId: string;
                 role: string;
                 assignedBranches: import("@prisma/client/runtime/library").JsonValue;
-                permissions: import("@prisma/client/runtime/library").JsonValue;
                 pinCode: string | null;
             })[];
-            name: string;
+        } & {
             id: string;
+            name: string;
             createdAt: Date;
             updatedAt: Date;
             isDeleted: boolean;
@@ -95,14 +99,15 @@ export declare class AuthController {
             phone: string | null;
             countryCode: string | null;
             email: string;
+            passwordHash: string;
             isPlatformAdmin: boolean;
-        };
+        }, "passwordHash">;
         accessToken: string;
     }>;
     getProfile(user: any): any;
-    updateProfile(user: any, dto: UpdateProfileDto): Promise<{
-        name: string;
+    updateProfile(user: any, dto: UpdateProfileDto): Promise<Omit<{
         id: string;
+        name: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
@@ -112,8 +117,9 @@ export declare class AuthController {
         phone: string | null;
         countryCode: string | null;
         email: string;
+        passwordHash: string;
         isPlatformAdmin: boolean;
-    }>;
+    }, "passwordHash">>;
     changePassword(user: any, dto: ChangePasswordDto): Promise<{
         message: string;
     }>;
@@ -122,9 +128,9 @@ export declare class AuthController {
         totalSuperAdmins: number;
     }>;
     bootstrapSuperAdmin(dto: BootstrapSuperAdminDto): Promise<{
-        user: {
-            name: string;
+        user: Omit<{
             id: string;
+            name: string;
             createdAt: Date;
             updatedAt: Date;
             isDeleted: boolean;
@@ -134,14 +140,15 @@ export declare class AuthController {
             phone: string | null;
             countryCode: string | null;
             email: string;
+            passwordHash: string;
             isPlatformAdmin: boolean;
-        };
+        }, "passwordHash">;
         accessToken: string;
     }>;
     adminLogin(dto: LoginDto): Promise<{
-        user: {
-            name: string;
+        user: Omit<{
             id: string;
+            name: string;
             createdAt: Date;
             updatedAt: Date;
             isDeleted: boolean;
@@ -151,8 +158,9 @@ export declare class AuthController {
             phone: string | null;
             countryCode: string | null;
             email: string;
+            passwordHash: string;
             isPlatformAdmin: boolean;
-        };
+        }, "passwordHash">;
         accessToken: string;
     }>;
 }

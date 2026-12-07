@@ -15,7 +15,11 @@ import {
   Flame,
   Bell,
   Smartphone,
+  AlertCircle,
+  ExternalLink,
 } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
+import { buildUpiLink, formatMoney } from '../../lib/money';
 import { fetchOrderDetails } from '../../api/ordersApi';
 import type { PlacedOrder } from '../../api/ordersApi';
 import { getCustomerSocket } from '../../lib/socket';
@@ -34,6 +38,13 @@ interface OrderTrackingModalProps {
   onClose: () => void;
   onOrderAgain: () => void;
   onStatusUpdate?: (order: PlacedOrder) => void;
+  /** Payee from the storefront's payment settings, for paying a UPI order after it is placed */
+  upiPayment?: {
+    restaurantId: string;
+    upiId: string;
+    payeeName: string;
+    restaurantName: string;
+  } | null;
 }
 
 export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
@@ -42,6 +53,7 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
   onClose,
   onOrderAgain,
   onStatusUpdate,
+  upiPayment,
 }) => {
   useBodyScrollLock(Boolean(orderId));
   const [order, setOrder] = useState<PlacedOrder | null>(null);
@@ -49,6 +61,7 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [showReceipt, setShowReceipt] = useState<boolean>(false);
   const [now, setNow] = useState<number>(Date.now());
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Second tick for smooth countdown
   useEffect(() => {
@@ -61,6 +74,7 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
     try {
       const data = await fetchOrderDetails(orderId);
       setOrder(data);
+      setLoadError(null);
       onStatusUpdate?.(data);
 
       // Play audio chime and trigger vibration if order is ready
@@ -71,10 +85,16 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
           orderType: data.orderType,
           tableNumber: data.tableNumber,
           restaurantName: data.restaurant?.name,
+          createdAt: data.createdAt,
         });
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load live order status', err);
+      setLoadError(
+        err?.status === 404
+          ? 'We could not find this order. It may have been removed.'
+          : 'Could not load your order. Check your connection and try again.',
+      );
     } finally {
       setLoading(false);
       if (showSpinner) setIsRefreshing(false);
@@ -110,6 +130,7 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
           orderType: updated.orderType,
           tableNumber: updated.tableNumber,
           restaurantName: updated.restaurant?.name,
+          createdAt: updated.createdAt,
         });
       }
     };
@@ -141,12 +162,73 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
   }
 
   if (!order) {
-    return null;
+    // Loading failed: say so, with a way to retry and a way out (the page behind stays scroll-locked)
+    return (
+      <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4" {...closeOnBackdrop(onClose)}>
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="Order status unavailable"
+          className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 text-center shadow-2xl max-w-sm w-full"
+        >
+          <div className="w-10 h-10 rounded-full bg-red-100 dark:bg-red-950/50 text-red-600 flex items-center justify-center mx-auto mb-3">
+            <AlertCircle className="w-5 h-5" />
+          </div>
+          <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Order status unavailable</p>
+          <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1">
+            {loadError || 'Could not load your order. Check your connection and try again.'}
+          </p>
+          <div className="flex gap-2 mt-4">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 min-h-11 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-bold text-zinc-700 dark:text-zinc-300 cursor-pointer"
+            >
+              Close
+            </button>
+            <button
+              type="button"
+              disabled={isRefreshing}
+              onClick={() => {
+                setLoading(true);
+                loadStatus(true);
+              }}
+              className="flex-1 min-h-11 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+              style={{
+                backgroundColor: 'var(--sf-primary, #ea580c)',
+                color: 'var(--sf-primary-contrast, #ffffff)',
+              }}
+            >
+              <RotateCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+              Retry
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   const isCancelled = order.status === 'CANCELLED';
   const isPaid = order.paymentStatus === 'PAID';
   const isUpi = order.paymentMethod === 'UPI';
+  const totalDue = formatMoney(order.totalAmount);
+  // Pay the order the server created: its own total, number and restaurant. Only with this
+  // restaurant's payee, and only for rupee orders (UPI links always use cu=INR).
+  const upiLink =
+    isUpi &&
+    !isPaid &&
+    !isCancelled &&
+    upiPayment &&
+    upiPayment.restaurantId === order.restaurantId &&
+    (order.branch?.currency || 'INR') === 'INR' &&
+    Number(order.totalAmount) > 0
+      ? buildUpiLink({
+          upiId: upiPayment.upiId,
+          payeeName: upiPayment.payeeName,
+          amount: Number(order.totalAmount),
+          note: `Order #${order.orderNumber} ${order.restaurant?.name || upiPayment.restaurantName}`.trim(),
+        })
+      : '';
 
   // Preparation countdown calculation
   const prepStartedMs = order.prepStartedAt
@@ -466,9 +548,36 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
                     ? 'Payment received & verified by restaurant. Thank you!'
                     : 'Cash received by cashier. Thank you!')
                 : (isUpi
-                    ? `Please complete payment of ${currencySymbol}${order.totalAmount} via UPI. Restaurant will verify once received.`
-                    : `Please pay ${currencySymbol}${order.totalAmount} in cash at the cashier desk.`)}
+                    ? `Please complete payment of ${currencySymbol}${totalDue} via UPI. Restaurant will verify once received.`
+                    : `Please pay ${currencySymbol}${totalDue} in cash at the cashier desk.`)}
             </p>
+
+            {upiLink && upiPayment && (
+              <div className="pt-1 flex flex-col items-center gap-2.5">
+                <a
+                  href={upiLink}
+                  className="w-full min-h-11 py-2.5 px-3 rounded-xl font-bold text-xs text-center flex items-center justify-center gap-2 cursor-pointer shadow-sm active:scale-[0.99] transition-transform"
+                  style={{
+                    backgroundColor: 'var(--sf-primary, #ea580c)',
+                    color: 'var(--sf-primary-contrast, #ffffff)',
+                  }}
+                >
+                  <Smartphone className="w-4 h-4" />
+                  <span>Pay ₹{totalDue} by UPI</span>
+                  <ExternalLink className="w-3.5 h-3.5 opacity-80" />
+                </a>
+                <div className="p-3 bg-white rounded-2xl border border-zinc-200 shadow-xs flex flex-col items-center">
+                  <QRCodeSVG value={upiLink} size={150} level="M" includeMargin={false} />
+                  <p className="mt-2 text-[11px] font-bold text-zinc-900 text-center">
+                    Or scan to pay ₹{totalDue}
+                  </p>
+                  <p className="text-[10px] text-zinc-500 text-center">Google Pay • PhonePe • Paytm • BHIM</p>
+                </div>
+                <p className="text-[10px] font-mono text-amber-800/90 dark:text-amber-300/90 text-center break-all">
+                  UPI ID: {upiPayment.upiId}
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Itemized Order Details */}
@@ -501,7 +610,7 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
                     </div>
                     <span className="font-bold text-zinc-900 dark:text-zinc-100">
                       {currencySymbol}
-                      {item.totalPrice}
+                      {formatMoney(item.totalPrice)}
                     </span>
                   </div>
                 );
@@ -513,7 +622,7 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
                   <span>Subtotal</span>
                   <span>
                     {currencySymbol}
-                    {order.subtotal}
+                    {formatMoney(order.subtotal)}
                   </span>
                 </div>
                 {Number(order.tax) > 0 && (
@@ -521,7 +630,7 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
                     <span>GST / Tax</span>
                     <span>
                       {currencySymbol}
-                      {order.tax}
+                      {formatMoney(order.tax)}
                     </span>
                   </div>
                 )}
@@ -529,7 +638,7 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
                   <span>Total Due</span>
                   <span>
                     {currencySymbol}
-                    {order.totalAmount}
+                    {totalDue}
                   </span>
                 </div>
               </div>

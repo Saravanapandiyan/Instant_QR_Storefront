@@ -15,7 +15,8 @@ import {
   XCircle,
   Info,
 } from 'lucide-react';
-import { Button, Input } from '../../../components/ui';
+import { Button, Input, toast } from '../../../components/ui';
+import { usePermissions } from '../../../hooks/usePermissions';
 import { getMediaUrl, cn } from '../../../lib/utils';
 import { useBodyScrollLock } from '../../../hooks/useBodyScrollLock';
 import { useCurrencyStore } from '../../../store/useCurrencyStore';
@@ -94,6 +95,20 @@ export const DishModal: React.FC<DishModalProps> = ({
     Record<string, { isAvailable: boolean; priceOverride: string | null; isSaving?: boolean }>
   >({});
 
+  // Outlet fields the person changed in this modal and that are not saved yet. Only these are sent
+  // on save, so stock changed elsewhere while the modal was open is not overwritten.
+  const dirtyRef = useRef<Record<string, { isAvailable?: true; priceOverride?: true }>>({});
+  // Last saved outlet price per outlet (to skip saving an unchanged price on blur)
+  const savedPriceRef = useRef<Record<string, number | null>>({});
+  const markDirty = (branchId: string, field: 'isAvailable' | 'priceOverride', dirty: boolean) => {
+    const entry = { ...(dirtyRef.current[branchId] || {}) };
+    if (dirty) entry[field] = true;
+    else delete entry[field];
+    if (Object.keys(entry).length) dirtyRef.current[branchId] = entry;
+    else delete dirtyRef.current[branchId];
+  };
+  const { isBranchAllowed } = usePermissions();
+
   const isEditing = Boolean(initialData);
 
   const {
@@ -129,7 +144,7 @@ export const DishModal: React.FC<DishModalProps> = ({
   const filteredCategories = categories.filter((c) => c.restaurantId === selectedRestaurantId);
 
   // Filter branches to only those belonging to the selected brand
-  const relevantBranches = branches.filter((b) => b.restaurantId === selectedRestaurantId);
+  const relevantBranches = branches.filter((b) => b.restaurantId === selectedRestaurantId && isBranchAllowed(b.id));
 
   // Synchronize category selection when brand changes
   useEffect(() => {
@@ -151,6 +166,8 @@ export const DishModal: React.FC<DishModalProps> = ({
       setWantsAi(false);
       setIsPickerOpen(false);
       setPreviousDescription(null);
+      dirtyRef.current = {};
+      savedPriceRef.current = {};
 
       if (initialData) {
         reset({
@@ -174,6 +191,7 @@ export const DishModal: React.FC<DishModalProps> = ({
               isAvailable: bp.isAvailable,
               priceOverride: bp.priceOverride !== null ? String(bp.priceOverride) : null,
             };
+            savedPriceRef.current[bp.branchId] = bp.priceOverride != null ? Number(bp.priceOverride) : null;
           });
         }
         setBranchStates(stateMap);
@@ -282,21 +300,24 @@ export const DishModal: React.FC<DishModalProps> = ({
 
     setBranchStates((prev) => ({
       ...prev,
-      [branchId]: { ...current, isAvailable: nextStock, isSaving: true },
+      [branchId]: { ...(prev[branchId] || current), isAvailable: nextStock, isSaving: true },
     }));
 
     try {
-      await branchProductsApi.toggleAvailability(branchId, initialData.id);
+      // An explicit value (not a server-side flip), so a stale screen can never invert it
+      await branchProductsApi.updateOverride(branchId, initialData.id, { isAvailable: nextStock });
+      markDirty(branchId, 'isAvailable', false);
       setBranchStates((prev) => ({
         ...prev,
-        [branchId]: { ...current, isAvailable: nextStock, isSaving: false },
+        [branchId]: { ...(prev[branchId] || current), isAvailable: nextStock, isSaving: false },
       }));
       onBranchUpdated?.();
     } catch (err: any) {
       // Revert on error
+      markDirty(branchId, 'isAvailable', false);
       setBranchStates((prev) => ({
         ...prev,
-        [branchId]: { ...current, isSaving: false },
+        [branchId]: { ...(prev[branchId] || current), isAvailable: current.isAvailable, isSaving: false },
       }));
       setServerError(err.message || 'Failed to update branch stock.');
     }
@@ -308,6 +329,15 @@ export const DishModal: React.FC<DishModalProps> = ({
 
     const current = branchStates[branchId] || { isAvailable: true, priceOverride: null };
     const cleanNum = priceStr.trim() !== '' ? Number(priceStr) : null;
+    if (cleanNum !== null && (!Number.isFinite(cleanNum) || cleanNum < 0)) {
+      setServerError('Outlet price must be a valid positive number.');
+      return;
+    }
+    // Unchanged (e.g. the field just lost focus): nothing to save
+    if (branchId in savedPriceRef.current ? savedPriceRef.current[branchId] === cleanNum : cleanNum === null) {
+      markDirty(branchId, 'priceOverride', false);
+      return;
+    }
 
     setBranchStates((prev) => ({
       ...prev,
@@ -318,10 +348,12 @@ export const DishModal: React.FC<DishModalProps> = ({
       await branchProductsApi.updateOverride(branchId, initialData.id, {
         priceOverride: cleanNum,
       });
+      savedPriceRef.current[branchId] = cleanNum;
+      markDirty(branchId, 'priceOverride', false);
       setBranchStates((prev) => ({
         ...prev,
         [branchId]: {
-          ...current,
+          ...(prev[branchId] || current),
           priceOverride: cleanNum !== null ? String(cleanNum) : null,
           isSaving: false,
         },
@@ -357,25 +389,45 @@ export const DishModal: React.FC<DishModalProps> = ({
         formData.append('generateImage', 'true');
       }
 
+      // Outlet changes made in this modal that are not saved yet (only those: the rest may have
+      // been changed elsewhere since the modal opened)
+      const pending = initialData
+        ? Object.entries(dirtyRef.current).map(([branchId, fields]) => {
+            const state = branchStates[branchId] || { isAvailable: true, priceOverride: null };
+            const data: { isAvailable?: boolean; priceOverride?: number | null } = {};
+            if (fields.isAvailable) data.isAvailable = state.isAvailable;
+            if (fields.priceOverride) {
+              data.priceOverride =
+                state.priceOverride !== null && String(state.priceOverride).trim() !== ''
+                  ? Number(state.priceOverride)
+                  : null;
+            }
+            return { branchId, data };
+          })
+        : [];
+
       await onSubmit(formData);
+      dirtyRef.current = {};
 
-      // Also persist all branch price overrides and stock status from modal state
-      if (initialData && Object.keys(branchStates).length > 0) {
-        const branchPromises = Object.entries(branchStates).map(([branchId, state]) => {
-          const cleanNum =
-            state.priceOverride !== null && String(state.priceOverride).trim() !== ''
-              ? Number(state.priceOverride)
-              : null;
-          return branchProductsApi.updateOverride(branchId, initialData.id, {
-            isAvailable: state.isAvailable,
-            priceOverride: cleanNum,
-          });
-        });
-        await Promise.all(branchPromises);
-      }
-
-      onBranchUpdated?.();
+      const productId = initialData?.id;
       onClose();
+      if (productId && pending.length > 0) {
+        // The modal may already be closed: report problems with a toast
+        const results = await Promise.allSettled(
+          pending.map(({ branchId, data }) => branchProductsApi.updateOverride(branchId, productId, data)),
+        );
+        const failed = results.filter((r) => r.status === 'rejected');
+        if (failed.length > 0) {
+          const names = pending
+            .filter((_, i) => results[i].status === 'rejected')
+            .map(({ branchId }) => branches.find((b) => b.id === branchId)?.name || 'an outlet');
+          toast.error(
+            `The dish was saved, but outlet stock/price could not be saved for ${names.join(', ')}. Please try again.`,
+            'Outlet changes not saved',
+          );
+        }
+      }
+      onBranchUpdated?.();
     } catch (err: any) {
       setServerError(err.message || 'Failed to save menu dish.');
     }
@@ -793,6 +845,7 @@ export const DishModal: React.FC<DishModalProps> = ({
                               value={state.priceOverride ?? ''}
                               onChange={(e) => {
                                 const val = e.target.value;
+                                markDirty(branch.id, 'priceOverride', true);
                                 setBranchStates((prev) => ({
                                   ...prev,
                                   [branch.id]: {

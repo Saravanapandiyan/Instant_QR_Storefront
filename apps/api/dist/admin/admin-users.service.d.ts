@@ -54,139 +54,147 @@ export declare class AdminUsersService {
             createdAt: Date;
             updatedAt: Date;
             restaurants: {
-                name: string;
-                slug: string;
                 id: string;
+                slug: string;
+                name: string;
                 isActive: boolean;
             }[];
-            staffProfiles: {
+            staffProfiles: (Omit<{
                 restaurant: {
-                    name: string;
-                    slug: string;
                     id: string;
+                    slug: string;
+                    name: string;
                 };
                 id: string;
                 isActive: boolean;
                 role: string;
                 pinCode: string | null;
-            }[];
+            }, "pinCode"> & {
+                hasPin: boolean;
+            })[];
         }[];
     }>;
     getUserById(id: string): Promise<{
+        staffProfiles: (Omit<{
+            restaurant: {
+                id: string;
+                slug: string;
+                name: string;
+            };
+            id: string;
+            isActive: boolean;
+            permissions: import("@prisma/client/runtime/library").JsonValue;
+            role: string;
+            assignedBranches: import("@prisma/client/runtime/library").JsonValue;
+            pinCode: string | null;
+        }, "pinCode"> & {
+            hasPin: boolean;
+        })[];
         isActive: boolean;
         formattedPhone: string | null;
-        name: string;
         id: string;
+        name: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
-        restaurants: {
-            name: string;
-            slug: string;
-            id: string;
-            isActive: boolean;
-            branches: {
-                name: string;
-                slug: string;
-                id: string;
-                isActive: boolean;
-            }[];
-        }[];
         role: import("@prisma/client").$Enums.Role;
         phone: string | null;
         countryCode: string | null;
         email: string;
         isPlatformAdmin: boolean;
-        staffProfiles: {
-            restaurant: {
-                name: string;
-                slug: string;
-                id: string;
-            };
+        restaurants: {
             id: string;
+            slug: string;
+            name: string;
             isActive: boolean;
-            role: string;
-            assignedBranches: import("@prisma/client/runtime/library").JsonValue;
-            permissions: import("@prisma/client/runtime/library").JsonValue;
-            pinCode: string | null;
+            branches: {
+                id: string;
+                slug: string;
+                name: string;
+                isActive: boolean;
+            }[];
         }[];
     }>;
     createUser(dto: CreateAdminUserDto): Promise<{
+        staffProfiles: (Omit<{
+            restaurant: {
+                id: string;
+                slug: string;
+                name: string;
+            };
+            id: string;
+            isActive: boolean;
+            permissions: import("@prisma/client/runtime/library").JsonValue;
+            role: string;
+            assignedBranches: import("@prisma/client/runtime/library").JsonValue;
+            pinCode: string | null;
+        }, "pinCode"> & {
+            hasPin: boolean;
+        })[];
         isActive: boolean;
         formattedPhone: string | null;
-        name: string;
         id: string;
+        name: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
-        restaurants: {
-            name: string;
-            slug: string;
-            id: string;
-            isActive: boolean;
-            branches: {
-                name: string;
-                slug: string;
-                id: string;
-                isActive: boolean;
-            }[];
-        }[];
         role: import("@prisma/client").$Enums.Role;
         phone: string | null;
         countryCode: string | null;
         email: string;
         isPlatformAdmin: boolean;
-        staffProfiles: {
-            restaurant: {
-                name: string;
-                slug: string;
-                id: string;
-            };
+        restaurants: {
             id: string;
+            slug: string;
+            name: string;
             isActive: boolean;
-            role: string;
-            assignedBranches: import("@prisma/client/runtime/library").JsonValue;
-            permissions: import("@prisma/client/runtime/library").JsonValue;
-            pinCode: string | null;
+            branches: {
+                id: string;
+                slug: string;
+                name: string;
+                isActive: boolean;
+            }[];
         }[];
     }>;
     updateUser(id: string, dto: UpdateAdminUserDto, currentAdminId: string): Promise<{
+        staffProfiles: (Omit<{
+            restaurant: {
+                id: string;
+                slug: string;
+                name: string;
+            };
+            id: string;
+            isActive: boolean;
+            permissions: import("@prisma/client/runtime/library").JsonValue;
+            role: string;
+            assignedBranches: import("@prisma/client/runtime/library").JsonValue;
+            pinCode: string | null;
+        }, "pinCode"> & {
+            hasPin: boolean;
+        })[];
         isActive: boolean;
         formattedPhone: string | null;
-        name: string;
         id: string;
+        name: string;
         createdAt: Date;
         updatedAt: Date;
         isDeleted: boolean;
-        restaurants: {
-            name: string;
-            slug: string;
-            id: string;
-            isActive: boolean;
-            branches: {
-                name: string;
-                slug: string;
-                id: string;
-                isActive: boolean;
-            }[];
-        }[];
         role: import("@prisma/client").$Enums.Role;
         phone: string | null;
         countryCode: string | null;
         email: string;
         isPlatformAdmin: boolean;
-        staffProfiles: {
-            restaurant: {
-                name: string;
-                slug: string;
-                id: string;
-            };
+        restaurants: {
             id: string;
+            slug: string;
+            name: string;
             isActive: boolean;
-            role: string;
-            assignedBranches: import("@prisma/client/runtime/library").JsonValue;
-            permissions: import("@prisma/client/runtime/library").JsonValue;
-            pinCode: string | null;
+            branches: {
+                id: string;
+                slug: string;
+                name: string;
+                isActive: boolean;
+            }[];
         }[];
     }>;
     deleteUser(id: string, currentAdminId: string): Promise<{
@@ -196,8 +204,8 @@ export declare class AdminUsersService {
     updateUserRole(id: string, newRole: Role, currentAdminId: string): Promise<{
         message: string;
         user: {
-            name: string;
             id: string;
+            name: string;
             updatedAt: Date;
             isDeleted: boolean;
             role: import("@prisma/client").$Enums.Role;
@@ -209,8 +217,8 @@ export declare class AdminUsersService {
         message: string;
         user: {
             isActive: boolean;
-            name: string;
             id: string;
+            name: string;
             updatedAt: Date;
             isDeleted: boolean;
             role: import("@prisma/client").$Enums.Role;

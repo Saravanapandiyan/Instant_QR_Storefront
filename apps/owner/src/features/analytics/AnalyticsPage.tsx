@@ -34,6 +34,31 @@ function getLocalDateInputString(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+/**
+ * Text that a spreadsheet would run as a formula (= + - @, tab, CR) gets a leading apostrophe.
+ * Plain numbers and the "-" placeholder are left alone.
+ */
+function neutralizeCell(value: string | number): string | number {
+  if (typeof value === 'number') return value;
+  const text = String(value ?? '');
+  if (text === '-' || /^-?\d+(\.\d+)?$/.test(text)) return text;
+  return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+}
+
+const csvCell = (value: string | number): string => {
+  const v = neutralizeCell(value);
+  return typeof v === 'number' ? String(v) : `"${v.replace(/"/g, '""')}"`;
+};
+
+const escapeHtml = (value: string | number): string =>
+  String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+const excelCell = (value: string | number): string => escapeHtml(neutralizeCell(value));
+
 export const AnalyticsPage: React.FC = () => {
   const { formatPrice } = useCurrencyStore();
   // Restaurant and outlet chosen in the top bar, shared by every page
@@ -72,10 +97,13 @@ export const AnalyticsPage: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Fetch analytics
+  // Fetch analytics. Each request gets a number; an answer for an older request (another
+  // restaurant, outlet or period) is ignored so it cannot replace the current figures.
+  const requestIdRef = useRef(0);
   const fetchAnalytics = async (showLoading = false) => {
     if (!selectedRestaurantId) return;
     if (period === 'custom' && (!startDate || !endDate)) return;
+    const requestId = ++requestIdRef.current;
     if (showLoading) setIsLoading(true);
 
     try {
@@ -85,14 +113,21 @@ export const AnalyticsPage: React.FC = () => {
         startDate: period === 'custom' && startDate ? new Date(`${startDate}T00:00:00`).toISOString() : undefined,
         endDate: period === 'custom' && endDate ? new Date(`${endDate}T23:59:59.999`).toISOString() : undefined,
       });
+      if (requestId !== requestIdRef.current) return;
       setData(res);
       setCurrentPage(1);
     } catch (err: any) {
+      if (requestId !== requestIdRef.current) return;
       toast.error(err.message || 'Failed to fetch sales analytics');
     } finally {
-      if (showLoading) setIsLoading(false);
+      if (showLoading && requestId === requestIdRef.current) setIsLoading(false);
     }
   };
+
+  // Another restaurant / outlet: never show the previous one's figures while loading
+  useEffect(() => {
+    setData(null);
+  }, [selectedRestaurantId, selectedBranchId]);
 
   useEffect(() => {
     fetchAnalytics(true);
@@ -107,16 +142,18 @@ export const AnalyticsPage: React.FC = () => {
     }
 
     const headers = ['Order #', 'Customer', 'Type', 'Table', 'Status', 'Total Amount', 'Branch', 'Date & Time'];
-    const rows = data.recentOrders.map((o) => [
-      `"#${o.orderNumber}"`,
-      `"${(o.customerName || 'Guest').replace(/"/g, '""')}"`,
-      `"${o.orderType}"`,
-      `"${o.tableNumber || '-'}"`,
-      `"${o.status}"`,
-      o.totalAmount,
-      `"${(o.branchName || '-').replace(/"/g, '""')}"`,
-      `"${new Date(o.createdAt).toLocaleString()}"`,
-    ]);
+    const rows = data.recentOrders.map((o) =>
+      [
+        `#${o.orderNumber}`,
+        o.customerName || 'Guest',
+        o.orderType,
+        o.tableNumber || '-',
+        o.status,
+        o.totalAmount,
+        o.branchName || '-',
+        new Date(o.createdAt).toLocaleString(),
+      ].map(csvCell),
+    );
 
     // Use UTF-8 BOM so Excel opens non-ASCII text correctly
     const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
@@ -174,14 +211,14 @@ export const AnalyticsPage: React.FC = () => {
         <table border="1">
           <thead>
             <tr style="background-color: #f37135; color: #ffffff; font-weight: bold;">
-              ${headers.map((h) => `<th style="padding: 8px 12px; border: 1px solid #ddd;">${h}</th>`).join('')}
+              ${headers.map((h) => `<th style="padding: 8px 12px; border: 1px solid #ddd;">${escapeHtml(h)}</th>`).join('')}
             </tr>
           </thead>
           <tbody>
             ${rows
               .map(
                 (r) =>
-                  `<tr>${r.map((c) => `<td style="padding: 6px 10px; border: 1px solid #eee;">${c}</td>`).join('')}</tr>`,
+                  `<tr>${r.map((c) => `<td style="padding: 6px 10px; border: 1px solid #eee;">${excelCell(c)}</td>`).join('')}</tr>`,
               )
               .join('')}
           </tbody>

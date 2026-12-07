@@ -1,3 +1,4 @@
+import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from '../auth/auth.service';
 import { CreditsService } from '../credits/credits.service';
@@ -10,7 +11,9 @@ export declare class AdminRestaurantsService {
     private readonly prisma;
     private readonly authService;
     private readonly creditsService;
-    constructor(prisma: PrismaService, authService: AuthService, creditsService: CreditsService);
+    private readonly jwtService;
+    private readonly logger;
+    constructor(prisma: PrismaService, authService: AuthService, creditsService: CreditsService, jwtService: JwtService);
     getRestaurants(query: AdminRestaurantsQuery): Promise<{
         counts: {
             all: number;
@@ -33,8 +36,8 @@ export declare class AdminRestaurantsService {
             status: string;
             createdAt: Date;
             owner: {
-                name: string;
                 id: string;
+                name: string;
                 role: import("@prisma/client").$Enums.Role;
                 phone: string | null;
                 countryCode: string | null;
@@ -45,9 +48,9 @@ export declare class AdminRestaurantsService {
             categoriesCount: number;
             ordersCount: number;
             branches: {
-                name: string;
-                slug: string;
                 id: string;
+                slug: string;
+                name: string;
                 isActive: boolean;
                 address: string | null;
                 phone: string | null;
@@ -57,18 +60,18 @@ export declare class AdminRestaurantsService {
     getRestaurantById(id: string): Promise<{
         status: string;
         owner: {
-            name: string;
             id: string;
+            name: string;
             createdAt: Date;
             phone: string | null;
             countryCode: string | null;
             email: string;
         };
         branches: {
-            name: string;
-            slug: string;
-            logoUrl: string | null;
             id: string;
+            slug: string;
+            name: string;
+            logoUrl: string | null;
             isActive: boolean;
             createdAt: Date;
             updatedAt: Date;
@@ -86,8 +89,8 @@ export declare class AdminRestaurantsService {
             currency: string;
         }[];
         categories: {
-            name: string;
             id: string;
+            name: string;
             isActive: boolean;
             _count: {
                 products: number;
@@ -95,19 +98,20 @@ export declare class AdminRestaurantsService {
             sortOrder: number;
         }[];
         _count: {
-            products: number;
             branches: number;
             categories: number;
+            products: number;
         };
-        description: string | null;
-        name: string;
+        id: string;
         slug: string;
+        ownerId: string;
+        name: string;
+        description: string | null;
         logoUrl: string | null;
         defaultCurrency: string;
-        themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
-        id: string;
-        ownerId: string;
         creditBalance: number;
+        lastOrderNumber: number;
+        themeConfig: import("@prisma/client/runtime/library").JsonValue | null;
         paymentConfig: import("@prisma/client/runtime/library").JsonValue | null;
         isActive: boolean;
         createdAt: Date;
@@ -139,11 +143,12 @@ export declare class AdminRestaurantsService {
             balanceAfter: number;
         };
     }>;
-    impersonateRestaurant(restaurantId: string): Promise<{
+    impersonateRestaurant(restaurantId: string, adminUserId: string): Promise<{
         accessToken: string;
+        expiresIn: number;
         user: {
-            name: string;
             id: string;
+            name: string;
             role: import("@prisma/client").$Enums.Role;
             email: string;
         };

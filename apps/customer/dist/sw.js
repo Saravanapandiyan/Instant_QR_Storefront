@@ -1,1 +1,43 @@
-if(!self.define){let e,i={};const c=(c,n)=>(c=new URL(c+".js",n).href,i[c]||new Promise(i=>{if("document"in self){const e=document.createElement("script");e.src=c,e.onload=i,document.head.appendChild(e)}else e=c,importScripts(c),i()}).then(()=>{let e=i[c];if(!e)throw new Error(`Module ${c} didn’t register its module`);return e}));self.define=(n,a)=>{const s=e||("document"in self?document.currentScript.src:"")||location.href;if(i[s])return;let r={};const o=e=>c(e,s),d={module:{uri:s},exports:r,require:o};i[s]=Promise.all(n.map(e=>d[e]||o(e))).then(e=>(a(...e),r))}}define(["./workbox-9e0cfdd6"],function(e){"use strict";self.skipWaiting(),e.clientsClaim(),e.precacheAndRoute([{url:"registerSW.js",revision:"1872c500de691dce40960bb85481de07"},{url:"real_qr_kfc.svg",revision:"8ccf7cccdf3b2338ecfcc0778dae2269"},{url:"qr-mark.svg",revision:"0b853c4f3b45fa7da5ac62da37fbf79c"},{url:"pricing.html",revision:"753842a813063da31adbbb448a79611e"},{url:"index.html",revision:"797cf4e098e749dfbdbd3d44e59c2322"},{url:"favicon.svg",revision:"1e3c7ba4fc6e528aabad15264bbd4ad6"},{url:"favicon.png",revision:"255cb02bd8df14a9f71153cbd7b9d18c"},{url:"favicon.ico",revision:"069dd00165a739b116bbf6ba2a88ce91"},{url:"faq.html",revision:"4da73f9bccca26fb9962cfa69abde7da"},{url:"icons/pwa-512x512.png",revision:"d44665a0e5e7a391b0309395f53d2b28"},{url:"icons/pwa-192x192.png",revision:"8582f55b0548fd95c88c192b85061b7d"},{url:"icons/maskable-icon-512x512.png",revision:"d44665a0e5e7a391b0309395f53d2b28"},{url:"icons/apple-touch-icon.png",revision:"3d239cb80b5d7090ecdcccda1787dc5c"},{url:"assets/index-rSYIgRdn.css",revision:null},{url:"assets/index-BAwjwFzI.js",revision:null},{url:"favicon.ico",revision:"069dd00165a739b116bbf6ba2a88ce91"},{url:"favicon.png",revision:"255cb02bd8df14a9f71153cbd7b9d18c"},{url:"favicon.svg",revision:"1e3c7ba4fc6e528aabad15264bbd4ad6"},{url:"qr-mark.svg",revision:"0b853c4f3b45fa7da5ac62da37fbf79c"},{url:"icons/apple-touch-icon.png",revision:"3d239cb80b5d7090ecdcccda1787dc5c"},{url:"icons/maskable-icon-512x512.png",revision:"d44665a0e5e7a391b0309395f53d2b28"},{url:"icons/pwa-192x192.png",revision:"8582f55b0548fd95c88c192b85061b7d"},{url:"icons/pwa-512x512.png",revision:"d44665a0e5e7a391b0309395f53d2b28"},{url:"manifest.webmanifest",revision:"6c2da45bf1b6f6a38c0f5f44b22efc08"}],{}),e.cleanupOutdatedCaches(),e.registerRoute(new e.NavigationRoute(e.createHandlerBoundToURL("/index.html"),{allowlist:[/^(?!\/__).*/]})),e.registerRoute(/^https:\/\/images\.(unsplash|pexels)\.com\/.*/i,new e.StaleWhileRevalidate({cacheName:"external-food-images",plugins:[new e.ExpirationPlugin({maxEntries:100,maxAgeSeconds:604800})]}),"GET"),e.registerRoute(/\/uploads\/.*\.(?:png|jpg|jpeg|svg|webp)$/i,new e.StaleWhileRevalidate({cacheName:"local-dish-uploads",plugins:[new e.ExpirationPlugin({maxEntries:100,maxAgeSeconds:604800})]}),"GET"),e.registerRoute(/\/api\/v1\/(?:branch-products|branches)\/.*/i,new e.NetworkFirst({cacheName:"storefront-api-cache",networkTimeoutSeconds:4,plugins:[new e.ExpirationPlugin({maxEntries:20,maxAgeSeconds:86400})]}),"GET")});
+// Self-unregistering Service Worker
+// Automatically purges old Workbox/precache storage and unregisters itself immediately.
+
+self.addEventListener('install', function (event) {
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', function (event) {
+  event.waitUntil(
+    caches
+      .keys()
+      .then(function (keys) {
+        return Promise.all(
+          keys.map(function (key) {
+            console.log('[SW] Purging cache:', key);
+            return caches.delete(key);
+          })
+        );
+      })
+      .then(function () {
+        console.log('[SW] Unregistering service worker...');
+        return self.registration.unregister();
+      })
+      .then(function () {
+        return self.clients.claim();
+      })
+      .then(function () {
+        return self.clients.matchAll({ type: 'window' });
+      })
+      .then(function (clients) {
+        clients.forEach(function (client) {
+          if (client.navigate) {
+            client.navigate(client.url);
+          }
+        });
+      })
+  );
+});
+
+// Pass-through: NEVER serve stale index.html or intercept navigation
+self.addEventListener('fetch', function (event) {
+  event.respondWith(fetch(event.request));
+});

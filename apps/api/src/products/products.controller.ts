@@ -39,7 +39,7 @@ export class ProductsController {
     @Post()
     @UseGuards(JwtAuthGuard)
     @ApiBearerAuth()
-    @UseInterceptors(FileInterceptor('image'))
+    @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 5 * 1024 * 1024, files: 1 } }))
     @ApiConsumes('multipart/form-data')
     @ApiOperation({ summary: 'Create a new food item with optional image upload' })
     @ApiBody({
@@ -66,8 +66,10 @@ export class ProductsController {
         return this.productsService.create(createProductDto, file, user.id);
     }
 
-    // 2. GET /api/v1/products/restaurant/:restaurantId (Public - Customers & Admin)
+    // 2. GET /api/v1/products/restaurant/:restaurantId (members of the restaurant; customers use the storefront menu)
     @Get('restaurant/:restaurantId')
+    @UseGuards(JwtAuthGuard)
+    @ApiBearerAuth()
     @ApiOperation({ summary: 'Get all dishes for a restaurant with search & filters' })
     @ApiQuery({ name: 'categoryId', required: false, type: String })
     @ApiQuery({ name: 'search', required: false, type: String })
@@ -76,13 +78,14 @@ export class ProductsController {
     @ApiQuery({ name: 'limit', required: false, type: Number })
     @ApiResponse({ status: 200, description: 'List of products' })
     findAllByRestaurant(
+        @CurrentUser() user: any,
         @Param('restaurantId') restaurantId: string,
         @Query('categoryId') categoryId?: string,
         @Query('search') search?: string,
         @Query('page') page?: number,
         @Query('limit') limit?: number,
     ) {
-        return this.productsService.findAllByRestaurant(restaurantId, {
+        return this.productsService.findAllByRestaurant(user.id, restaurantId, {
             categoryId,
             search,
             page,
@@ -96,15 +99,15 @@ export class ProductsController {
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Get product details by ID' })
     @ApiResponse({ status: 200, description: 'Product found' })
-    findOne(@Param('id') id: string) {
-        return this.productsService.findOne(id);
+    findOne(@Param('id') id: string, @CurrentUser() user: any) {
+        return this.productsService.findOneFor(user.id, id);
     }
 
     // 4. PATCH /api/v1/products/:id (Protected - Multipart Form with optional new Image)
     @Patch(':id')
     @UseGuards(JwtAuthGuard)
     @ApiBearerAuth()
-    @UseInterceptors(FileInterceptor('image'))
+    @UseInterceptors(FileInterceptor('image', { limits: { fileSize: 5 * 1024 * 1024, files: 1 } }))
     @ApiConsumes('multipart/form-data')
     @ApiOperation({ summary: 'Update product details (with optional new image)' })
     @ApiBody({

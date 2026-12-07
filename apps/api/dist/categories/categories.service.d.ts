@@ -1,13 +1,15 @@
 import { PrismaService } from '../prisma/prisma.service';
+import { RestaurantAccessService } from '../common/access/restaurant-access.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 export declare class CategoriesService {
     private readonly prisma;
-    constructor(prisma: PrismaService);
-    create(createDto: CreateCategoryDto): Promise<{
-        description: string | null;
-        name: string;
+    private readonly access;
+    constructor(prisma: PrismaService, access: RestaurantAccessService);
+    create(createDto: CreateCategoryDto, userId: string): Promise<{
         id: string;
+        name: string;
+        description: string | null;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -15,17 +17,17 @@ export declare class CategoriesService {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        translations: import("@prisma/client/runtime/library").JsonValue | null;
         sortOrder: number;
+        translations: import("@prisma/client/runtime/library").JsonValue | null;
     }>;
-    findAllByRestaurant(restaurantId: string): Promise<({
+    findAllByRestaurant(restaurantId: string, userId: string): Promise<({
         _count: {
             products: number;
         };
     } & {
-        description: string | null;
-        name: string;
         id: string;
+        name: string;
+        description: string | null;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -33,13 +35,13 @@ export declare class CategoriesService {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        translations: import("@prisma/client/runtime/library").JsonValue | null;
         sortOrder: number;
+        translations: import("@prisma/client/runtime/library").JsonValue | null;
     })[]>;
-    findOne(id: string): Promise<{
-        description: string | null;
-        name: string;
+    findOneFor(id: string, userId: string): Promise<{
         id: string;
+        name: string;
+        description: string | null;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -47,13 +49,13 @@ export declare class CategoriesService {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        translations: import("@prisma/client/runtime/library").JsonValue | null;
         sortOrder: number;
+        translations: import("@prisma/client/runtime/library").JsonValue | null;
     }>;
-    update(id: string, updateDto: UpdateCategoryDto): Promise<{
-        description: string | null;
-        name: string;
+    findOne(id: string): Promise<{
         id: string;
+        name: string;
+        description: string | null;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -61,13 +63,27 @@ export declare class CategoriesService {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        translations: import("@prisma/client/runtime/library").JsonValue | null;
         sortOrder: number;
+        translations: import("@prisma/client/runtime/library").JsonValue | null;
+    }>;
+    update(id: string, updateDto: UpdateCategoryDto, userId: string): Promise<{
+        id: string;
+        name: string;
+        description: string | null;
+        isActive: boolean;
+        createdAt: Date;
+        updatedAt: Date;
+        isDeleted: boolean;
+        deletedAt: Date | null;
+        deletedBy: string | null;
+        restaurantId: string;
+        sortOrder: number;
+        translations: import("@prisma/client/runtime/library").JsonValue | null;
     }>;
     remove(id: string, userId: string): Promise<{
-        description: string | null;
-        name: string;
         id: string;
+        name: string;
+        description: string | null;
         isActive: boolean;
         createdAt: Date;
         updatedAt: Date;
@@ -75,7 +91,7 @@ export declare class CategoriesService {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        translations: import("@prisma/client/runtime/library").JsonValue | null;
         sortOrder: number;
+        translations: import("@prisma/client/runtime/library").JsonValue | null;
     }>;
 }

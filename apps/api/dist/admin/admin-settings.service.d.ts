@@ -1,5 +1,6 @@
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../common/storage/storage.service';
+export declare function isSafeLink(value: string): boolean;
 export interface SiteBrandingConfig {
     siteTitle: string;
     siteTagline: string;
@@ -64,19 +65,20 @@ export declare class AdminSettingsService {
     getCreditConfig(): Promise<CreditConfig>;
     updateCreditConfig(dto: Partial<CreditConfig>, userId: string): Promise<CreditConfig>;
     getBranding(): Promise<SiteBrandingConfig>;
-    updateBranding(dto: Partial<SiteBrandingConfig>, userId: string): Promise<SiteBrandingConfig>;
+    updateBranding(dto: Record<string, any>, userId: string): Promise<SiteBrandingConfig>;
     getStripeConfig(): Promise<any>;
-    updateStripeConfig(dto: Partial<StripeConfig>, userId: string): Promise<any>;
+    private pickStripeConfig;
+    updateStripeConfig(dto: Record<string, any>, userId: string): Promise<any>;
     testStripeConnection(): Promise<{
         success: boolean;
         mode: "test" | "live";
         message: string;
-        currency: any;
+        currency?: undefined;
     } | {
         success: boolean;
         mode: "test" | "live";
-        message: any;
-        currency?: undefined;
+        message: string;
+        currency: any;
     }>;
     private maskKey;
 }

@@ -18,6 +18,7 @@ import {
   Redo,
   Minus,
 } from 'lucide-react';
+import { sanitizeHtml } from '../../../lib/sanitizeHtml.ts';
 
 interface RichTextEditorProps {
   value: string;
@@ -39,7 +40,8 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
   // Sync editor content with value
   useEffect(() => {
     if (editorRef.current && editorRef.current.innerHTML !== value) {
-      editorRef.current.innerHTML = value || '';
+      // Never write unsanitized HTML into the live contentEditable DOM
+      editorRef.current.innerHTML = sanitizeHtml(value);
     }
     setHtmlContent(value || '');
   }, [value]);

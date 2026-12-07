@@ -30,8 +30,8 @@ import {
   X,
   MapPin,
 } from 'lucide-react';
-import { QRCodeSVG } from 'qrcode.react';
 import { InstallAppButton } from './InstallAppButton';
+import { QRCodeSVG } from 'qrcode.react';
 import { rememberStore, setStoreAsInstallTarget } from '../../lib/installTarget';
 import {
   fetchStorefrontBySlug,
@@ -39,6 +39,7 @@ import {
   resolveQrToken,
   fetchPlatformBranding,
   type PlatformBranding,
+  isNetworkError,
 } from '../../api/storefrontApi.ts';
 import { placeCashOrder } from '../../api/ordersApi.ts';
 import { useStorefrontTheme } from '../../store/useStorefrontTheme.ts';
@@ -60,6 +61,9 @@ import type {
 } from '../../types/storefront.ts';
 
 import { getAssetUrl } from '../../lib/assets.ts';
+import { API_BASE } from '../../lib/apiBase.ts';
+import { buildUpiLink, computeOrderTotals, formatMoney } from '../../lib/money.ts';
+import { newRequestId } from '../../lib/requestId.ts';
 import { closeOnBackdrop } from '../../lib/backdrop.ts';
 
 const STOREFRONT_LANGUAGES = [
@@ -104,7 +108,7 @@ export function StorefrontPage() {
   }, []);
 
   useEffect(() => {
-    fetch('/api/v1/ai/supported-languages')
+    fetch(`${API_BASE}/ai/supported-languages`)
       .then((res) => res.json())
       .then((data: any[]) => {
         if (Array.isArray(data) && data.length > 0) {
@@ -242,16 +246,20 @@ export function StorefrontPage() {
 
   // Cart store
   const {
-    items: cartItems,
+    items: storedCartItems,
     addItem,
     addItemWithDetails,
     updateQuantity,
     getItemQuantity,
     getItemNotes,
-    getTotalItemsCount,
-    getSubtotal,
     clearCart,
+    bindToBranch,
+    reconcileWithMenu,
   } = useCartStore();
+  // Tells the customer about dishes taken out of the cart (sold out / removed from the menu)
+  const [cartNotice, setCartNotice] = useState<string | null>(null);
+  // One id per checkout attempt, so a retry after a network error cannot create a second order
+  const checkoutAttemptRef = useRef<{ id: string; cartKey: string } | null>(null);
 
   // Checkout order form state
   const [searchParams] = useSearchParams();
@@ -379,7 +387,8 @@ export function StorefrontPage() {
   useEffect(() => {
     if (!menuData?.restaurant) return;
     const cfg = (menuData.restaurant as any)?.paymentConfig || {};
-    const upiOn = Boolean(cfg.enableUpi && cfg.upiId);
+    // UPI only moves Indian rupees
+    const upiOn = Boolean(cfg.enableUpi && cfg.upiId) && (menuData.branch?.currency || 'INR') === 'INR';
     const cashOn = cfg.enableCash !== false;
     setSelectedPaymentMethod((current) => {
       if (current === 'UPI' && !upiOn) return 'CASH';
@@ -474,7 +483,7 @@ export function StorefrontPage() {
           } else {
             setQrLockedTable('');
           }
-          const data = await fetchStorefrontBySlug(resolved.branchSlug);
+          const data = await fetchStorefrontBySlug(resolved.branchSlug, { allowOfflineCache: true });
           if (!cancelled) {
             setMenuData(data);
           }
@@ -491,7 +500,7 @@ export function StorefrontPage() {
     } else if (paramBranchSlug) {
       setResolvedBranchSlug(paramBranchSlug);
       setQrLockedTable('');
-      fetchStorefrontBySlug(paramBranchSlug)
+      fetchStorefrontBySlug(paramBranchSlug, { allowOfflineCache: true })
         .then((data) => {
           if (!cancelled) {
             setMenuData(data);
@@ -515,6 +524,37 @@ export function StorefrontPage() {
       cancelled = true;
     };
   }, [paramBranchSlug, qrToken]);
+
+  // The cart belongs to this branch only, and keeps only dishes the current menu still sells
+  useEffect(() => {
+    if (!menuData?.branch?.id) return;
+    bindToBranch(menuData.branch.id);
+    const removed = reconcileWithMenu(menuData.items || []);
+    if (removed.length > 0) {
+      const soldOut = removed.filter((r) => r.reason === 'sold-out').map((r) => r.name);
+      const gone = removed.filter((r) => r.reason === 'not-on-menu').map((r) => r.name);
+      const parts: string[] = [];
+      if (soldOut.length) parts.push(`${soldOut.join(', ')} ${soldOut.length === 1 ? 'is' : 'are'} sold out`);
+      if (gone.length) parts.push(`${gone.join(', ')} ${gone.length === 1 ? 'is' : 'are'} no longer on the menu`);
+      setCartNotice(`Removed from your cart: ${parts.join('; ')}.`);
+    }
+  }, [menuData, bindToBranch, reconcileWithMenu]);
+
+  useEffect(() => {
+    if (!cartNotice) return;
+    const t = window.setTimeout(() => setCartNotice(null), 9000);
+    return () => window.clearTimeout(t);
+  }, [cartNotice]);
+
+  // Cart lines priced and named from the menu loaded now (never from when the dish was added)
+  const cartItems = useMemo(() => {
+    const byId = new Map((menuData?.items || []).map((i) => [i.id, i]));
+    return storedCartItems.flatMap((ci) => {
+      const item = byId.get(ci.item.id);
+      if (!item || !item.isAvailable || item.isEnabled === false) return [];
+      return [{ item, quantity: ci.quantity, notes: ci.notes }];
+    });
+  }, [menuData, storedCartItems]);
 
   // Dynamic Theme
   const { isDarkMode, toggleDarkMode } = useStorefrontTheme(menuData?.restaurant?.themeConfig);
@@ -591,26 +631,47 @@ export function StorefrontPage() {
   }
 
   const { branch, restaurant, categories } = menuData;
-  const subtotal = getSubtotal();
+  const unitPrice = (item: StorefrontItem) => Number(item.finalPrice || item.basePrice || 0);
+  const rawSubtotal = cartItems.reduce((sum, ci) => sum + unitPrice(ci.item) * ci.quantity, 0);
 
   // Taxes are only applied if explicitly configured by the restaurant in payment settings
   const paymentConfig = (restaurant as any)?.paymentConfig || {};
   const isCashEnabled = paymentConfig.enableCash !== false; // default true
-  const isUpiEnabled = Boolean(paymentConfig.enableUpi && paymentConfig.upiId);
-  const upiId = paymentConfig.upiId || '';
-  const upiName = paymentConfig.upiName || restaurant.name || 'Restaurant';
+  // UPI links always carry cu=INR, so UPI is only offered where the branch charges in rupees
+  const isInrBranch = (branch.currency || 'INR') === 'INR';
+  const isUpiEnabled = Boolean(paymentConfig.enableUpi && paymentConfig.upiId) && isInrBranch;
+  // Payee for paying a placed UPI order (shown on the tracking screen with the server's total)
+  const upiPayment =
+    paymentConfig.upiId && isInrBranch
+      ? {
+          restaurantId: restaurant.id,
+          upiId: String(paymentConfig.upiId),
+          payeeName: String(paymentConfig.upiName || restaurant.name || 'Restaurant'),
+          restaurantName: restaurant.name || '',
+        }
+      : null;
 
   const enableTax = Boolean(paymentConfig.enableTax);
   const taxRate =
     enableTax && typeof paymentConfig.taxRate === 'number' && paymentConfig.taxRate > 0
       ? paymentConfig.taxRate
       : 0;
-  const tax = taxRate > 0 ? Number(((subtotal * taxRate) / 100).toFixed(2)) : 0;
-  const grandTotal = subtotal > 0 ? (subtotal + tax).toFixed(2) : '0.00';
-  const totalItemCount = getTotalItemsCount();
+  // Same rounding as the server, so the total shown is the total charged
+  const totals = computeOrderTotals(rawSubtotal, taxRate);
+  const subtotal = formatMoney(totals.subtotal);
+  const tax = totals.tax;
+  const grandTotal = formatMoney(totals.total);
+  const totalItemCount = cartItems.reduce((sum, ci) => sum + ci.quantity, 0);
 
-  const upiUrl = upiId
-    ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(upiName)}&am=${grandTotal}&cu=INR&tn=${encodeURIComponent(`Order at ${upiName}`)}`
+  // Checkout UPI card (QR + open-app button) for the cart total, as before
+  const upiId = upiPayment?.upiId || '';
+  const upiUrl = upiPayment
+    ? buildUpiLink({
+        upiId: upiPayment.upiId,
+        payeeName: upiPayment.payeeName,
+        amount: Number(totals.total),
+        note: `Order at ${upiPayment.payeeName}`,
+      })
     : '';
 
   const isTableValid = orderType !== 'DINE_IN' || Boolean(tableNumber.trim());
@@ -1175,7 +1236,7 @@ export function StorefrontPage() {
 
                     <p className="font-bold text-xs sm:text-sm mt-1.5" style={{ color: 'var(--sf-text)' }}>
                       {currencySymbol}
-                      {price}
+                      {formatMoney(price)}
                     </p>
                   </div>
 
@@ -1331,7 +1392,7 @@ export function StorefrontPage() {
                         </h3>
                         <span className="font-bold text-xs sm:text-sm whitespace-nowrap" style={{ color: 'var(--sf-text)' }}>
                           {currencySymbol}
-                          {price}
+                          {formatMoney(price)}
                         </span>
                       </div>
 
@@ -1456,7 +1517,7 @@ export function StorefrontPage() {
                           )}
                           <p className="text-[10px]" style={{ color: 'var(--sf-muted)' }}>
                             {currencySymbol}
-                            {price} each
+                            {formatMoney(price)} each
                           </p>
                           {notes && (
                             <p className="text-[10px] italic mt-0.5 line-clamp-2 px-1.5 py-0.5 rounded border" style={{ backgroundColor: 'var(--sf-bg)', borderColor: 'var(--sf-border)', color: 'var(--sf-muted)' }}>
@@ -1490,7 +1551,7 @@ export function StorefrontPage() {
 
                         <span className="font-bold min-w-[40px] text-right text-xs" style={{ color: 'var(--sf-text)' }}>
                           {currencySymbol}
-                          {price * quantity}
+                          {formatMoney(price * quantity)}
                         </span>
                       </div>
                     );
@@ -1514,7 +1575,7 @@ export function StorefrontPage() {
                     <span>GST / Taxes ({taxRate}%)</span>
                     <span className="font-medium" style={{ color: 'var(--sf-text)' }}>
                       {currencySymbol}
-                      {tax.toFixed(2)}
+                      {formatMoney(tax)}
                     </span>
                   </div>
                 )}
@@ -1598,6 +1659,24 @@ export function StorefrontPage() {
           )}
         </div>
       </footer>
+
+      {/* Dishes dropped from the cart after the menu changed */}
+      {cartNotice && (
+        <div className="fixed top-3 inset-x-3 md:left-auto md:right-6 md:w-96 z-[60] animate-fade-in" role="status" aria-live="polite">
+          <div className="p-3 rounded-xl shadow-xl border bg-amber-50 dark:bg-amber-950/80 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-100 text-xs flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+            <span className="flex-1 leading-snug">{cartNotice}</span>
+            <button
+              type="button"
+              onClick={() => setCartNotice(null)}
+              aria-label="Dismiss"
+              className="p-1 -m-1 rounded-md opacity-70 hover:opacity-100 cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* =========================================================================
           MOBILE STICKY BOTTOM CART BAR (< 768px)
@@ -1738,7 +1817,7 @@ export function StorefrontPage() {
                             );
                           })()}
                           <p className="text-[10px]" style={{ color: 'var(--sf-muted)' }}>
-                            {currencySymbol}{price} each
+                            {currencySymbol}{formatMoney(price)} each
                           </p>
                           {notes && (
                             <p className="text-[10px] italic text-amber-600 dark:text-amber-400 truncate">
@@ -1776,7 +1855,7 @@ export function StorefrontPage() {
                         className="font-bold min-w-[48px] text-right text-xs shrink-0"
                         style={{ color: 'var(--sf-text)' }}
                       >
-                        {currencySymbol}{price * quantity}
+                        {currencySymbol}{formatMoney(price * quantity)}
                       </span>
                     </div>
                   );
@@ -2121,7 +2200,7 @@ export function StorefrontPage() {
                   <span>GST / Taxes ({taxRate}%)</span>
                   <span style={{ color: 'var(--sf-text)' }}>
                     {currencySymbol}
-                    {tax.toFixed(2)}
+                    {formatMoney(tax)}
                   </span>
                 </div>
               )}
@@ -2212,7 +2291,18 @@ export function StorefrontPage() {
                   }
                 }
 
+                // Same cart as the attempt that failed (network error / timeout): send the same id, so if
+                // that order did reach the restaurant the API hands it back instead of making a second one
+                const cartKey = JSON.stringify([
+                  branch.id,
+                  cartItems.map((ci) => [ci.item.id, ci.quantity, ci.notes || '']),
+                ]);
+                if (!checkoutAttemptRef.current || checkoutAttemptRef.current.cartKey !== cartKey) {
+                  checkoutAttemptRef.current = { id: newRequestId(), cartKey };
+                }
+
                 const orderPayload = {
+                  clientRequestId: checkoutAttemptRef.current.id,
                   branchSlug: branch.slug,
                   customerName: customerName.trim(),
                   customerPhone: customerPhone.trim(),
@@ -2258,6 +2348,7 @@ export function StorefrontPage() {
                     localStorage.setItem('iqr_customer_phone', customerPhone.trim());
                   } catch {}
 
+                  checkoutAttemptRef.current = null;
                   savePlacedOrder(res.order);
                   clearCart();
                   setIsMobileCartOpen(false);
@@ -2265,9 +2356,16 @@ export function StorefrontPage() {
                   // Request browser notification permission so alert sounds & banners fire reliably
                   requestNotificationPermission().catch(() => {});
                 } catch (err: any) {
-                  setCheckoutError(err.message || 'Failed to place order.');
-                  // The restaurant may have just changed its payment methods: load them again
-                  if (/not enabled/i.test(String(err?.message || ''))) refreshMenu();
+                  const timedOut = err?.name === 'AbortError' || err?.name === 'TimeoutError';
+                  if (timedOut || isNetworkError(err)) {
+                    setCheckoutError(
+                      'Connection problem: we could not confirm your order. Check your internet and tap the button again. You will not get a second order.',
+                    );
+                  } else {
+                    setCheckoutError(err.message || 'Failed to place order.');
+                  }
+                  // The restaurant may have just changed payment methods, prices or stock: load them again
+                  if (/not enabled|sold out|no longer available/i.test(String(err?.message || ''))) refreshMenu();
                 } finally {
                   setIsPlacingOrder(false);
                 }
@@ -2397,7 +2495,7 @@ export function StorefrontPage() {
                 </div>
                 <p className="text-[11px] opacity-75 truncate mt-0.5">
                   {activeOrder.itemCount} {activeOrder.itemCount === 1 ? 'dish' : 'dishes'} • {currencySymbol}
-                  {activeOrder.totalAmount.toFixed(2)}
+                  {formatMoney(activeOrder.totalAmount)}
                   {activeOrders.length > 1 && <span className="font-bold"> • +{activeOrders.length - 1} more</span>}
                   <span className="hidden sm:inline">
                     {' '}• {activeOrder.status === 'READY' ? 'Tap to view' : 'Tap to track'}
@@ -2432,8 +2530,10 @@ export function StorefrontPage() {
       {/* Live Order Tracking Modal */}
       {placedOrderId && (
         <OrderTrackingModal
+          key={placedOrderId}
           orderId={placedOrderId}
           currencySymbol={currencySymbol}
+          upiPayment={upiPayment}
           onClose={() => setPlacedOrderId(null)}
           onOrderAgain={() => setPlacedOrderId(null)}
           onStatusUpdate={(order) => {

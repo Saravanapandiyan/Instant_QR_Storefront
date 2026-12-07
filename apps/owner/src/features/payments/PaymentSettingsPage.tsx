@@ -71,6 +71,10 @@ export const PaymentSettingsPage: React.FC = () => {
   const [gstNumber, setGstNumber] = useState<string>('');
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [isLoadingSettings, setIsLoadingSettings] = useState<boolean>(false);
+  /** Restaurant whose settings are on screen. Saving is only allowed once they really loaded. */
+  const [loadedRestaurantId, setLoadedRestaurantId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Fetch settings when restaurant changes
   useEffect(() => {
@@ -78,6 +82,8 @@ export const PaymentSettingsPage: React.FC = () => {
 
     let active = true;
     setIsLoadingSettings(true);
+    setLoadError(null);
+    setLoadedRestaurantId(null);
 
     paymentsApi
       .getPaymentSettings(selectedRestaurantId)
@@ -90,19 +96,13 @@ export const PaymentSettingsPage: React.FC = () => {
           setEnableTax(Boolean(data.enableTax));
           setTaxRate(typeof data.taxRate === 'number' ? data.taxRate : 0);
           setGstNumber(data.gstNumber || '');
+          setLoadedRestaurantId(selectedRestaurantId);
         }
       })
       .catch((err) => {
         console.error('Failed to load payment settings', err);
-        if (active) {
-          setEnableCash(true);
-          setEnableUpi(false);
-          setUpiId('');
-          setUpiName('');
-          setEnableTax(false);
-          setTaxRate(0);
-          setGstNumber('');
-        }
+        // Never show defaults that could then be saved over the real settings
+        if (active) setLoadError(err?.message || 'Could not load the payment settings.');
       })
       .finally(() => {
         if (active) setIsLoadingSettings(false);
@@ -111,12 +111,22 @@ export const PaymentSettingsPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [selectedRestaurantId]);
+  }, [selectedRestaurantId, reloadKey]);
 
-  const controlsDisabled = !canManagePayments || isLoadingSettings || isSaving;
+  const settingsLoaded = Boolean(selectedRestaurantId) && loadedRestaurantId === selectedRestaurantId;
+  const controlsDisabled = !canManagePayments || isLoadingSettings || isSaving || !settingsLoaded;
+  const saveDisabled = isLoadingSettings || isSaving || !settingsLoaded;
 
   const handleSave = async () => {
-    if (!selectedRestaurantId) return;
+    if (!selectedRestaurantId || !settingsLoaded) return;
+    if (!enableCash && !enableUpi) {
+      toast.error('Turn on at least one payment method so diners can pay.', 'Validation');
+      return;
+    }
+    if (enableTax && (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100)) {
+      toast.error('The tax rate must be between 0 and 100%.', 'Validation');
+      return;
+    }
     if (enableUpi && !upiId.trim()) {
       toast.error('Please enter a valid UPI ID (e.g. merchant@upi).', 'Validation');
       return;
@@ -176,7 +186,7 @@ export const PaymentSettingsPage: React.FC = () => {
                 size="sm"
                 onClick={handleSave}
                 isLoading={isSaving}
-                disabled={isLoadingSettings || isSaving}
+                disabled={saveDisabled}
                 icon={<Save className="w-3.5 h-3.5" />}
                 className="hidden sm:inline-flex whitespace-nowrap shrink-0"
               >
@@ -201,7 +211,22 @@ export const PaymentSettingsPage: React.FC = () => {
           </div>
         )}
 
+        {loadError && (
+          <div role="alert" className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-600 dark:text-rose-400 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                <span className="font-bold">Could not load the payment settings.</span> {loadError} Nothing can be saved until they load.
+              </span>
+            </div>
+            <Button type="button" variant="secondary" size="sm" onClick={() => setReloadKey((k) => k + 1)} isLoading={isLoadingSettings}>
+              Retry
+            </Button>
+          </div>
+        )}
+
         {/* Main Settings Sections */}
+        {!loadError && (
         <div className="space-y-6">
           {/* Payment Methods */}
           <section className="space-y-3">
@@ -323,7 +348,7 @@ export const PaymentSettingsPage: React.FC = () => {
                         placeholder="e.g. restaurant@icici"
                         value={upiId}
                         onChange={(e) => setUpiId(e.target.value)}
-                        disabled={!canManagePayments || isSaving}
+                        disabled={controlsDisabled}
                         className="w-full min-h-10 md:min-h-0 px-3 py-2 text-sm bg-surface-2/60 border border-border rounded-xl text-text placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary font-mono"
                       />
                     </div>
@@ -337,7 +362,7 @@ export const PaymentSettingsPage: React.FC = () => {
                         placeholder={selectedRestaurant?.name || 'e.g. Bucket Briyano'}
                         value={upiName}
                         onChange={(e) => setUpiName(e.target.value)}
-                        disabled={!canManagePayments || isSaving}
+                        disabled={controlsDisabled}
                         className="w-full min-h-10 md:min-h-0 px-3 py-2 text-sm bg-surface-2/60 border border-border rounded-xl text-text placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary"
                       />
                     </div>
@@ -424,7 +449,11 @@ export const PaymentSettingsPage: React.FC = () => {
                           max="100"
                           step="0.5"
                           value={taxRate}
-                          onChange={(e) => canManagePayments && setTaxRate(Number(e.target.value))}
+                          onChange={(e) => {
+                            if (!canManagePayments) return;
+                            const next = Number(e.target.value);
+                            setTaxRate(Number.isFinite(next) ? Math.min(100, Math.max(0, next)) : 0);
+                          }}
                           disabled={controlsDisabled}
                           className={`w-full min-h-10 md:min-h-0 bg-surface-2/60 border border-border rounded-xl px-3.5 py-2 pr-8 text-sm text-text font-semibold focus:outline-none focus:ring-1 focus:ring-primary ${
                             !canManagePayments ? 'opacity-60 cursor-not-allowed' : ''
@@ -477,6 +506,7 @@ export const PaymentSettingsPage: React.FC = () => {
               </div>
             </section>
         </div>
+        )}
 
         {/* Sync Notice */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-border/60">
@@ -496,7 +526,7 @@ export const PaymentSettingsPage: React.FC = () => {
             size="md"
             onClick={handleSave}
             isLoading={isSaving}
-            disabled={isLoadingSettings || isSaving}
+            disabled={saveDisabled}
             icon={<Save className="w-4 h-4" />}
             className="w-full min-h-11 justify-center"
           >

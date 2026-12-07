@@ -65,8 +65,10 @@ export const AppRoutes: React.FC = () => {
           <Route path={ROUTES.AUTH.WELCOME} element={<PwaLandingPage />} />
           <Route path={ROUTES.AUTH.LOGIN} element={<LoginForm />} />
           <Route path={ROUTES.AUTH.REGISTER} element={<RegisterForm />} />
-          <Route path="/auth/impersonate" element={<ImpersonatePage />} />
         </Route>
+
+        {/* Opened from the admin app; replaces any existing session (token arrives in the URL fragment) */}
+        <Route path="/auth/impersonate" element={<ImpersonatePage />} />
 
         {/* Opened from a QR code on another device; replaces any existing session */}
         <Route path={ROUTES.AUTH.QR_LOGIN} element={<QrLoginPage />} />

@@ -37,7 +37,7 @@ export class RestaurantsController {
   @Post()
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @UseInterceptors(FileInterceptor('logo'))
+  @UseInterceptors(FileInterceptor('logo', { limits: { fileSize: 5 * 1024 * 1024, files: 1 } }))
   @ApiConsumes('multipart/form-data')
   @ApiOperation({ summary: 'Create a new restaurant concept with optional logo' })
   @ApiBody({
@@ -73,17 +73,19 @@ export class RestaurantsController {
   }
 
   @Get(':id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Get a restaurant concept by ID' })
   @ApiParam({ name: 'id' })
   @ApiResponse({ status: 200, description: 'The restaurant was found.' })
-  findOne(@Param('id') id: string) {
-    return this.restaurantsService.findOne(id);
+  findOne(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.restaurantsService.findOneFor(id, user.id);
   }
 
   @Patch(':id')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @UseInterceptors(FileInterceptor('logo'))
+  @UseInterceptors(FileInterceptor('logo', { limits: { fileSize: 5 * 1024 * 1024, files: 1 } }))
   @ApiConsumes('multipart/form-data')
   @ApiOperation({ summary: 'Update a restaurant concept (Owner only)' })
   @ApiParam({ name: 'id' })

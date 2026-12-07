@@ -33,8 +33,8 @@ let RestaurantsController = class RestaurantsController {
     findMine(user) {
         return this.restaurantsService.findMine(user.id);
     }
-    findOne(id) {
-        return this.restaurantsService.findOne(id);
+    findOne(id, user) {
+        return this.restaurantsService.findOneFor(id, user.id);
     }
     update(id, updateDto, user, file) {
         return this.restaurantsService.update(id, updateDto, user.id, file);
@@ -48,7 +48,7 @@ __decorate([
     (0, common_1.Post)(),
     (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, swagger_1.ApiBearerAuth)(),
-    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('logo')),
+    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('logo', { limits: { fileSize: 5 * 1024 * 1024, files: 1 } })),
     (0, swagger_1.ApiConsumes)('multipart/form-data'),
     (0, swagger_1.ApiOperation)({ summary: 'Create a new restaurant concept with optional logo' }),
     (0, swagger_1.ApiBody)({
@@ -86,19 +86,22 @@ __decorate([
 ], RestaurantsController.prototype, "findMine", null);
 __decorate([
     (0, common_1.Get)(':id'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, swagger_1.ApiBearerAuth)(),
     (0, swagger_1.ApiOperation)({ summary: 'Get a restaurant concept by ID' }),
     (0, swagger_1.ApiParam)({ name: 'id' }),
     (0, swagger_1.ApiResponse)({ status: 200, description: 'The restaurant was found.' }),
     __param(0, (0, common_1.Param)('id')),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [String]),
+    __metadata("design:paramtypes", [String, Object]),
     __metadata("design:returntype", void 0)
 ], RestaurantsController.prototype, "findOne", null);
 __decorate([
     (0, common_1.Patch)(':id'),
     (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, swagger_1.ApiBearerAuth)(),
-    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('logo')),
+    (0, common_1.UseInterceptors)((0, platform_express_1.FileInterceptor)('logo', { limits: { fileSize: 5 * 1024 * 1024, files: 1 } })),
     (0, swagger_1.ApiConsumes)('multipart/form-data'),
     (0, swagger_1.ApiOperation)({ summary: 'Update a restaurant concept (Owner only)' }),
     (0, swagger_1.ApiParam)({ name: 'id' }),

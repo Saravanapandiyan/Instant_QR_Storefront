@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { Prisma } from '@prisma/client';
 
 export interface AdminDashboardStats {
   restaurants: {
@@ -170,25 +171,19 @@ export class AdminDashboardService {
     const startDate = new Date();
     startDate.setDate(startDate.getDate() - numDays);
 
-    const orderWhere: any = {
-      createdAt: { gte: startDate },
-    };
-    if (isRestaurantScoped) {
-      orderWhere.restaurantId = restaurantId;
-    }
-    if (isBranchScoped) {
-      orderWhere.branchId = branchId;
-    }
-
-    // Fetch orders in period
-    const orders = await this.prisma.order.findMany({
-      where: orderWhere,
-      select: {
-        totalAmount: true,
-        createdAt: true,
-      },
-      orderBy: { createdAt: 'asc' },
-    });
+    // Grouped per (UTC) day in the database instead of loading every order of the period
+    const conditions: Prisma.Sql[] = [
+      Prisma.sql`"createdAt" >= (${startDate.toISOString()}::timestamptz AT TIME ZONE 'UTC')`,
+    ];
+    if (isRestaurantScoped) conditions.push(Prisma.sql`"restaurantId" = ${restaurantId}`);
+    if (isBranchScoped) conditions.push(Prisma.sql`"branchId" = ${branchId}`);
+    const rows = await this.prisma.$queryRaw<{ day: string; orders: number; gmv: number }[]>`
+      SELECT to_char("createdAt", 'YYYY-MM-DD') AS "day",
+             COUNT(*)::int AS "orders",
+             COALESCE(SUM("totalAmount"), 0)::float8 AS "gmv"
+      FROM "orders"
+      WHERE ${Prisma.join(conditions, ' AND ')}
+      GROUP BY 1`;
 
     const dayMap = new Map<string, { orders: number; gmv: number }>();
     const now = new Date();
@@ -200,12 +195,11 @@ export class AdminDashboardService {
       dayMap.set(key, { orders: 0, gmv: 0 });
     }
 
-    for (const ord of orders) {
-      const key = ord.createdAt.toISOString().slice(0, 10);
-      if (dayMap.has(key)) {
-        const cur = dayMap.get(key)!;
-        cur.orders += 1;
-        cur.gmv += Number(ord.totalAmount || 0);
+    for (const row of rows) {
+      const cur = dayMap.get(row.day);
+      if (cur) {
+        cur.orders += Number(row.orders);
+        cur.gmv += Number(row.gmv);
       }
     }
 

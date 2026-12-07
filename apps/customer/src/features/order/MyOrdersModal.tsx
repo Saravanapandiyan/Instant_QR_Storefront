@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { StoredCustomerOrder } from './useCustomerOrders';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { formatMoney } from '../../lib/money';
 
 interface MyOrdersModalProps {
   orders: StoredCustomerOrder[];
@@ -200,7 +201,7 @@ export const MyOrdersModal: React.FC<MyOrdersModalProps> = ({
                       <span className="text-[10px] opacity-65 block leading-none">Total Bill</span>
                       <span className="font-black text-sm">
                         {currencySymbol}
-                        {order.totalAmount.toFixed(2)}
+                        {formatMoney(order.totalAmount)}
                       </span>
                     </div>
 

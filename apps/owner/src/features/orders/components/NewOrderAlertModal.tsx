@@ -37,11 +37,11 @@ export const NewOrderAlertModal: React.FC<NewOrderAlertModalProps> = ({
   return (
     <>
       {/* Phones: dim the page behind the pop-up so the order gets full attention */}
-      <div className="md:hidden fixed inset-0 z-50 bg-black/55" onClick={onSilence} aria-hidden="true" />
+      <div className="md:hidden fixed inset-0 z-[90] bg-black/55" onClick={onSilence} aria-hidden="true" />
       <aside
         role="alertdialog"
         aria-label={`New order #${order.orderNumber}`}
-        className="fixed z-50 left-3 right-3 top-1/2 -translate-y-1/2 mx-auto max-w-sm md:left-auto md:top-6 md:right-6 md:translate-y-0 md:w-96 md:max-w-none max-h-[88dvh] bg-surface rounded-3xl shadow-2xl overflow-hidden flex flex-col ring-1 ring-black/5 md:border-2 md:border-orange-600"
+        className="fixed z-[90] left-3 right-3 top-1/2 -translate-y-1/2 mx-auto max-w-sm md:left-auto md:top-6 md:right-6 md:translate-y-0 md:w-96 md:max-w-none max-h-[88dvh] bg-surface rounded-3xl shadow-2xl overflow-hidden flex flex-col ring-1 ring-black/5 md:border-2 md:border-orange-600"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header: deep orange, white text */}

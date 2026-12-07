@@ -374,7 +374,7 @@ const ThermalReceiptBody: React.FC<ThermalReceiptBodyProps> = ({
         <div className="flex justify-between text-[10px] pt-0.5">
           <span className="text-neutral-700">Payment:</span>
           <span className="font-bold uppercase">
-            {order.paymentMethod === 'UPI' ? 'UPI / Online' : 'Cash on Counter'} ({isPaid ? 'PAID' : 'PENDING'})
+            {order.paymentMethod === 'UPI' ? 'UPI / Online' : order.paymentMethod === 'STRIPE' ? 'Card / Online' : 'Cash on Counter'} ({isPaid ? 'PAID' : 'PENDING'})
           </span>
         </div>
       </div>
@@ -490,7 +490,7 @@ const ThermalReceiptBody: React.FC<ThermalReceiptBodyProps> = ({
         <div className="flex justify-between text-[11px] pt-1">
           <span>Payment Method:</span>
           <span className="font-bold uppercase">
-            {order.paymentMethod === 'UPI' ? 'UPI / Online' : 'Cash on Counter'}
+            {order.paymentMethod === 'UPI' ? 'UPI / Online' : order.paymentMethod === 'STRIPE' ? 'Card / Online' : 'Cash on Counter'}
           </span>
         </div>
 
