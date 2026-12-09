@@ -21,6 +21,7 @@ export interface AnalyticsQueryDto {
 const NOT_SALES: OrderStatus[] = [OrderStatus.PENDING, OrderStatus.CANCELLED];
 const RECENT_ORDERS_LIMIT = 20;
 const TOP_DISHES_LIMIT = 10;
+const ORDER_LIST_MAX_PAGE_SIZE = 500;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -38,7 +39,8 @@ export class AnalyticsService {
     private readonly access: RestaurantAccessService,
   ) {}
 
-  async getRestaurantAnalytics(restaurantId: string, userId: string, query: AnalyticsQueryDto) {
+  /** Who may see what: the order filter (restaurant, allowed outlets, date range) for a request */
+  private async resolveScope(restaurantId: string, userId: string, query: AnalyticsQueryDto) {
     const access = await this.access.get(userId, restaurantId);
     if (!canSeeAnalytics(access)) {
       throw new ForbiddenException('You do not have permission to see analytics');
@@ -91,6 +93,11 @@ export class AnalyticsService {
       ...(branchIds ? { branchId: { in: branchIds } } : {}),
       ...(from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) } } : {}),
     };
+    return { restaurant, branchIds, from, to, tz, period, scope };
+  }
+
+  async getRestaurantAnalytics(restaurantId: string, userId: string, query: AnalyticsQueryDto) {
+    const { restaurant, branchIds, from, to, tz, period, scope } = await this.resolveScope(restaurantId, userId, query);
     const sales: Prisma.OrderWhereInput = { ...scope, status: { notIn: NOT_SALES } };
 
     const [groups, statusCounts, dishes, buckets, recent] = await Promise.all([
@@ -224,6 +231,62 @@ export class AnalyticsService {
         .sort((a, b) => a.date.localeCompare(b.date))
         .map((d) => ({ ...d, revenue: round2(d.revenue) })),
       recentOrders: recent.map((o) => ({
+        id: o.id,
+        orderNumber: o.orderNumber,
+        customerName: o.customerName,
+        customerPhone: o.customerPhone,
+        orderType: o.orderType,
+        tableNumber: o.tableNumber,
+        status: o.status,
+        paymentMethod: o.paymentMethod,
+        paymentStatus: o.paymentStatus,
+        totalAmount: Number(o.totalAmount),
+        createdAt: o.createdAt,
+        branchName: o.branch?.name,
+      })),
+    };
+  }
+
+  /**
+   * Every order in the period (same filter as the analytics), newest first, one page at a time.
+   * Used by the report export and the order ledger, which used to see only the latest 20.
+   */
+  async listOrders(
+    restaurantId: string,
+    userId: string,
+    query: AnalyticsQueryDto & { page?: number; pageSize?: number },
+  ) {
+    const { scope } = await this.resolveScope(restaurantId, userId, query);
+    const pageSize = Math.min(Math.max(Math.floor(Number(query.pageSize) || 50), 1), ORDER_LIST_MAX_PAGE_SIZE);
+    const page = Math.max(Math.floor(Number(query.page) || 1), 1);
+    const [total, rows] = await Promise.all([
+      this.prisma.order.count({ where: scope }),
+      this.prisma.order.findMany({
+        where: scope,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        select: {
+          id: true,
+          orderNumber: true,
+          customerName: true,
+          customerPhone: true,
+          orderType: true,
+          tableNumber: true,
+          status: true,
+          paymentMethod: true,
+          paymentStatus: true,
+          totalAmount: true,
+          createdAt: true,
+          branch: { select: { name: true } },
+        },
+      }),
+    ]);
+    return {
+      total,
+      page,
+      pageSize,
+      orders: rows.map((o) => ({
         id: o.id,
         orderNumber: o.orderNumber,
         customerName: o.customerName,

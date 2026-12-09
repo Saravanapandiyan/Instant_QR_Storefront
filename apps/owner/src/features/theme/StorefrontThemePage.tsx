@@ -70,7 +70,7 @@ export const StorefrontThemePage: React.FC = () => {
 
   const handleResetDefaults = () => {
     setThemeConfig(DEFAULT_STOREFRONT_THEME);
-    toast.info('Reset colors to default Terracotta theme');
+    toast.info('Reset colors to the default InstaDine Teal theme');
   };
 
   const handleSaveTheme = async () => {

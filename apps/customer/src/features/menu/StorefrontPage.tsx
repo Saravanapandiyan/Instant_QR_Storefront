@@ -602,7 +602,7 @@ export function StorefrontPage() {
         className="min-h-screen flex flex-col items-center justify-center p-6"
         style={{ backgroundColor: 'var(--sf-bg)', color: 'var(--sf-text)' }}
       >
-        <Loader2 className="w-8 h-8 text-orange-600 animate-spin mb-3" />
+        <Loader2 className="w-8 h-8 text-[var(--sf-primary)] animate-spin mb-3" />
         <p className="text-xs font-medium opacity-80">Loading digital menu...</p>
       </div>
     );
@@ -750,7 +750,7 @@ export function StorefrontPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search dishes"
-              className="w-full pl-7.5 pr-2.5 py-1.5 rounded-lg text-xs border focus:outline-none focus:ring-1 focus:ring-orange-500"
+              className="w-full pl-7.5 pr-2.5 py-1.5 rounded-lg text-xs border focus:outline-none focus:ring-1 focus:ring-[var(--sf-primary)]"
               style={{
                 backgroundColor: 'var(--sf-bg)',
                 borderColor: 'var(--sf-border)',
@@ -983,7 +983,7 @@ export function StorefrontPage() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search dishes"
-            className="w-full pl-8 pr-3 py-1.5 rounded-xl text-xs border focus:outline-none focus:ring-1 focus:ring-orange-500"
+            className="w-full pl-8 pr-3 py-1.5 rounded-xl text-xs border focus:outline-none focus:ring-1 focus:ring-[var(--sf-primary)]"
             style={{
               backgroundColor: 'var(--sf-surface)',
               borderColor: 'var(--sf-border)',
@@ -1240,7 +1240,7 @@ export function StorefrontPage() {
                     </p>
                   </div>
 
-                  <div className="relative w-24 h-24 rounded-xl overflow-hidden shrink-0 shadow-inner bg-gradient-to-tr from-amber-600 via-orange-500 to-amber-400 flex items-center justify-center">
+                  <div className="relative w-24 h-24 rounded-xl overflow-hidden shrink-0 shadow-inner bg-gradient-to-tr from-[var(--sf-primary)] to-[var(--sf-primary)]/55 flex items-center justify-center">
                     {item.imageUrl && (
                       <img
                         src={getAssetUrl(item.imageUrl)!}
@@ -1341,7 +1341,7 @@ export function StorefrontPage() {
                   }}
                 >
                   {/* Compact Top Image Banner: Reduced height */}
-                  <div className="relative aspect-[16/10] w-full bg-gradient-to-tr from-amber-600 via-orange-500 to-amber-400 flex items-center justify-center overflow-hidden shrink-0">
+                  <div className="relative aspect-[16/10] w-full bg-gradient-to-tr from-[var(--sf-primary)] to-[var(--sf-primary)]/55 flex items-center justify-center overflow-hidden shrink-0">
                     <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                       <div className="w-10 h-10 rounded-full border-2 border-white/40 flex items-center justify-center">
                         <div className="w-6 h-6 rounded-full border-2 border-white/60 flex items-center justify-center">
@@ -1645,7 +1645,7 @@ export function StorefrontPage() {
                   {branding?.poweredByText ? (
                     <span>{branding.poweredByText}</span>
                   ) : (
-                    <>Powered by <strong className="font-extrabold text-orange-600 dark:text-orange-400">InstaDine</strong></>
+                    <>Powered by <strong className="font-extrabold text-[#0f766e] dark:text-[#2dd4bf]">InstaDine</strong></>
                   )}
                 </span>
               </a>
@@ -1922,7 +1922,7 @@ export function StorefrontPage() {
                     className={`w-full text-xs p-2 rounded-xl border focus:outline-none ${
                       isTableFromQr
                         ? 'opacity-90 font-bold bg-surface-2 cursor-not-allowed'
-                        : 'focus:ring-1 focus:ring-orange-500'
+                        : 'focus:ring-1 focus:ring-[var(--sf-primary)]'
                     }`}
                     style={{
                       backgroundColor: 'var(--sf-bg)',
@@ -1944,7 +1944,7 @@ export function StorefrontPage() {
                     placeholder="e.g. Rahul"
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
-                    className="w-full text-xs p-2 pl-8 rounded-xl border focus:outline-none focus:ring-1 focus:ring-orange-500"
+                    className="w-full text-xs p-2 pl-8 rounded-xl border focus:outline-none focus:ring-1 focus:ring-[var(--sf-primary)]"
                     style={{
                       backgroundColor: 'var(--sf-bg)',
                       borderColor: 'var(--sf-border)',
@@ -1965,7 +1965,7 @@ export function StorefrontPage() {
                     placeholder="e.g. 9876543210"
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
-                    className="w-full text-xs p-2 pl-8 rounded-xl border focus:outline-none focus:ring-1 focus:ring-orange-500"
+                    className="w-full text-xs p-2 pl-8 rounded-xl border focus:outline-none focus:ring-1 focus:ring-[var(--sf-primary)]"
                     style={{
                       backgroundColor: 'var(--sf-bg)',
                       borderColor: 'var(--sf-border)',
@@ -1986,7 +1986,7 @@ export function StorefrontPage() {
                 placeholder="Less spicy, no onion, extra chutney..."
                 value={cookingInstructions}
                 onChange={(e) => setCookingInstructions(e.target.value)}
-                className="w-full text-xs p-2 rounded-xl border focus:outline-none focus:ring-1 focus:ring-orange-500"
+                className="w-full text-xs p-2 rounded-xl border focus:outline-none focus:ring-1 focus:ring-[var(--sf-primary)]"
                 style={{
                   backgroundColor: 'var(--sf-bg)',
                   borderColor: 'var(--sf-border)',
@@ -2008,7 +2008,7 @@ export function StorefrontPage() {
                     onClick={() => choosePayment('UPI')}
                     className={`flex items-center justify-between p-2.5 rounded-xl border text-xs cursor-pointer transition-all ${
                       selectedPaymentMethod === 'UPI'
-                        ? 'ring-2 ring-orange-500 shadow-xs'
+                        ? 'ring-2 ring-[var(--sf-primary)] shadow-xs'
                         : 'opacity-80 hover:opacity-100'
                     }`}
                     style={{
@@ -2035,7 +2035,7 @@ export function StorefrontPage() {
                     <div
                       className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
                         selectedPaymentMethod === 'UPI'
-                          ? 'border-orange-500 bg-orange-500 text-white'
+                          ? 'border-[var(--sf-primary)] bg-[var(--sf-primary)] text-[var(--sf-primary-contrast)]'
                           : 'border-zinc-300 dark:border-zinc-700'
                       }`}
                     >
@@ -2050,7 +2050,7 @@ export function StorefrontPage() {
                     onClick={() => choosePayment('CASH')}
                     className={`flex items-center justify-between p-2.5 rounded-xl border text-xs cursor-pointer transition-all ${
                       selectedPaymentMethod === 'CASH'
-                        ? 'ring-2 ring-orange-500 shadow-xs'
+                        ? 'ring-2 ring-[var(--sf-primary)] shadow-xs'
                         : 'opacity-80 hover:opacity-100'
                     }`}
                     style={{
@@ -2074,7 +2074,7 @@ export function StorefrontPage() {
                     <div
                       className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
                         selectedPaymentMethod === 'CASH'
-                          ? 'border-orange-500 bg-orange-500 text-white'
+                          ? 'border-[var(--sf-primary)] bg-[var(--sf-primary)] text-[var(--sf-primary-contrast)]'
                           : 'border-zinc-300 dark:border-zinc-700'
                       }`}
                     >
@@ -2645,7 +2645,7 @@ export function StorefrontPage() {
                 }}
               >
                 <span className="flex items-center gap-2.5">
-                  <QrCode className="w-4 h-4 text-orange-500 shrink-0" />
+                  <QrCode className="w-4 h-4 text-[var(--sf-primary)] shrink-0" />
                   <span>Scan Table QR</span>
                 </span>
                 <ChevronRight className="w-4 h-4 opacity-50" />
@@ -2696,7 +2696,7 @@ export function StorefrontPage() {
                 }}
               >
                 <label className="flex items-center gap-2 text-xs font-bold">
-                  <Globe className="w-4 h-4 text-orange-500 shrink-0" />
+                  <Globe className="w-4 h-4 text-[var(--sf-primary)] shrink-0" />
                   <span>Menu Language</span>
                 </label>
                 <select
@@ -2767,7 +2767,7 @@ export function StorefrontPage() {
                 }}
               >
                 <span className="flex items-center gap-2.5">
-                  <HelpCircle className="w-4 h-4 text-orange-500 shrink-0" />
+                  <HelpCircle className="w-4 h-4 text-[var(--sf-primary)] shrink-0" />
                   <span>Help & FAQs</span>
                 </span>
                 <ChevronRight className="w-4 h-4 opacity-50" />

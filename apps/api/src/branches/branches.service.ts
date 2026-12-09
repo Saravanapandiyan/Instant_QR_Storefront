@@ -6,6 +6,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { deleteStoredFileIfUnused } from '../common/storage/file-usage';
 import { RestaurantAccessService } from '../common/access/restaurant-access.service';
 import { StorageService } from '../common/storage/storage.service';
 import { CreateBranchDto } from './dto/create-branch.dto';
@@ -345,12 +346,15 @@ export class BranchesService {
     await this.access.assert(ownerId, branch.restaurantId, 'branches.edit', branch.id);
     // Store the new file first, so a rejected upload keeps the old logo
     const logoUrl = file ? await this.storage.uploadFile(file, 'branches') : null;
-    if (branch.logoUrl) await this.storage.deleteFile(branch.logoUrl);
-    return this.prisma.branch.update({
+    const updated = await this.prisma.branch.update({
       where: { id },
       data: { logoUrl },
       include: { restaurant: true },
     });
+    if (branch.logoUrl && branch.logoUrl !== logoUrl) {
+      await deleteStoredFileIfUnused(this.prisma, this.storage, branch.logoUrl).catch(() => undefined);
+    }
+    return updated;
   }
 
   // 7. Delete branch

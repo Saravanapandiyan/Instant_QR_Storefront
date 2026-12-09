@@ -17,6 +17,7 @@ import {
 import { Button, Input } from '../ui';
 import { authApi } from '../../features/auth/api/authApi';
 import { useAuthStore } from '../../store/useAuthStore';
+import { reconnectOwnerSocket } from '../../lib/socket';
 import { toast } from '../ui';
 import type { User } from '@instant-qr/shared-types';
 
@@ -136,10 +137,15 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, ini
   const onPasswordSubmit = async (values: PasswordFormValues) => {
     setPasswordServerError(null);
     try {
-      await authApi.changePassword({
+      const res = await authApi.changePassword({
         currentPassword: values.currentPassword,
         newPassword: values.newPassword,
       });
+      // Keep this device signed in: older sign-ins end with the password change
+      if (res?.accessToken) {
+        useAuthStore.setState({ token: res.accessToken });
+        reconnectOwnerSocket();
+      }
       toast.success('Password changed successfully!', 'Security Updated');
       resetPassword({
         currentPassword: '',

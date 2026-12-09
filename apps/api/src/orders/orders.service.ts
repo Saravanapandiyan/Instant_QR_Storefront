@@ -404,6 +404,77 @@ export class OrdersService {
   }
 
   // 3. Owner/Staff: Get orders for restaurant with filters
+  /**
+   * Overview totals worked out in the database (all time, and since `todayStart`), so the
+   * dashboard figures are right however many orders there are. Same access rule as the list.
+   * Cancelled orders are left out, as on the dashboard.
+   */
+  async getOwnerOrderSummary(
+    restaurantId: string,
+    userId: string,
+    query: { branchId?: string; todayStart?: string },
+  ) {
+    const access = await this.access.assert(userId, restaurantId, 'orders.view');
+    const where: Prisma.OrderWhereInput = { restaurantId, status: { not: OrderStatus.CANCELLED } };
+    if (query.branchId && query.branchId !== 'ALL') {
+      if (access.branches !== 'ALL' && !access.branches.includes(query.branchId)) {
+        throw new ForbiddenException('You do not have access to this outlet');
+      }
+      where.branchId = query.branchId;
+    } else if (access.branches !== 'ALL') {
+      where.branchId = { in: access.branches };
+    }
+    const todayStart = query.todayStart ? new Date(query.todayStart) : null;
+    const hasToday = Boolean(todayStart && !Number.isNaN(todayStart.getTime()));
+
+    const group = (w: Prisma.OrderWhereInput) =>
+      this.prisma.order.groupBy({
+        by: ['orderType', 'paymentMethod', 'paymentStatus'],
+        where: w,
+        _count: { _all: true },
+        _sum: { totalAmount: true },
+      });
+    const [all, today] = await Promise.all([
+      group(where),
+      hasToday ? group({ ...where, createdAt: { gte: todayStart! } }) : Promise.resolve([]),
+    ]);
+
+    const fold = (rows: Awaited<ReturnType<typeof group>>) => {
+      const out = {
+        count: 0,
+        volume: 0,
+        paidVolume: 0,
+        dineInCount: 0,
+        cashCount: 0,
+        cashCollected: 0,
+        onlineCount: 0,
+        onlineCollected: 0,
+      };
+      for (const r of rows) {
+        const n = r._count._all;
+        const amount = Number(r._sum.totalAmount ?? 0);
+        const paid = r.paymentStatus === PaymentStatus.PAID;
+        const cash = (r.paymentMethod as string) === 'CASH' || (r.paymentMethod as string) === 'CASH_ON_COUNTER';
+        out.count += n;
+        out.volume += amount;
+        if (paid) out.paidVolume += amount;
+        if (r.orderType === OrderType.DINE_IN) out.dineInCount += n;
+        if (cash) {
+          out.cashCount += n;
+          if (paid) out.cashCollected += amount;
+        } else {
+          out.onlineCount += n;
+          if (paid) out.onlineCollected += amount;
+        }
+      }
+      for (const k of ['volume', 'paidVolume', 'cashCollected', 'onlineCollected'] as const) {
+        out[k] = Math.round(out[k] * 100) / 100;
+      }
+      return out;
+    };
+    return { allTime: fold(all), today: hasToday ? fold(today) : null };
+  }
+
   async getOwnerOrders(restaurantId: string, userId: string, query?: OwnerOrdersQueryDto) {
     const access = await this.access.assert(userId, restaurantId, 'orders.view');
     const staffAssignedBranches = access.branches === 'ALL' ? null : access.branches;

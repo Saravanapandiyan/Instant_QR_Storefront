@@ -8,6 +8,7 @@ import {
 import { RestaurantAccessService } from '../common/access/restaurant-access.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../common/storage/storage.service';
+import { assertClientLogoUrl, deleteStoredFileIfUnused } from '../common/storage/file-usage';
 import { CreateRestaurantDto } from './dto/create-restaurant.dto';
 import { UpdateRestaurantDto } from './dto/update-restaurant.dto';
 
@@ -66,6 +67,7 @@ export class RestaurantsService {
       slug = await this.generateUniqueSlug(createDto.name);
     }
 
+    assertClientLogoUrl(createDto.logoUrl);
     let logoUrl = createDto.logoUrl;
     if (file) {
       logoUrl = await this.storageService.uploadFile(file, 'restaurants');
@@ -212,14 +214,13 @@ export class RestaurantsService {
       dataToUpdate.slug = slug;
     }
 
+    assertClientLogoUrl(updateDto.logoUrl, restaurant.logoUrl);
+    // Store the new file first: a rejected upload keeps the old logo
     if (file) {
-      if (restaurant.logoUrl) {
-        await this.storageService.deleteFile(restaurant.logoUrl);
-      }
       dataToUpdate.logoUrl = await this.storageService.uploadFile(file, 'restaurants');
     }
 
-    return this.prisma.restaurant.update({
+    const updated = await this.prisma.restaurant.update({
       where: { id },
       data: dataToUpdate,
       include: {
@@ -229,6 +230,12 @@ export class RestaurantsService {
         },
       },
     });
+
+    // The replaced logo goes only after the new one is saved, and only if nothing else shows it
+    if (restaurant.logoUrl && dataToUpdate.logoUrl !== undefined && dataToUpdate.logoUrl !== restaurant.logoUrl) {
+      await deleteStoredFileIfUnused(this.prisma, this.storageService, restaurant.logoUrl).catch(() => undefined);
+    }
+    return updated;
   }
 
   // 5. Delete restaurant

@@ -83,7 +83,7 @@ export const OrderReadyAlert: React.FC<{ orderId: string }> = ({ orderId }) => {
         >
           <X className="w-5 h-5" />
         </button>
-        <div className="w-12 h-12 rounded-2xl bg-orange-100 dark:bg-orange-950/50 text-orange-600 flex items-center justify-center">
+        <div className="w-12 h-12 rounded-2xl bg-[var(--sf-primary)]/10 text-[var(--sf-primary)] flex items-center justify-center">
           {availability === 'blocked' ? <ShieldAlert className="w-6 h-6" /> : <BellRing className="w-6 h-6" />}
         </div>
         {availability === 'blocked' ? (
@@ -103,7 +103,7 @@ export const OrderReadyAlert: React.FC<{ orderId: string }> = ({ orderId }) => {
               <button type="button" onClick={() => setPopupOpen(false)} className="flex-1 min-h-12 rounded-2xl border border-zinc-200 dark:border-zinc-700 text-sm font-semibold cursor-pointer">
                 Not now
               </button>
-              <button type="button" onClick={() => window.location.reload()} className="flex-[2] min-h-12 rounded-2xl bg-orange-600 text-white text-sm font-bold cursor-pointer">
+              <button type="button" onClick={() => window.location.reload()} className="flex-[2] min-h-12 rounded-2xl bg-[var(--sf-primary)] text-[var(--sf-primary-contrast)] text-sm font-bold cursor-pointer">
                 I've allowed it
               </button>
             </div>
@@ -126,7 +126,7 @@ export const OrderReadyAlert: React.FC<{ orderId: string }> = ({ orderId }) => {
                 type="button"
                 disabled={busy}
                 onClick={turnOn}
-                className="flex-[2] min-h-12 rounded-2xl bg-orange-600 hover:bg-orange-700 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                className="flex-[2] min-h-12 rounded-2xl bg-[var(--sf-primary)] hover:opacity-90 text-[var(--sf-primary-contrast)] text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <BellRing className="w-4 h-4" />}
                 Allow notifications
@@ -213,7 +213,7 @@ export const OrderReadyAlert: React.FC<{ orderId: string }> = ({ orderId }) => {
         type="button"
         disabled={busy}
         onClick={turnOn}
-        className="w-full min-h-12 px-4 rounded-2xl bg-orange-600 hover:bg-orange-700 text-white text-sm font-bold flex items-center justify-center gap-2 shadow-sm cursor-pointer disabled:opacity-60"
+        className="w-full min-h-12 px-4 rounded-2xl bg-[var(--sf-primary)] hover:opacity-90 text-[var(--sf-primary-contrast)] text-sm font-bold flex items-center justify-center gap-2 shadow-sm cursor-pointer disabled:opacity-60"
       >
         {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <BellRing className="w-4 h-4" />}
         Alert me when it's ready

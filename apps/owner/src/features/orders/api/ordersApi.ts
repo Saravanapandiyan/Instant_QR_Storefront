@@ -83,6 +83,14 @@ export interface OrdersListResponse {
 }
 
 export const ordersApi = {
+  /** Overview totals from the database: all time and since `todayStart` (cancelled orders left out) */
+  getSummary: async (
+    restaurantId: string,
+    params: { branchId?: string; todayStart: string },
+  ): Promise<{ allTime: OrderSummaryTotals; today: OrderSummaryTotals | null }> => {
+    return apiClient.get(`/orders/restaurant/${restaurantId}/summary`, { params });
+  },
+
   getOrders: async (
     restaurantId: string,
     params?: {
@@ -134,3 +142,13 @@ export const ordersApi = {
   },
 };
 
+export interface OrderSummaryTotals {
+  count: number;
+  volume: number;
+  paidVolume: number;
+  dineInCount: number;
+  cashCount: number;
+  cashCollected: number;
+  onlineCount: number;
+  onlineCollected: number;
+}

@@ -107,7 +107,7 @@ export function DishDetailModal({
         {/* Scrollable Content (explicit rounded-t-2xl to prevent child image bleed) */}
         <div className="overflow-y-auto flex-1 overscroll-contain rounded-t-2xl">
           {/* Dish Image Banner: Flush with top rounded corners */}
-          <div className="relative h-44 sm:h-52 w-full bg-gradient-to-tr from-amber-600 via-orange-500 to-amber-400 flex items-center justify-center overflow-hidden rounded-t-2xl shrink-0">
+          <div className="relative h-44 sm:h-52 w-full bg-gradient-to-tr from-[var(--sf-primary)] to-[var(--sf-primary)]/55 flex items-center justify-center overflow-hidden rounded-t-2xl shrink-0">
             {/* Fallback Icon */}
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
               <div className="w-16 h-16 rounded-full border-2 border-white/40 flex items-center justify-center">

@@ -27,6 +27,7 @@ import { useAdminScopeStore } from '../../store/useAdminScopeStore.ts';
 import { toast } from '../../components/ui/toast/useAdminToastStore.ts';
 import { closeOnBackdrop } from '../../lib/backdrop.ts';
 import { getCustomerStorefrontUrl, getOwnerAppUrl } from '../../lib/urls.ts';
+import { confirmAction } from '../../components/ui/confirm/AdminConfirmDialog';
 
 type StatusTab = 'ALL' | 'ACTIVE' | 'SUSPENDED';
 type PlanTab = 'ALL' | 'FREE' | 'PAID';
@@ -720,12 +721,28 @@ export function AdminRestaurantsPage() {
                 </div>
 
                 <button
-                  onClick={() =>
-                    statusMutation.mutate({
-                      id: activeSelectedTenant.id,
-                      isActive: !activeSelectedTenant.isActive,
-                    })
-                  }
+                  onClick={async () => {
+                    const tenant = activeSelectedTenant;
+                    const suspending = tenant.isActive;
+                    const ok = await confirmAction(
+                      suspending
+                        ? {
+                            title: `Suspend ${tenant.name}?`,
+                            message:
+                              'The storefront goes offline at once: customers scanning its QR codes cannot see the menu or place orders until you reactivate it.',
+                            confirmLabel: 'Suspend',
+                            danger: true,
+                          }
+                        : {
+                            title: `Reactivate ${tenant.name}?`,
+                            message: 'The storefront comes back online and customers can order again.',
+                            confirmLabel: 'Reactivate',
+                            danger: false,
+                          },
+                    );
+                    if (!ok) return;
+                    statusMutation.mutate({ id: tenant.id, isActive: !suspending });
+                  }}
                   disabled={statusMutation.isPending}
                   className="py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border hover:opacity-85"
                   style={{

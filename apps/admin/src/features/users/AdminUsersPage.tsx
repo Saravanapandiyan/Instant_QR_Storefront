@@ -32,6 +32,7 @@ import { useAdminAuthStore } from '../../store/useAdminAuthStore.ts';
 import { useAdminScopeStore } from '../../store/useAdminScopeStore.ts';
 import { toast } from '../../components/ui/toast/useAdminToastStore.ts';
 import { closeOnBackdrop } from '../../lib/backdrop.ts';
+import { confirmAction } from '../../components/ui/confirm/AdminConfirmDialog';
 
 const ROLE_CONFIG: Record<
   UserRole,
@@ -222,11 +223,27 @@ export function AdminUsersPage() {
     });
   };
 
-  const handleToggleStatus = (u: AdminUserListItem) => {
+  const handleToggleStatus = async (u: AdminUserListItem) => {
     if (u.id === currentAdmin?.id) {
       toast.error('You cannot deactivate your own current Super Admin session.');
       return;
     }
+    const ok = await confirmAction(
+      u.isActive
+        ? {
+            title: `Deactivate ${u.name || u.email}?`,
+            message: 'They are signed out and cannot sign in again until you reactivate the account.',
+            confirmLabel: 'Deactivate',
+            danger: true,
+          }
+        : {
+            title: `Reactivate ${u.name || u.email}?`,
+            message: 'They will be able to sign in again.',
+            confirmLabel: 'Reactivate',
+            danger: false,
+          },
+    );
+    if (!ok) return;
     statusMutation.mutate({ id: u.id, isActive: !u.isActive });
   };
 

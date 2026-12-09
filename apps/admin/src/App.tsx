@@ -19,6 +19,7 @@ import { AdminPublicRoute } from './components/auth/AdminPublicRoute.tsx';
 import { AdminNotFoundPage } from './components/common/AdminNotFoundPage.tsx';
 import { useAdminAuthStore } from './store/useAdminAuthStore.ts';
 import { AdminToastContainer } from './components/ui/toast/AdminToastContainer.tsx';
+import { AdminConfirmHost } from './components/ui/confirm/AdminConfirmDialog.tsx';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -75,6 +76,7 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <AdminBrandingSync />
       <AdminToastContainer />
+      <AdminConfirmHost />
       <BrowserRouter basename={adminBasename}>
         <Routes>
           {/* Guest / Public Auth Route (Redirects to dashboard if already logged in) */}

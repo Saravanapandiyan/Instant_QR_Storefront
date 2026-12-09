@@ -576,7 +576,7 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
                 key={dish.id}
                 className={cn(
                   'rounded-[12px] border bg-surface px-2.5 py-2',
-                  isChecked ? 'border-primary/40 bg-amber-500/5' : 'border-border',
+                  isChecked ? 'border-primary/40 bg-primary/5' : 'border-border',
                 )}
               >
                 <div className="flex items-center gap-2">
@@ -587,7 +587,7 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
                     aria-label={`Select ${dish.name}`}
                     className="w-4 h-4 rounded text-primary border-border focus:ring-0 cursor-pointer shrink-0"
                   />
-                  <span className="w-9 h-9 rounded-[8px] bg-amber-600/90 overflow-hidden shrink-0 flex items-center justify-center text-white font-bold text-xs">
+                  <span className="w-9 h-9 rounded-[8px] bg-primary-soft overflow-hidden shrink-0 flex items-center justify-center text-primary-soft-text font-bold text-xs">
                     {imageSrc ? (
                       <img src={imageSrc} alt="" className="w-full h-full object-cover" />
                     ) : (
@@ -697,7 +697,7 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
                       key={dish.id}
                       className={cn(
                         'group/row hover:bg-surface-2/40 transition-colors',
-                        isChecked ? 'bg-amber-500/5' : '',
+                        isChecked ? 'bg-primary/5' : '',
                       )}
                     >
                       {/* Checkbox + DISH Column */}
@@ -712,7 +712,7 @@ export const BranchMatrixTable: React.FC<BranchMatrixTableProps> = ({
                           />
 
                           {/* Food Thumbnail */}
-                          <div className="w-10 h-10 rounded-[8px] bg-amber-600/90 overflow-hidden shrink-0 flex items-center justify-center text-white font-bold text-xs shadow-2xs">
+                          <div className="w-10 h-10 rounded-[8px] bg-primary-soft overflow-hidden shrink-0 flex items-center justify-center text-primary-soft-text font-bold text-xs shadow-2xs">
                             {imageSrc ? (
                               <img
                                 src={imageSrc}

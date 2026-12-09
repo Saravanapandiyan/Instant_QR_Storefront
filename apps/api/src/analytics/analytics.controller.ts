@@ -38,4 +38,31 @@ export class AnalyticsController {
       endDate,
     });
   }
+
+  @Get('restaurant/:restaurantId/orders')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'All orders in the analytics period, page by page (report export and order ledger)' })
+  async listOrders(
+    @Param('restaurantId') restaurantId: string,
+    @CurrentUser() user: any,
+    @Query('branchId') branchId?: string,
+    @Query('period') period?: 'today' | '7d' | '30d' | 'all' | 'custom',
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    if (period && !['today', '7d', '30d', 'all', 'custom'].includes(period)) {
+      throw new BadRequestException('Unknown period');
+    }
+    return this.analyticsService.listOrders(restaurantId, user.id, {
+      branchId,
+      period,
+      startDate,
+      endDate,
+      page: page ? Number(page) : undefined,
+      pageSize: pageSize ? Number(pageSize) : undefined,
+    });
+  }
 }

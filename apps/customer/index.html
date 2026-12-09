@@ -13,7 +13,7 @@
           for (var i = 0; i < regs.length; i++) {
             var w = regs[i] && (regs[i].active || regs[i].waiting || regs[i].installing);
             var script = (w && w.scriptURL) || '';
-            if (regs[i] && typeof regs[i].unregister === 'function' && script.slice(-11) !== '/push-sw.js') {
+            if (regs[i] && typeof regs[i].unregister === 'function' && script.slice(-11) !== '/push-sw.js' && script.slice(-12) !== '/owner/sw.js') {
               regs[i].unregister();
             }
           }

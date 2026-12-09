@@ -37,6 +37,9 @@ let OrdersController = class OrdersController {
     async getOwnerOrders(restaurantId, user, query) {
         return this.ordersService.getOwnerOrders(restaurantId, user.id, query);
     }
+    async getOwnerOrderSummary(restaurantId, user, branchId, todayStart) {
+        return this.ordersService.getOwnerOrderSummary(restaurantId, user.id, { branchId, todayStart });
+    }
     async updateOrderStatus(id, user, dto) {
         return this.ordersService.updateOrderStatus(id, user.id, dto);
     }
@@ -95,6 +98,19 @@ __decorate([
     __metadata("design:paramtypes", [String, Object, order_dto_1.OwnerOrdersQueryDto]),
     __metadata("design:returntype", Promise)
 ], OrdersController.prototype, "getOwnerOrders", null);
+__decorate([
+    (0, common_1.Get)('restaurant/:restaurantId/summary'),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, swagger_1.ApiOperation)({ summary: 'Overview totals (all time and today) worked out in the database' }),
+    __param(0, (0, common_1.Param)('restaurantId')),
+    __param(1, (0, current_user_decorator_1.CurrentUser)()),
+    __param(2, (0, common_1.Query)('branchId')),
+    __param(3, (0, common_1.Query)('todayStart')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [String, Object, String, String]),
+    __metadata("design:returntype", Promise)
+], OrdersController.prototype, "getOwnerOrderSummary", null);
 __decorate([
     (0, common_1.Patch)(':id/status'),
     (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),

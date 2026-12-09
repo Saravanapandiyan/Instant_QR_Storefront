@@ -204,6 +204,31 @@ export declare class OrdersService {
         waitingNotifiedAt: Date | null;
         clientRequestId: string | null;
     }>;
+    getOwnerOrderSummary(restaurantId: string, userId: string, query: {
+        branchId?: string;
+        todayStart?: string;
+    }): Promise<{
+        allTime: {
+            count: number;
+            volume: number;
+            paidVolume: number;
+            dineInCount: number;
+            cashCount: number;
+            cashCollected: number;
+            onlineCount: number;
+            onlineCollected: number;
+        };
+        today: {
+            count: number;
+            volume: number;
+            paidVolume: number;
+            dineInCount: number;
+            cashCount: number;
+            cashCollected: number;
+            onlineCount: number;
+            onlineCollected: number;
+        } | null;
+    }>;
     getOwnerOrders(restaurantId: string, userId: string, query?: OwnerOrdersQueryDto): Promise<{
         counts: {
             all: number;

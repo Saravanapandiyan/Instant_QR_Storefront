@@ -16,28 +16,64 @@ exports.OrdersGateway = exports.SOCKET_PATH = void 0;
 const websockets_1 = require("@nestjs/websockets");
 const socket_io_1 = require("socket.io");
 const jwt_1 = require("@nestjs/jwt");
+const common_1 = require("@nestjs/common");
 const restaurant_access_service_1 = require("../common/access/restaurant-access.service");
+const prisma_service_1 = require("../prisma/prisma.service");
+const sessions_service_1 = require("../common/sessions/sessions.service");
+const password_version_1 = require("../common/sessions/password-version");
 exports.SOCKET_PATH = '/api/socket.io';
 let OrdersGateway = class OrdersGateway {
     jwt;
     access;
+    prisma;
+    sessions;
     server;
-    constructor(jwt, access) {
+    constructor(jwt, access, prisma, sessions) {
         this.jwt = jwt;
         this.access = access;
+        this.prisma = prisma;
+        this.sessions = sessions;
+    }
+    afterInit(server) {
+        this.sessions?.attach(server);
     }
     handleConnection(client) {
         const raw = client.handshake?.auth?.token;
         const token = typeof raw === 'string' && raw.length < 4096 ? raw.replace(/^Bearer\s+/i, '') : '';
         if (!token)
             return;
+        let payload = null;
         try {
-            const payload = this.jwt.verify(token);
-            if (payload?.sub)
-                client.data.userId = payload.sub;
+            payload = this.jwt.verify(token);
         }
         catch {
+            return;
         }
+        const userId = payload?.sub;
+        if (!userId)
+            return;
+        client.data.ready = this.checkUser(userId, payload?.pv)
+            .then((ok) => {
+            if (!ok)
+                return;
+            client.data.userId = userId;
+            void client.join(sessions_service_1.SessionsService.userRoom(userId));
+        })
+            .catch(() => undefined);
+    }
+    async checkUser(userId, pv) {
+        if (!this.prisma)
+            return true;
+        const user = await this.prisma.user.findUnique({
+            where: { id: userId },
+            select: { isDeleted: true, passwordHash: true },
+        });
+        return Boolean(user && !user.isDeleted && (0, password_version_1.tokenMatchesPassword)(pv, user.passwordHash));
+    }
+    async userOf(client) {
+        if (client.data?.ready)
+            await client.data.ready;
+        return client.data?.userId;
     }
     extractId(payload, key) {
         const value = typeof payload === 'string' ? payload : payload && typeof payload[key] === 'string' ? payload[key] : null;
@@ -58,7 +94,7 @@ let OrdersGateway = class OrdersGateway {
     }
     async handleJoinRestaurant(client, payload) {
         const restaurantId = this.extractId(payload, 'restaurantId');
-        const userId = client.data?.userId;
+        const userId = await this.userOf(client);
         if (!restaurantId || !userId)
             return { ok: false };
         try {
@@ -85,7 +121,7 @@ let OrdersGateway = class OrdersGateway {
     }
     async handleJoinBranch(client, payload) {
         const branchId = this.extractId(payload, 'branchId');
-        const userId = client.data?.userId;
+        const userId = await this.userOf(client);
         if (!branchId || !userId)
             return { ok: false };
         try {
@@ -198,7 +234,11 @@ exports.OrdersGateway = OrdersGateway = __decorate([
         },
         transports: ['websocket', 'polling'],
     }),
+    __param(2, (0, common_1.Optional)()),
+    __param(3, (0, common_1.Optional)()),
     __metadata("design:paramtypes", [jwt_1.JwtService,
-        restaurant_access_service_1.RestaurantAccessService])
+        restaurant_access_service_1.RestaurantAccessService,
+        prisma_service_1.PrismaService,
+        sessions_service_1.SessionsService])
 ], OrdersGateway);
 //# sourceMappingURL=orders.gateway.js.map

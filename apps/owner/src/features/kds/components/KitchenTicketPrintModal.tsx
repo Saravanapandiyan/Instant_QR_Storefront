@@ -132,7 +132,7 @@ export const KitchenTicketPrintModal: React.FC<KitchenTicketPrintModalProps> = (
           {/* Header Bar */}
           <div className="px-5 py-3.5 border-b border-border flex items-center justify-between bg-surface-2/60">
             <div className="flex items-center gap-2">
-              <ChefHat className="w-5 h-5 text-orange-600 dark:text-orange-400" />
+              <ChefHat className="w-5 h-5 text-primary" />
               <div>
                 <h3 className="font-bold text-sm text-text">
                   Kitchen Ticket (KOT)
@@ -151,7 +151,7 @@ export const KitchenTicketPrintModal: React.FC<KitchenTicketPrintModalProps> = (
                   onClick={() => handlePaperSizeChange('80mm')}
                   className={`px-2 py-0.5 rounded-md transition-colors cursor-pointer ${
                     paperSize === '80mm'
-                      ? 'bg-orange-600 text-white shadow-2xs'
+                      ? 'bg-primary text-on-primary shadow-2xs'
                       : 'text-muted hover:text-text'
                   }`}
                 >
@@ -162,7 +162,7 @@ export const KitchenTicketPrintModal: React.FC<KitchenTicketPrintModalProps> = (
                   onClick={() => handlePaperSizeChange('58mm')}
                   className={`px-2 py-0.5 rounded-md transition-colors cursor-pointer ${
                     paperSize === '58mm'
-                      ? 'bg-orange-600 text-white shadow-2xs'
+                      ? 'bg-primary text-on-primary shadow-2xs'
                       : 'text-muted hover:text-text'
                   }`}
                 >
@@ -294,7 +294,7 @@ export const KitchenTicketPrintModal: React.FC<KitchenTicketPrintModalProps> = (
             <button
               type="button"
               onClick={handlePrint}
-              className="flex items-center gap-2 px-5 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 active:scale-95 text-white text-xs font-bold shadow-md transition-all cursor-pointer"
+              className="flex items-center gap-2 px-5 py-2 rounded-xl bg-primary hover:bg-primary-hover active:scale-95 text-on-primary text-xs font-bold shadow-md transition-all cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               <span>Print KOT ({paperSize})</span>

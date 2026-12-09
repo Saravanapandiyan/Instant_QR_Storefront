@@ -59,4 +59,23 @@ export declare class AnalyticsController {
             branchName: string;
         }[];
     }>;
+    listOrders(restaurantId: string, user: any, branchId?: string, period?: 'today' | '7d' | '30d' | 'all' | 'custom', startDate?: string, endDate?: string, page?: string, pageSize?: string): Promise<{
+        total: number;
+        page: number;
+        pageSize: number;
+        orders: {
+            id: string;
+            orderNumber: number;
+            customerName: string;
+            customerPhone: string;
+            orderType: import("@prisma/client").$Enums.OrderType;
+            tableNumber: string | null;
+            status: import("@prisma/client").$Enums.OrderStatus;
+            paymentMethod: import("@prisma/client").$Enums.PaymentMethod;
+            paymentStatus: import("@prisma/client").$Enums.PaymentStatus;
+            totalAmount: number;
+            createdAt: Date;
+            branchName: string;
+        }[];
+    }>;
 }

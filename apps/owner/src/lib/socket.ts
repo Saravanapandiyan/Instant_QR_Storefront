@@ -29,6 +29,16 @@ export function getOwnerSocket(): Socket {
     socketInstance.on('connect', () => {
       for (const key of roomUsers.keys()) emitJoin(socketInstance!, key);
     });
+    // The server ends live connections when someone's access changes (password, staff switched off).
+    // Socket.io does not reconnect by itself after that, so reconnect while still signed in:
+    // the server checks the token and access again.
+    const instance = socketInstance;
+    instance.on('disconnect', (reason) => {
+      if (reason !== 'io server disconnect') return;
+      setTimeout(() => {
+        if (socketInstance === instance && !instance.connected && useAuthStore.getState().token) instance.connect();
+      }, 1500);
+    });
   }
   return socketInstance;
 }
@@ -57,6 +67,13 @@ export function joinRoom(kind: 'restaurant' | 'branch', id: string | null | unde
     roomUsers.delete(key);
     if (socketInstance?.connected) socketInstance.emit(`leave:${kind}`, kind === 'restaurant' ? { restaurantId: id } : { branchId: id });
   };
+}
+
+/** The sign-in token changed (for example after a password change): connect again with the new one */
+export function reconnectOwnerSocket() {
+  if (!socketInstance) return;
+  socketInstance.disconnect();
+  socketInstance.connect();
 }
 
 /** On sign-out / sign-in as someone else: drop the connection so nothing of the last account arrives */

@@ -303,7 +303,7 @@ body {
 }
 
 .rich-text-rendered a {
-  color: var(--primary, #ea580c);
+  color: var(--color-primary);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -340,7 +340,7 @@ body {
 }
 
 .rich-text-rendered blockquote {
-  border-left: 3px solid var(--primary, #ea580c);
+  border-left: 3px solid var(--color-primary);
   padding-left: 0.85rem;
   margin-left: 0;
   margin-right: 0;

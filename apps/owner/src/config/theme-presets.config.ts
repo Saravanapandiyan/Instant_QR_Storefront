@@ -10,6 +10,30 @@ export interface ThemePresetOption {
 
 export const STOREFRONT_THEME_PRESETS: ThemePresetOption[] = [
   {
+    // The InstaDine brand look (same teal as instadine.app). Default for new storefronts.
+    id: 'instadine',
+    name: 'InstaDine Teal',
+    description: 'The fresh InstaDine look: calm teal with soft, clean neutrals. Works for any cuisine.',
+    previewAccent: '#0f766e',
+    config: {
+      presetId: 'instadine',
+      light: {
+        primary: '#0f766e',
+        background: '#f5f8f7',
+        surface: '#ffffff',
+        text: '#0f1a18',
+        textMuted: '#4f5e5b',
+      },
+      dark: {
+        primary: '#2dd4bf',
+        background: '#0a1312',
+        surface: '#101c1a',
+        text: '#ecf5f3',
+        textMuted: '#a1b4b0',
+      },
+    },
+  },
+  {
     id: 'terracotta',
     name: 'Warm Terracotta',
     description: 'Inviting, energetic warm tone suited for casual dining, fast casual, and family restaurants.',

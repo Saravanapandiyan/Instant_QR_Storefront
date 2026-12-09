@@ -1,5 +1,6 @@
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service';
+import { SessionsService } from '../common/sessions/sessions.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { BootstrapSuperAdminDto } from './dto/bootstrap-super-admin.dto';
@@ -10,7 +11,8 @@ export declare function toPublicUser<T extends {
 export declare class AuthService {
     private readonly prisma;
     private readonly jwtService;
-    constructor(prisma: PrismaService, jwtService: JwtService);
+    private readonly sessions?;
+    constructor(prisma: PrismaService, jwtService: JwtService, sessions?: SessionsService | undefined);
     register(dto: RegisterDto): Promise<{
         user: Omit<{
             id: string;
@@ -109,7 +111,7 @@ export declare class AuthService {
         }, "passwordHash">;
         accessToken: string;
     }>;
-    generateToken(userId: string, email: string, role: string): string;
+    generateToken(userId: string, email: string, role: string, passwordHash?: string | null): string;
     updateProfile(userId: string, dto: {
         name?: string;
         email?: string;
@@ -132,6 +134,7 @@ export declare class AuthService {
     }, "passwordHash">>;
     changePassword(userId: string, currentPass: string, newPass: string): Promise<{
         message: string;
+        accessToken: string;
     }>;
     getAdminStatus(): Promise<{
         hasSuperAdmin: boolean;

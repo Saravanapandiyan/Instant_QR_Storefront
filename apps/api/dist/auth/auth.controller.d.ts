@@ -122,6 +122,7 @@ export declare class AuthController {
     }, "passwordHash">>;
     changePassword(user: any, dto: ChangePasswordDto): Promise<{
         message: string;
+        accessToken: string;
     }>;
     getAdminStatus(): Promise<{
         hasSuperAdmin: boolean;

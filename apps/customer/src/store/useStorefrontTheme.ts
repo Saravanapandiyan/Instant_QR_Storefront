@@ -33,8 +33,30 @@ export function useStorefrontTheme(themeConfig?: StorefrontThemeConfig | null) {
   };
 
   useEffect(() => {
-    // 1. Fallback Warm Palette (matching Reference Image 2)
-    const fallbackLight = {
+    // InstaDine Teal: the default when a restaurant has not chosen colours, and the "InstaDine Teal" preset.
+    // Keep in step with the owner app's theme presets.
+    const useBrandLook = !themeConfig?.light?.primary || themeConfig?.presetId === 'instadine';
+    const brandLight = {
+      primary: '#0f766e',
+      background: '#f5f8f7',
+      surface: '#ffffff',
+      bannerBg: '#e6f4f1',
+      text: '#0f1a18',
+      textMuted: '#4f5e5b',
+      border: '#dce6e2',
+    };
+    const brandDark = {
+      primary: '#2dd4bf',
+      background: '#0a1312',
+      surface: '#101c1a',
+      bannerBg: '#0f2a27',
+      text: '#ecf5f3',
+      textMuted: '#a1b4b0',
+      border: '#243633',
+    };
+
+    // 1. Warm palette: neutrals for restaurants that picked one of the other presets or their own colours
+    const warmLight = {
       primary: '#c2410c', // Warm Terracotta
       background: '#fff9f5', // Warm Cream Page Background
       surface: '#ffffff', // Crisp White Card Surface
@@ -44,7 +66,7 @@ export function useStorefrontTheme(themeConfig?: StorefrontThemeConfig | null) {
       border: '#f0e6de',
     };
 
-    const fallbackDark = {
+    const warmDark = {
       primary: '#ea580c',
       background: '#0c0a09', // Dark Obsidian Background
       surface: '#171412', // Warm Dark Surface
@@ -53,6 +75,9 @@ export function useStorefrontTheme(themeConfig?: StorefrontThemeConfig | null) {
       textMuted: '#a8a29e',
       border: '#292524',
     };
+
+    const fallbackLight = useBrandLook ? brandLight : warmLight;
+    const fallbackDark = useBrandLook ? brandDark : warmDark;
 
     const active = isDarkMode
       ? {

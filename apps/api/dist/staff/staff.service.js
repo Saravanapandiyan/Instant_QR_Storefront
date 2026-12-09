@@ -41,12 +41,16 @@ var __importStar = (this && this.__importStar) || (function () {
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var __param = (this && this.__param) || function (paramIndex, decorator) {
+    return function (target, key) { decorator(target, key, paramIndex); }
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.StaffService = void 0;
 const role_presets_1 = require("./role-presets");
 const common_1 = require("@nestjs/common");
 const bcrypt = __importStar(require("bcrypt"));
 const prisma_service_1 = require("../prisma/prisma.service");
+const sessions_service_1 = require("../common/sessions/sessions.service");
 const restaurant_access_service_1 = require("../common/access/restaurant-access.service");
 const pin_util_1 = require("./pin.util");
 const USER_FIELDS = {
@@ -75,9 +79,11 @@ function withinOwn(wanted, own) {
 let StaffService = class StaffService {
     prisma;
     access;
-    constructor(prisma, access) {
+    sessions;
+    constructor(prisma, access, sessions) {
         this.prisma = prisma;
         this.access = access;
+        this.sessions = sessions;
     }
     userId(raw) {
         return typeof raw === 'object' && raw !== null ? raw.id : String(raw);
@@ -245,6 +251,13 @@ let StaffService = class StaffService {
             },
             include: { user: { select: USER_FIELDS } },
         });
+        const accessChanged = Boolean(newPassword) ||
+            dto.isActive === false ||
+            Boolean(dto.assignedBranches) ||
+            Boolean(nextPermissions) ||
+            Boolean(dto.role);
+        if (accessChanged)
+            this.sessions?.disconnectUser(staff.userId);
         return toPublicStaff(updated);
     }
     async toggleActive(id, currentUserId) {
@@ -260,6 +273,8 @@ let StaffService = class StaffService {
             data: { isActive: !staff.isActive },
             include: { user: { select: USER_FIELDS } },
         });
+        if (!updated.isActive)
+            this.sessions?.disconnectUser(staff.userId);
         return toPublicStaff(updated);
     }
     async remove(id, currentUserId) {
@@ -271,13 +286,16 @@ let StaffService = class StaffService {
         const actor = await this.access.assert(actorId, staff.restaurantId, 'staff.manage');
         this.checkManagerLimits(actor, actorId, staff.userId);
         await this.prisma.staffMember.delete({ where: { id } });
+        this.sessions?.disconnectUser(staff.userId);
         return { message: 'Staff member removed successfully' };
     }
 };
 exports.StaffService = StaffService;
 exports.StaffService = StaffService = __decorate([
     (0, common_1.Injectable)(),
+    __param(2, (0, common_1.Optional)()),
     __metadata("design:paramtypes", [prisma_service_1.PrismaService,
-        restaurant_access_service_1.RestaurantAccessService])
+        restaurant_access_service_1.RestaurantAccessService,
+        sessions_service_1.SessionsService])
 ], StaffService);
 //# sourceMappingURL=staff.service.js.map

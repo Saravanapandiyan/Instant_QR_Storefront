@@ -5,9 +5,11 @@ import {
   ConflictException,
   ForbiddenException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../prisma/prisma.service';
+import { SessionsService } from '../common/sessions/sessions.service';
 import { RestaurantAccessService, type RestaurantAccess } from '../common/access/restaurant-access.service';
 import { CreateStaffDto } from './dto/create-staff.dto';
 import { UpdateStaffDto } from './dto/update-staff.dto';
@@ -44,6 +46,7 @@ export class StaffService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly access: RestaurantAccessService,
+    @Optional() private readonly sessions?: SessionsService,
   ) {}
 
   private userId(raw: any): string {
@@ -245,6 +248,15 @@ export class StaffService {
       include: { user: { select: USER_FIELDS } },
     });
 
+    // Access changed (password, switched off, outlets, rights): live order updates reconnect and are checked again
+    const accessChanged =
+      Boolean(newPassword) ||
+      dto.isActive === false ||
+      Boolean(dto.assignedBranches) ||
+      Boolean(nextPermissions) ||
+      Boolean(dto.role);
+    if (accessChanged) this.sessions?.disconnectUser(staff.userId);
+
     return toPublicStaff(updated);
   }
 
@@ -264,6 +276,8 @@ export class StaffService {
       data: { isActive: !staff.isActive },
       include: { user: { select: USER_FIELDS } },
     });
+    // Switched off: stop live orders now (the app reconnects and is refused this restaurant's rooms)
+    if (!updated.isActive) this.sessions?.disconnectUser(staff.userId);
     return toPublicStaff(updated);
   }
 
@@ -279,6 +293,7 @@ export class StaffService {
     this.checkManagerLimits(actor, actorId, staff.userId);
 
     await this.prisma.staffMember.delete({ where: { id } });
+    this.sessions?.disconnectUser(staff.userId);
 
     return { message: 'Staff member removed successfully' };
   }

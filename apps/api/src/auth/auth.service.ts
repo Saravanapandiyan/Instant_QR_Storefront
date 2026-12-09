@@ -10,7 +10,10 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes, timingSafeEqual } from 'crypto';
+import { Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { SessionsService } from '../common/sessions/sessions.service';
+import { passwordVersion } from '../common/sessions/password-version';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { BootstrapSuperAdminDto } from './dto/bootstrap-super-admin.dto';
@@ -36,6 +39,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
+    @Optional() private readonly sessions?: SessionsService,
   ) {}
 
   // 1. Register a new Restaurant Owner
@@ -62,7 +66,7 @@ export class AuthService {
       },
     });
 
-    const accessToken = this.generateToken(user.id, user.email, user.role);
+    const accessToken = this.generateToken(user.id, user.email, user.role, user.passwordHash);
 
     const sanitizedUser = toPublicUser(user);
     return {
@@ -204,7 +208,7 @@ export class AuthService {
     }
     failedLogins.delete(failKey);
 
-    const accessToken = this.generateToken(user.id, user.email, user.role);
+    const accessToken = this.generateToken(user.id, user.email, user.role, user.passwordHash);
 
     const sanitizedUser = toPublicUser(user);
     return {
@@ -271,12 +275,13 @@ export class AuthService {
       );
     }
     const sanitizedUser = toPublicUser(user);
-    return { user: sanitizedUser, accessToken: this.generateToken(user.id, user.email, user.role) };
+    return { user: sanitizedUser, accessToken: this.generateToken(user.id, user.email, user.role, user.passwordHash) };
   }
 
   // Helper: Sign JWT token
-  generateToken(userId: string, email: string, role: string): string {
-    const payload = { sub: userId, email, role };
+  // pv: password fingerprint, so a password change ends sign-ins made with the old password
+  generateToken(userId: string, email: string, role: string, passwordHash?: string | null): string {
+    const payload = passwordHash ? { sub: userId, email, role, pv: passwordVersion(passwordHash) } : { sub: userId, email, role };
     return this.jwtService.sign(payload);
   }
 
@@ -324,12 +329,17 @@ export class AuthService {
     }
 
     const newPasswordHash = await bcrypt.hash(newPass, 10);
-    await this.prisma.user.update({
+    const updated = await this.prisma.user.update({
       where: { id: userId },
       data: { passwordHash: newPasswordHash },
     });
 
-    return { message: 'Password updated successfully' };
+    // Every other sign-in (old password) ends; this device gets a fresh token and stays signed in
+    this.sessions?.disconnectUser(userId);
+    return {
+      message: 'Password updated successfully',
+      accessToken: this.generateToken(updated.id, updated.email, updated.role, updated.passwordHash),
+    };
   }
 
   // 5. Get platform Super Admin status (public check for bootstrap availability)
@@ -396,7 +406,7 @@ export class AuthService {
       },
     });
 
-    const accessToken = this.generateToken(user.id, user.email, user.role);
+    const accessToken = this.generateToken(user.id, user.email, user.role, user.passwordHash);
     const sanitizedUser = toPublicUser(user);
 
     return {
@@ -427,7 +437,7 @@ export class AuthService {
       );
     }
 
-    const accessToken = this.generateToken(user.id, user.email, user.role);
+    const accessToken = this.generateToken(user.id, user.email, user.role, user.passwordHash);
     const sanitizedUser = toPublicUser(user);
 
     return {

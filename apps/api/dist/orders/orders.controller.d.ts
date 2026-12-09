@@ -268,6 +268,28 @@ export declare class OrdersController {
         })[];
         limit: number;
     }>;
+    getOwnerOrderSummary(restaurantId: string, user: any, branchId?: string, todayStart?: string): Promise<{
+        allTime: {
+            count: number;
+            volume: number;
+            paidVolume: number;
+            dineInCount: number;
+            cashCount: number;
+            cashCollected: number;
+            onlineCount: number;
+            onlineCollected: number;
+        };
+        today: {
+            count: number;
+            volume: number;
+            paidVolume: number;
+            dineInCount: number;
+            cashCount: number;
+            cashCollected: number;
+            onlineCount: number;
+            onlineCollected: number;
+        } | null;
+    }>;
     updateOrderStatus(id: string, user: any, dto: UpdateOrderStatusDto): Promise<{
         message: string;
         order: {

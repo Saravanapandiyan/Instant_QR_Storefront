@@ -12,6 +12,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.BranchesService = void 0;
 const common_1 = require("@nestjs/common");
 const prisma_service_1 = require("../prisma/prisma.service");
+const file_usage_1 = require("../common/storage/file-usage");
 const restaurant_access_service_1 = require("../common/access/restaurant-access.service");
 const storage_service_1 = require("../common/storage/storage.service");
 const qr_token_util_1 = require("../common/crypto/qr-token.util");
@@ -281,13 +282,15 @@ let BranchesService = class BranchesService {
         const branch = await this.findOne(id);
         await this.access.assert(ownerId, branch.restaurantId, 'branches.edit', branch.id);
         const logoUrl = file ? await this.storage.uploadFile(file, 'branches') : null;
-        if (branch.logoUrl)
-            await this.storage.deleteFile(branch.logoUrl);
-        return this.prisma.branch.update({
+        const updated = await this.prisma.branch.update({
             where: { id },
             data: { logoUrl },
             include: { restaurant: true },
         });
+        if (branch.logoUrl && branch.logoUrl !== logoUrl) {
+            await (0, file_usage_1.deleteStoredFileIfUnused)(this.prisma, this.storage, branch.logoUrl).catch(() => undefined);
+        }
+        return updated;
     }
     async remove(id, ownerId) {
         const branch = await this.findOne(id);

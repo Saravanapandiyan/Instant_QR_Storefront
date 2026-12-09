@@ -27,10 +27,14 @@ interface BranchLocationPickerProps {
 
 const RADIUS_PRESETS = [50, 100, 200, 500];
 
+/** The theme's primary colour (light/dark aware), for the map pin and the order radius */
+const brandColor = () =>
+  getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim() || '#0F766E';
+
 const createBranchPinIcon = () =>
   L.divIcon({
     className: 'custom-branch-pin',
-    html: `<div style="width:26px;height:26px;border-radius:9999px;background:#ea580c;border:3px solid #ffffff;box-shadow:0 4px 12px rgba(0,0,0,0.35);"></div>`,
+    html: `<div style="width:26px;height:26px;border-radius:9999px;background:${brandColor()};border:3px solid #ffffff;box-shadow:0 4px 12px rgba(0,0,0,0.35);"></div>`,
     iconSize: [26, 26],
     iconAnchor: [13, 13],
   });
@@ -166,8 +170,8 @@ export const BranchLocationPicker: React.FC<BranchLocationPickerProps> = ({
 
     const circle = L.circle([initialLat, initialLng], {
       radius: orderRadiusMeters || 100,
-      color: '#ea580c',
-      fillColor: '#ea580c',
+      color: brandColor(),
+      fillColor: brandColor(),
       fillOpacity: 0.14,
       weight: 2,
     }).addTo(map);
@@ -242,8 +246,8 @@ export const BranchLocationPicker: React.FC<BranchLocationPickerProps> = ({
 
     const circle = L.circle([initialLat, initialLng], {
       radius: orderRadiusMeters || 100,
-      color: '#ea580c',
-      fillColor: '#ea580c',
+      color: brandColor(),
+      fillColor: brandColor(),
       fillOpacity: 0.14,
       weight: 2,
     }).addTo(fullMap);

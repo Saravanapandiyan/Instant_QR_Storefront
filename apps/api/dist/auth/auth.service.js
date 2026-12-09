@@ -41,6 +41,9 @@ var __importStar = (this && this.__importStar) || (function () {
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var __param = (this && this.__param) || function (paramIndex, decorator) {
+    return function (target, key) { decorator(target, key, paramIndex); }
+};
 var AuthService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AuthService = void 0;
@@ -49,7 +52,10 @@ const common_1 = require("@nestjs/common");
 const jwt_1 = require("@nestjs/jwt");
 const bcrypt = __importStar(require("bcrypt"));
 const crypto_1 = require("crypto");
+const common_2 = require("@nestjs/common");
 const prisma_service_1 = require("../prisma/prisma.service");
+const sessions_service_1 = require("../common/sessions/sessions.service");
+const password_version_1 = require("../common/sessions/password-version");
 const pin_util_1 = require("../staff/pin.util");
 function toPublicUser(user) {
     const { passwordHash: _hash, ...rest } = user;
@@ -67,9 +73,11 @@ let AuthService = class AuthService {
     static { AuthService_1 = this; }
     prisma;
     jwtService;
-    constructor(prisma, jwtService) {
+    sessions;
+    constructor(prisma, jwtService, sessions) {
         this.prisma = prisma;
         this.jwtService = jwtService;
+        this.sessions = sessions;
     }
     async register(dto) {
         const existing = await this.prisma.user.findUnique({
@@ -89,7 +97,7 @@ let AuthService = class AuthService {
                 role: 'ADMIN',
             },
         });
-        const accessToken = this.generateToken(user.id, user.email, user.role);
+        const accessToken = this.generateToken(user.id, user.email, user.role, user.passwordHash);
         const sanitizedUser = toPublicUser(user);
         return {
             user: sanitizedUser,
@@ -207,7 +215,7 @@ let AuthService = class AuthService {
             throw new common_1.UnauthorizedException('Invalid email, mobile number, or password / PIN');
         }
         failedLogins.delete(failKey);
-        const accessToken = this.generateToken(user.id, user.email, user.role);
+        const accessToken = this.generateToken(user.id, user.email, user.role, user.passwordHash);
         const sanitizedUser = toPublicUser(user);
         return {
             user: sanitizedUser,
@@ -257,10 +265,10 @@ let AuthService = class AuthService {
             throw new common_1.ForbiddenException('Your staff account has been deactivated. Please contact your restaurant administrator.');
         }
         const sanitizedUser = toPublicUser(user);
-        return { user: sanitizedUser, accessToken: this.generateToken(user.id, user.email, user.role) };
+        return { user: sanitizedUser, accessToken: this.generateToken(user.id, user.email, user.role, user.passwordHash) };
     }
-    generateToken(userId, email, role) {
-        const payload = { sub: userId, email, role };
+    generateToken(userId, email, role, passwordHash) {
+        const payload = passwordHash ? { sub: userId, email, role, pv: (0, password_version_1.passwordVersion)(passwordHash) } : { sub: userId, email, role };
         return this.jwtService.sign(payload);
     }
     async updateProfile(userId, dto) {
@@ -298,11 +306,15 @@ let AuthService = class AuthService {
             throw new common_1.BadRequestException('Current password does not match');
         }
         const newPasswordHash = await bcrypt.hash(newPass, 10);
-        await this.prisma.user.update({
+        const updated = await this.prisma.user.update({
             where: { id: userId },
             data: { passwordHash: newPasswordHash },
         });
-        return { message: 'Password updated successfully' };
+        this.sessions?.disconnectUser(userId);
+        return {
+            message: 'Password updated successfully',
+            accessToken: this.generateToken(updated.id, updated.email, updated.role, updated.passwordHash),
+        };
     }
     async getAdminStatus() {
         const count = await this.prisma.user.count({
@@ -351,7 +363,7 @@ let AuthService = class AuthService {
                 isPlatformAdmin: true,
             },
         });
-        const accessToken = this.generateToken(user.id, user.email, user.role);
+        const accessToken = this.generateToken(user.id, user.email, user.role, user.passwordHash);
         const sanitizedUser = toPublicUser(user);
         return {
             user: sanitizedUser,
@@ -372,7 +384,7 @@ let AuthService = class AuthService {
         if (user.role !== 'SUPER_ADMIN' && !user.isPlatformAdmin) {
             throw new common_1.ForbiddenException('Access denied. This portal is strictly restricted to Platform Super Administrators.');
         }
-        const accessToken = this.generateToken(user.id, user.email, user.role);
+        const accessToken = this.generateToken(user.id, user.email, user.role, user.passwordHash);
         const sanitizedUser = toPublicUser(user);
         return {
             user: sanitizedUser,
@@ -383,7 +395,9 @@ let AuthService = class AuthService {
 exports.AuthService = AuthService;
 exports.AuthService = AuthService = AuthService_1 = __decorate([
     (0, common_1.Injectable)(),
+    __param(2, (0, common_2.Optional)()),
     __metadata("design:paramtypes", [prisma_service_1.PrismaService,
-        jwt_1.JwtService])
+        jwt_1.JwtService,
+        sessions_service_1.SessionsService])
 ], AuthService);
 //# sourceMappingURL=auth.service.js.map

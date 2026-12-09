@@ -7,8 +7,12 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { JwtService } from '@nestjs/jwt';
-import { OnGatewayConnection } from '@nestjs/websockets';
+import { OnGatewayConnection, OnGatewayInit } from '@nestjs/websockets';
+import { Optional } from '@nestjs/common';
 import { RestaurantAccessService } from '../common/access/restaurant-access.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { SessionsService } from '../common/sessions/sessions.service';
+import { tokenMatchesPassword } from '../common/sessions/password-version';
 
 /**
  * Served under /api so it reaches the API through the same proxy rule as every other request.
@@ -25,26 +29,61 @@ export const SOCKET_PATH = '/api/socket.io';
   },
   transports: ['websocket', 'polling'],
 })
-export class OrdersGateway implements OnGatewayConnection {
+export class OrdersGateway implements OnGatewayConnection, OnGatewayInit {
   @WebSocketServer()
   server!: Server;
 
   constructor(
     private readonly jwt: JwtService,
     private readonly access: RestaurantAccessService,
+    @Optional() private readonly prisma?: PrismaService,
+    @Optional() private readonly sessions?: SessionsService,
   ) {}
 
-  /** Reads the sign-in token the owner app sends (customers connect without one) */
+  afterInit(server: Server) {
+    this.sessions?.attach(server);
+  }
+
+  /**
+   * Reads the sign-in token the owner app sends (customers connect without one).
+   * Removed accounts and tokens from before a password change stay anonymous.
+   * Room joins wait for this check (client.data.ready).
+   */
   handleConnection(client: Socket) {
     const raw = client.handshake?.auth?.token;
     const token = typeof raw === 'string' && raw.length < 4096 ? raw.replace(/^Bearer\s+/i, '') : '';
     if (!token) return;
+    let payload: { sub?: string; pv?: unknown } | null = null;
     try {
-      const payload = this.jwt.verify<{ sub: string }>(token);
-      if (payload?.sub) client.data.userId = payload.sub;
+      payload = this.jwt.verify<{ sub: string; pv?: unknown }>(token);
     } catch {
       // expired or forged: the socket stays anonymous (order rooms only)
+      return;
     }
+    const userId = payload?.sub;
+    if (!userId) return;
+    client.data.ready = this.checkUser(userId, payload?.pv)
+      .then((ok) => {
+        if (!ok) return;
+        client.data.userId = userId;
+        void client.join(SessionsService.userRoom(userId));
+      })
+      .catch(() => undefined);
+  }
+
+  private async checkUser(userId: string, pv: unknown): Promise<boolean> {
+    if (!this.prisma) return true;
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { isDeleted: true, passwordHash: true },
+    });
+    return Boolean(user && !user.isDeleted && tokenMatchesPassword(pv, user.passwordHash));
+  }
+
+  /** The signed-in person behind this socket, once the token check has finished */
+  private async userOf(client: Socket): Promise<string | undefined> {
+    if (client.data?.ready) await client.data.ready;
+    return client.data?.userId as string | undefined;
   }
 
   private extractId(payload: string | Record<string, any>, key: string): string | null {
@@ -86,7 +125,7 @@ export class OrdersGateway implements OnGatewayConnection {
     @MessageBody() payload: string | { restaurantId?: string },
   ) {
     const restaurantId = this.extractId(payload, 'restaurantId');
-    const userId = client.data?.userId as string | undefined;
+    const userId = await this.userOf(client);
     if (!restaurantId || !userId) return { ok: false };
     try {
       const access = await this.access.get(userId, restaurantId);
@@ -120,7 +159,7 @@ export class OrdersGateway implements OnGatewayConnection {
     @MessageBody() payload: string | { branchId?: string },
   ) {
     const branchId = this.extractId(payload, 'branchId');
-    const userId = client.data?.userId as string | undefined;
+    const userId = await this.userOf(client);
     if (!branchId || !userId) return { ok: false };
     try {
       await this.access.assertBranch(userId, branchId, 'member');

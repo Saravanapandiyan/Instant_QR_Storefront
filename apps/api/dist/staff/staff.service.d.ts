@@ -1,11 +1,13 @@
 import { PrismaService } from '../prisma/prisma.service';
+import { SessionsService } from '../common/sessions/sessions.service';
 import { RestaurantAccessService } from '../common/access/restaurant-access.service';
 import { CreateStaffDto } from './dto/create-staff.dto';
 import { UpdateStaffDto } from './dto/update-staff.dto';
 export declare class StaffService {
     private readonly prisma;
     private readonly access;
-    constructor(prisma: PrismaService, access: RestaurantAccessService);
+    private readonly sessions?;
+    constructor(prisma: PrismaService, access: RestaurantAccessService, sessions?: SessionsService | undefined);
     private userId;
     private isOwnersOwnStaffAccount;
     private checkManagerLimits;

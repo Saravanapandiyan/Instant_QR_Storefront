@@ -41,12 +41,17 @@ var __importStar = (this && this.__importStar) || (function () {
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var __param = (this && this.__param) || function (paramIndex, decorator) {
+    return function (target, key) { decorator(target, key, paramIndex); }
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AdminUsersService = exports.UpdateUserStatusDto = exports.UpdateUserRoleDto = exports.UpdateAdminUserDto = exports.CreateAdminUserDto = exports.AdminUsersQuery = void 0;
 const common_1 = require("@nestjs/common");
 const class_validator_1 = require("class-validator");
 const bcrypt = __importStar(require("bcrypt"));
+const common_2 = require("@nestjs/common");
 const prisma_service_1 = require("../prisma/prisma.service");
+const sessions_service_1 = require("../common/sessions/sessions.service");
 const client_1 = require("@prisma/client");
 const pin_util_1 = require("../staff/pin.util");
 function withoutPin(profile) {
@@ -201,8 +206,10 @@ __decorate([
 ], UpdateUserStatusDto.prototype, "isActive", void 0);
 let AdminUsersService = class AdminUsersService {
     prisma;
-    constructor(prisma) {
+    sessions;
+    constructor(prisma, sessions) {
         this.prisma = prisma;
+        this.sessions = sessions;
     }
     async getUsers(query) {
         const { search, role, status = 'ALL', restaurantId } = query;
@@ -446,6 +453,8 @@ let AdminUsersService = class AdminUsersService {
             where: { id },
             data,
         });
+        if (data.passwordHash || dto.role !== undefined)
+            this.sessions?.disconnectUser(id);
         if (dto.pinCode && dto.pinCode.trim().length > 0) {
             const pin = dto.pinCode.trim();
             if (!pin_util_1.PIN_PATTERN.test(pin))
@@ -481,6 +490,7 @@ let AdminUsersService = class AdminUsersService {
                 deletedBy: currentAdminId,
             },
         });
+        this.sessions?.disconnectUser(id);
         return {
             success: true,
             message: `User "${user.name}" has been successfully removed.`,
@@ -563,6 +573,8 @@ let AdminUsersService = class AdminUsersService {
                 updatedAt: true,
             },
         });
+        if (!isActive)
+            this.sessions?.disconnectUser(id);
         return {
             message: isActive ? 'Account reactivated successfully.' : 'Account disabled successfully.',
             user: {
@@ -575,6 +587,8 @@ let AdminUsersService = class AdminUsersService {
 exports.AdminUsersService = AdminUsersService;
 exports.AdminUsersService = AdminUsersService = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [prisma_service_1.PrismaService])
+    __param(1, (0, common_2.Optional)()),
+    __metadata("design:paramtypes", [prisma_service_1.PrismaService,
+        sessions_service_1.SessionsService])
 ], AdminUsersService);
 //# sourceMappingURL=admin-users.service.js.map

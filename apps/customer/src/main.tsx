@@ -7,11 +7,12 @@ import { fetchPlatformBranding } from './api/storefrontApi';
 import { setAppIcons, setTabIcon } from './lib/installTarget';
 
 // Remove service workers left by old builds, but keep the one that shows "order ready" notifications
+// and the owner app's /owner/sw.js (staff "new order" alerts; it caches nothing)
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then((registrations) => {
     for (const r of registrations) {
       const script = (r.active || r.waiting || r.installing)?.scriptURL || '';
-      if (!script.endsWith('/push-sw.js')) r.unregister();
+      if (!script.endsWith('/push-sw.js') && !script.endsWith('/owner/sw.js')) r.unregister();
     }
   });
   // The app's one worker: lets browsers offer "Install" and shows "order ready" notifications.

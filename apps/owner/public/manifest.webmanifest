@@ -5,7 +5,7 @@
   "start_url": "/owner/login?source=pwa",
   "scope": "/owner/",
   "display": "standalone",
-  "theme_color": "#c2410c",
+  "theme_color": "#0F766E",
   "background_color": "#ffffff",
   "icons": [
     {

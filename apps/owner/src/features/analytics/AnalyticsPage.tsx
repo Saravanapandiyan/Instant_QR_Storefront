@@ -24,7 +24,7 @@ import {
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { useScope } from '../../hooks/useScope';
 import { useCurrencyStore } from '../../store/useCurrencyStore';
-import { analyticsApi, type AnalyticsResponse } from './api/analyticsApi';
+import { analyticsApi, type AnalyticsResponse, type OrderListPage } from './api/analyticsApi';
 import { Button, DatePicker, Sheet, toast } from '../../components/ui';
 
 function getLocalDateInputString(date: Date): string {
@@ -97,6 +97,34 @@ export const AnalyticsPage: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // Restaurant, outlet and period sent with every analytics request
+  const periodParams = () => ({
+    branchId: selectedBranchId === 'ALL' ? undefined : selectedBranchId,
+    period,
+    startDate: period === 'custom' && startDate ? new Date(`${startDate}T00:00:00`).toISOString() : undefined,
+    endDate: period === 'custom' && endDate ? new Date(`${endDate}T23:59:59.999`).toISOString() : undefined,
+  });
+
+  // Order ledger: every order in the period, one page at a time from the server
+  const [ledger, setLedger] = useState<OrderListPage | null>(null);
+  const [isLedgerLoading, setIsLedgerLoading] = useState(false);
+  const ledgerRequestRef = useRef(0);
+  const fetchLedger = async (page: number, size: number) => {
+    if (!selectedRestaurantId) return;
+    if (period === 'custom' && (!startDate || !endDate)) return;
+    const requestId = ++ledgerRequestRef.current;
+    setIsLedgerLoading(true);
+    try {
+      const res = await analyticsApi.getOrders(selectedRestaurantId, { ...periodParams(), page, pageSize: size });
+      if (requestId === ledgerRequestRef.current) setLedger(res);
+    } catch (err: any) {
+      if (requestId === ledgerRequestRef.current) toast.error(err.message || 'Failed to load orders');
+    } finally {
+      if (requestId === ledgerRequestRef.current) setIsLedgerLoading(false);
+    }
+  };
+  const [isExporting, setIsExporting] = useState(false);
+
   // Fetch analytics. Each request gets a number; an answer for an older request (another
   // restaurant, outlet or period) is ignored so it cannot replace the current figures.
   const requestIdRef = useRef(0);
@@ -107,12 +135,7 @@ export const AnalyticsPage: React.FC = () => {
     if (showLoading) setIsLoading(true);
 
     try {
-      const res = await analyticsApi.getAnalytics(selectedRestaurantId, {
-        branchId: selectedBranchId === 'ALL' ? undefined : selectedBranchId,
-        period,
-        startDate: period === 'custom' && startDate ? new Date(`${startDate}T00:00:00`).toISOString() : undefined,
-        endDate: period === 'custom' && endDate ? new Date(`${endDate}T23:59:59.999`).toISOString() : undefined,
-      });
+      const res = await analyticsApi.getAnalytics(selectedRestaurantId, periodParams());
       if (requestId !== requestIdRef.current) return;
       setData(res);
       setCurrentPage(1);
@@ -127,22 +150,48 @@ export const AnalyticsPage: React.FC = () => {
   // Another restaurant / outlet: never show the previous one's figures while loading
   useEffect(() => {
     setData(null);
+    setLedger(null);
   }, [selectedRestaurantId, selectedBranchId]);
+
+  // Ledger page: reload when the page, page size or the analytics (period, outlet, refresh) change
+  useEffect(() => {
+    if (data) fetchLedger(currentPage, pageSize);
+  }, [data, currentPage, pageSize]);
 
   useEffect(() => {
     fetchAnalytics(true);
   }, [selectedRestaurantId, selectedBranchId, period, startDate, endDate]);
 
-  // Export CSV
-  const handleExportCsv = () => {
-    setIsExportOpen(false);
-    if (!data || !data.recentOrders || data.recentOrders.length === 0) {
-      toast.error('No orders available to export for this period.');
-      return;
+  /** Every order in the chosen period for the export (not just the latest few) */
+  const loadOrdersForExport = async () => {
+    if (!selectedRestaurantId || isExporting) return null;
+    setIsExporting(true);
+    try {
+      const { orders, total } = await analyticsApi.getAllOrders(selectedRestaurantId, periodParams());
+      if (orders.length === 0) {
+        toast.error('No orders available to export for this period.');
+        return null;
+      }
+      if (orders.length < total) {
+        toast.info(`Exported the latest ${orders.length} of ${total} orders. Choose a shorter period for the rest.`);
+      }
+      return orders;
+    } catch (err: any) {
+      toast.error(err.message || 'Could not prepare the report');
+      return null;
+    } finally {
+      setIsExporting(false);
     }
+  };
+
+  // Export CSV
+  const handleExportCsv = async () => {
+    setIsExportOpen(false);
+    const exportOrders = await loadOrdersForExport();
+    if (!exportOrders) return;
 
     const headers = ['Order #', 'Customer', 'Type', 'Table', 'Status', 'Total Amount', 'Branch', 'Date & Time'];
-    const rows = data.recentOrders.map((o) =>
+    const rows = exportOrders.map((o) =>
       [
         `#${o.orderNumber}`,
         o.customerName || 'Guest',
@@ -170,15 +219,13 @@ export const AnalyticsPage: React.FC = () => {
   };
 
   // Export Excel (.xls compatible)
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     setIsExportOpen(false);
-    if (!data || !data.recentOrders || data.recentOrders.length === 0) {
-      toast.error('No orders available to export for this period.');
-      return;
-    }
+    const exportOrders = await loadOrdersForExport();
+    if (!exportOrders) return;
 
     const headers = ['Order #', 'Customer', 'Type', 'Table', 'Status', 'Total Amount', 'Branch', 'Date & Time'];
-    const rows = data.recentOrders.map((o) => [
+    const rows = exportOrders.map((o) => [
       `#${o.orderNumber}`,
       o.customerName || 'Guest',
       o.orderType,
@@ -249,14 +296,10 @@ export const AnalyticsPage: React.FC = () => {
   }, [hourlyPeak]);
 
   // Pagination for Order Audit Ledger
-  const allRecentOrders = data?.recentOrders || [];
-  const totalOrdersCount = allRecentOrders.length;
+  const totalOrdersCount = ledger?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(totalOrdersCount / pageSize));
   const safeCurrentPage = Math.min(currentPage, totalPages);
-  const paginatedOrders = useMemo(() => {
-    const startIdx = (safeCurrentPage - 1) * pageSize;
-    return allRecentOrders.slice(startIdx, startIdx + pageSize);
-  }, [allRecentOrders, safeCurrentPage, pageSize]);
+  const paginatedOrders = ledger?.orders ?? [];
 
   const PERIOD_LABELS: Record<typeof period, string> = {
     today: 'Today',
@@ -782,7 +825,7 @@ export const AnalyticsPage: React.FC = () => {
                           style={{ height: `${heightPercent}%` }}
                           className={`w-full rounded-t-lg transition-all ${isActive ? 'ring-2 ring-primary/50' : ''} ${
                             h.orderCount > 0
-                              ? 'bg-gradient-to-t from-primary to-orange-400 group-hover:brightness-110 shadow-xs'
+                              ? 'bg-gradient-to-t from-primary to-primary/60 group-hover:brightness-110 shadow-xs'
                               : 'bg-surface-2 border border-border'
                           }`}
                         />
@@ -872,7 +915,7 @@ export const AnalyticsPage: React.FC = () => {
               <p className="hidden md:block text-xs text-muted">Detailed log of recent orders for reconciliation</p>
             </div>
             <span className="text-xs font-bold text-muted">
-              {data?.recentOrders.length || 0} Tickets
+              {isLedgerLoading && !ledger ? '…' : totalOrdersCount} Tickets
             </span>
           </div>
 

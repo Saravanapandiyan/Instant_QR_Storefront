@@ -23,8 +23,8 @@ self.addEventListener('fetch', function (event) {
 });
 
 // ---------- Push notifications (Firebase Cloud Messaging, data-only messages) ----------
-// The server sends { title, body, link, tag, audience }. When the app is open and in front,
-// the page is told instead (it already plays the order sound), so nothing pops up twice.
+// The server sends { title, body, link, tag, audience, restaurantId }. When this app is open and in front
+// and the page says it already shows the alert (same restaurant), nothing pops up twice; otherwise it is shown.
 self.addEventListener('push', function (event) {
   var payload = {};
   try {
@@ -49,19 +49,42 @@ self.addEventListener('push', function (event) {
 
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (windows) {
+      // Only this app's own pages count (not the customer or admin site open in another tab)
       var inFront = windows.filter(function (w) {
-        return w.visibilityState === 'visible' && w.focused;
+        return w.visibilityState === 'visible' && w.focused && w.url.indexOf(scope) === 0;
       });
-      if (inFront.length) {
-        inFront.forEach(function (w) {
-          w.postMessage({ type: 'instadine-push', data: data });
-        });
-        return undefined;
-      }
-      return self.registration.showNotification(title, options);
+      if (!inFront.length) return self.registration.showNotification(title, options);
+      // Ask the open page whether it already shows this alert (same restaurant selected).
+      // No "yes" in time (older page, other restaurant, page busy) means the notification is shown.
+      return Promise.all(inFront.map(function (w) { return askPage(w, data); })).then(function (answers) {
+        if (answers.indexOf(true) !== -1) return undefined;
+        return self.registration.showNotification(title, options);
+      });
     }),
   );
 });
+
+function askPage(client, data) {
+  return new Promise(function (resolve) {
+    var done = false;
+    var finish = function (value) {
+      if (done) return;
+      done = true;
+      resolve(value);
+    };
+    try {
+      var channel = new MessageChannel();
+      channel.port1.onmessage = function (event) {
+        finish(Boolean(event.data && event.data.handled));
+      };
+      client.postMessage({ type: 'instadine-push', data: data }, [channel.port2]);
+    } catch (e) {
+      finish(false);
+      return;
+    }
+    setTimeout(function () { finish(false); }, 1500);
+  });
+}
 
 self.addEventListener('notificationclick', function (event) {
   event.notification.close();

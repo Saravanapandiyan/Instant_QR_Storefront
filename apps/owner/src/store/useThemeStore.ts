@@ -15,7 +15,7 @@ const applyThemeToDOM = (theme: Theme) => {
   if (theme === 'dark') {
     root.classList.add('dark');
     if (metaThemeColor) {
-      metaThemeColor.setAttribute('content', '#09090b');
+      metaThemeColor.setAttribute('content', '#0A1312');
     }
   } else {
     root.classList.remove('dark');

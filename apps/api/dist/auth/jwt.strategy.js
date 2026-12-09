@@ -15,6 +15,7 @@ const passport_1 = require("@nestjs/passport");
 const passport_jwt_1 = require("passport-jwt");
 const prisma_service_1 = require("../prisma/prisma.service");
 const secrets_1 = require("../common/config/secrets");
+const password_version_1 = require("../common/sessions/password-version");
 let JwtStrategy = class JwtStrategy extends (0, passport_1.PassportStrategy)(passport_jwt_1.Strategy) {
     prisma;
     constructor(prisma) {
@@ -41,6 +42,9 @@ let JwtStrategy = class JwtStrategy extends (0, passport_1.PassportStrategy)(pas
         });
         if (!user || user.isDeleted) {
             throw new common_1.UnauthorizedException('This account is no longer active');
+        }
+        if (!(0, password_version_1.tokenMatchesPassword)(payload.pv, user.passwordHash)) {
+            throw new common_1.UnauthorizedException('Your password was changed. Please sign in again.');
         }
         const { passwordHash, ...sanitizedUser } = user;
         return {

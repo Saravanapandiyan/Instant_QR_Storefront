@@ -11,6 +11,7 @@ export declare class AnalyticsService {
     private readonly prisma;
     private readonly access;
     constructor(prisma: PrismaService, access: RestaurantAccessService);
+    private resolveScope;
     getRestaurantAnalytics(restaurantId: string, userId: string, query: AnalyticsQueryDto): Promise<{
         restaurantId: string;
         restaurantName: string;
@@ -54,6 +55,28 @@ export declare class AnalyticsService {
             count: number;
         }[];
         recentOrders: {
+            id: string;
+            orderNumber: number;
+            customerName: string;
+            customerPhone: string;
+            orderType: import("@prisma/client").$Enums.OrderType;
+            tableNumber: string | null;
+            status: import("@prisma/client").$Enums.OrderStatus;
+            paymentMethod: import("@prisma/client").$Enums.PaymentMethod;
+            paymentStatus: import("@prisma/client").$Enums.PaymentStatus;
+            totalAmount: number;
+            createdAt: Date;
+            branchName: string;
+        }[];
+    }>;
+    listOrders(restaurantId: string, userId: string, query: AnalyticsQueryDto & {
+        page?: number;
+        pageSize?: number;
+    }): Promise<{
+        total: number;
+        page: number;
+        pageSize: number;
+        orders: {
             id: string;
             orderNumber: number;
             customerName: string;

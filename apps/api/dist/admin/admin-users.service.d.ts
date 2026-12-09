@@ -1,4 +1,5 @@
 import { PrismaService } from '../prisma/prisma.service';
+import { SessionsService } from '../common/sessions/sessions.service';
 import { Role } from '@prisma/client';
 export declare class AdminUsersQuery {
     search?: string;
@@ -33,7 +34,8 @@ export declare class UpdateUserStatusDto {
 }
 export declare class AdminUsersService {
     private readonly prisma;
-    constructor(prisma: PrismaService);
+    private readonly sessions?;
+    constructor(prisma: PrismaService, sessions?: SessionsService | undefined);
     getUsers(query: AdminUsersQuery): Promise<{
         counts: {
             total: number;

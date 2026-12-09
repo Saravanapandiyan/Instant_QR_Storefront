@@ -15,6 +15,7 @@ const common_1 = require("@nestjs/common");
 const restaurant_access_service_1 = require("../common/access/restaurant-access.service");
 const prisma_service_1 = require("../prisma/prisma.service");
 const storage_service_1 = require("../common/storage/storage.service");
+const file_usage_1 = require("../common/storage/file-usage");
 let RestaurantsService = class RestaurantsService {
     prisma;
     storageService;
@@ -56,6 +57,7 @@ let RestaurantsService = class RestaurantsService {
         else {
             slug = await this.generateUniqueSlug(createDto.name);
         }
+        (0, file_usage_1.assertClientLogoUrl)(createDto.logoUrl);
         let logoUrl = createDto.logoUrl;
         if (file) {
             logoUrl = await this.storageService.uploadFile(file, 'restaurants');
@@ -168,13 +170,11 @@ let RestaurantsService = class RestaurantsService {
             }
             dataToUpdate.slug = slug;
         }
+        (0, file_usage_1.assertClientLogoUrl)(updateDto.logoUrl, restaurant.logoUrl);
         if (file) {
-            if (restaurant.logoUrl) {
-                await this.storageService.deleteFile(restaurant.logoUrl);
-            }
             dataToUpdate.logoUrl = await this.storageService.uploadFile(file, 'restaurants');
         }
-        return this.prisma.restaurant.update({
+        const updated = await this.prisma.restaurant.update({
             where: { id },
             data: dataToUpdate,
             include: {
@@ -184,6 +184,10 @@ let RestaurantsService = class RestaurantsService {
                 },
             },
         });
+        if (restaurant.logoUrl && dataToUpdate.logoUrl !== undefined && dataToUpdate.logoUrl !== restaurant.logoUrl) {
+            await (0, file_usage_1.deleteStoredFileIfUnused)(this.prisma, this.storageService, restaurant.logoUrl).catch(() => undefined);
+        }
+        return updated;
     }
     async remove(id, ownerId) {
         await this.findOne(id);

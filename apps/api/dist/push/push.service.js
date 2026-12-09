@@ -97,6 +97,7 @@ let PushService = PushService_1 = class PushService {
             title: `New order #${order.orderNumber}`,
             body: [where, count ? `${count} item${count === 1 ? '' : 's'}` : null, 'Tap to open Live Orders'].filter(Boolean).join(' · '),
             link: '/owner/orders',
+            restaurantId: order.restaurantId,
             tag: `order-${order.id}`,
             audience: 'staff',
         });
@@ -109,6 +110,7 @@ let PushService = PushService_1 = class PushService {
             title: `Cook order #${order.orderNumber}`,
             body: [order.tableNumber, order.branch?.name, 'Tap to open the kitchen screen'].filter(Boolean).join(' · '),
             link: '/owner/kds',
+            restaurantId: order.restaurantId,
             tag: `kitchen-${order.id}`,
             audience: 'staff',
         });

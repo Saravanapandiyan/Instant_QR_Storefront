@@ -49,7 +49,7 @@ function apply(icons: AppIconSet | null) {
     id: new URL(`${BASE}login?source=pwa`, origin).href,
     related_applications: [{ platform: 'webapp', url: new URL(`${BASE}manifest.webmanifest`, origin).href }],
     display: 'standalone',
-    theme_color: '#c2410c',
+    theme_color: '#0F766E',
     background_color: '#ffffff',
     icons: [
       { src: url(icons.icon192), sizes: '192x192', type: 'image/png', purpose: 'any' },

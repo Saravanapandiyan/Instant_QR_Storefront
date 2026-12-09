@@ -4,12 +4,16 @@
 <head>
     <meta charset="UTF-8" />
     <script>
-        // Immediately unregister all Service Workers and clear legacy CacheStorage
+        // Unregister service workers left by old builds and clear legacy CacheStorage.
+        // Keeps the owner app's /owner/sw.js and the customer site's /push-sw.js (push alerts only, no caching).
         if ('serviceWorker' in navigator) {
             navigator.serviceWorker.getRegistrations().then(function(regs) {
                 if (Array.isArray(regs)) {
                     for (var i = 0; i < regs.length; i++) {
-                        if (regs[i] && typeof regs[i].unregister === 'function') {
+                        var w = regs[i] && (regs[i].active || regs[i].waiting || regs[i].installing);
+                        var script = (w && w.scriptURL) || '';
+                        var keep = script.slice(-11) === '/push-sw.js' || script.slice(-12) === '/owner/sw.js';
+                        if (regs[i] && typeof regs[i].unregister === 'function' && !keep) {
                             regs[i].unregister();
                         }
                     }

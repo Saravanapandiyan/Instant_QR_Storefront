@@ -152,9 +152,22 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
 
   if (loading && !order) {
     return (
-      <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 text-center shadow-2xl max-w-sm w-full">
-          <RotateCw className="w-8 h-8 animate-spin text-orange-600 mx-auto mb-3" />
+      <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4" {...closeOnBackdrop(onClose)}>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Loading order status"
+          className="relative bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-6 text-center shadow-2xl max-w-sm w-full"
+        >
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="absolute top-2 right-2 w-10 h-10 rounded-full flex items-center justify-center text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+          <RotateCw className="w-8 h-8 animate-spin text-[var(--sf-primary)] mx-auto mb-3" />
           <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Loading order status...</p>
         </div>
       </div>

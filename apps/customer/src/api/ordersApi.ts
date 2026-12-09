@@ -128,9 +128,25 @@ export async function placeCashOrder(
   return data;
 }
 
+/** A slow or stuck network must not leave the order screen loading forever */
+const ORDER_FETCH_TIMEOUT_MS = 15000;
+
 export async function fetchOrderDetails(orderId: string): Promise<PlacedOrder> {
-  const res = await fetch(`${API_BASE}/orders/${encodeURIComponent(orderId)}`);
-  const data = await readJson(res);
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), ORDER_FETCH_TIMEOUT_MS) : null;
+  let res: Response;
+  let data: any;
+  try {
+    res = await fetch(`${API_BASE}/orders/${encodeURIComponent(orderId)}`, controller ? { signal: controller.signal } : undefined);
+    data = await readJson(res);
+  } catch (err: any) {
+    if (err?.name === 'AbortError') throw new ApiError('The connection is slow. Please try again.', 0);
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+  // Timed out while reading the answer (readJson then gives an empty object)
+  if (controller?.signal.aborted) throw new ApiError('The connection is slow. Please try again.', 0);
   if (!res.ok) {
     throw new ApiError(errorMessage(data, 'Failed to fetch order status.'), res.status);
   }

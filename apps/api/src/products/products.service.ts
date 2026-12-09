@@ -5,6 +5,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { deleteStoredFileIfUnused } from '../common/storage/file-usage';
 import { StorageService } from '../common/storage/storage.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
@@ -289,8 +290,7 @@ export class ProductsService {
 
     // Remove the replaced file unless another dish still shows it
     if (imageUrl !== undefined && product.imageUrl && product.imageUrl !== imageUrl) {
-      const stillUsed = await this.prisma.product.count({ where: { imageUrl: product.imageUrl } });
-      if (stillUsed === 0) await this.storageService.deleteFile(product.imageUrl);
+      await deleteStoredFileIfUnused(this.prisma, this.storageService, product.imageUrl).catch(() => undefined);
     }
 
     if (generateImage === 'true' && userId) {

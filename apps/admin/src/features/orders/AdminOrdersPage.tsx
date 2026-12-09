@@ -34,6 +34,7 @@ import { useAdminScopeStore } from '../../store/useAdminScopeStore.ts';
 import { useCurrencyConverter } from '../../utils/currencyConverter.ts';
 import { toast } from '../../components/ui/toast/useAdminToastStore.ts';
 import { closeOnBackdrop } from '../../lib/backdrop.ts';
+import { confirmAction } from '../../components/ui/confirm/AdminConfirmDialog';
 
 const STATUS_BADGES: Record<
   OrderStatus,
@@ -744,12 +745,24 @@ export function AdminOrdersPage() {
                             <div className="flex items-center gap-1.5">
                               <select
                                 value={order.status}
-                                onChange={(e) =>
-                                  statusMutation.mutate({
-                                    orderId: order.id,
-                                    status: e.target.value as OrderStatus,
-                                  })
-                                }
+                                onChange={async (e) => {
+                                  const next = e.target.value as OrderStatus;
+                                  if (next === order.status) return;
+                                  const cancelling = next === 'CANCELLED';
+                                  const ok = await confirmAction({
+                                    title: cancelling
+                                      ? `Cancel order #${order.orderNumber}?`
+                                      : `Change order #${order.orderNumber} to ${STATUS_BADGES[next]?.label || next}?`,
+                                    message: cancelling
+                                      ? 'The restaurant and the customer will see this order as cancelled. This cannot be undone from here.'
+                                      : `It is ${STATUS_BADGES[order.status]?.label || order.status} now. The restaurant and the customer will see the new status.`,
+                                    confirmLabel: cancelling ? 'Cancel order' : 'Change status',
+                                    cancelLabel: cancelling ? 'Keep order' : 'Keep as is',
+                                    danger: cancelling,
+                                  });
+                                  if (!ok) return;
+                                  statusMutation.mutate({ orderId: order.id, status: next });
+                                }}
                                 className="text-[11px] font-bold px-2.5 py-1 rounded-full border cursor-pointer focus:outline-none"
                                 style={{
                                   backgroundColor: statusConfig.bg,

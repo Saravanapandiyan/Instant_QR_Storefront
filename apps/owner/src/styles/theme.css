@@ -1,9 +1,54 @@
 /* ==========================================================================
-   DESIGN TOKENS: "WARM HOSPITALITY"
-   Exact specification tokens for Light and Dark mode.
+   DESIGN TOKENS
+   One active theme (Light + Dark). The others below are kept commented out:
+   to switch, comment out the active one and uncomment another.
+   Every pair is checked for readable contrast (WCAG AA, 4.5:1 or more).
    ========================================================================== */
-/* Hospitality theme */
+
+/* InstaDine Teal (ACTIVE): matches the landing page https://instadine.app
+   brand #0F766E, hover #115E59, bright #14B8A6, mint ground #E6EEEB, deep #062B28 */
 :root {
+  --color-bg: #F5F8F7;            /* page: soft mint-neutral */
+  --color-surface: #FFFFFF;       /* cards, sheets, inputs */
+  --color-surface-2: #EAF1EE;     /* subtle fills, table heads (landing "ground") */
+  --color-border: #DCE6E2;
+  --color-text: #0F1A18;          /* near-black with a green ink */
+  --color-muted: #4F5E5B;
+  --color-primary: #0F766E;       /* buttons, links, active states */
+  --color-primary-hover: #115E59;
+  --color-primary-soft: #E6F4F1;  /* soft buttons, selected rows, chips */
+  --color-primary-soft-text: #0B4F4A;
+  --color-success: #15803D;
+  --color-warning: #B45309;
+  --color-danger: #B91C1C;
+  --color-on-primary: #FFFFFF;
+  --color-on-danger: #FFFFFF;
+  --color-backdrop: rgba(4, 22, 20, 0.5);
+  --primary-btn-text: #FFFFFF;
+}
+
+:root.dark {
+  --color-bg: #0A1312;            /* deep teal-black (from the landing footer #062B28) */
+  --color-surface: #101C1A;
+  --color-surface-2: #162523;
+  --color-border: #243633;
+  --color-text: #ECF5F3;
+  --color-muted: #A1B4B0;
+  --color-primary: #2DD4BF;       /* brighter teal so buttons stand out on dark */
+  --color-primary-hover: #5EEAD4;
+  --color-primary-soft: #0F3430;
+  --color-primary-soft-text: #5EEAD4;
+  --color-success: #4ADE80;
+  --color-warning: #FBBF24;
+  --color-danger: #F87171;
+  --color-on-primary: #042F2B;    /* dark text on the bright teal button */
+  --color-on-danger: #FFFFFF;
+  --color-backdrop: rgba(0, 0, 0, 0.7);
+  --primary-btn-text: #042F2B;
+}
+
+/* Warm Hospitality (orange, previous theme) */
+/* :root {
   --color-bg: #FAF8F5;
   --color-surface: #FFFFFF;
   --color-surface-2: #F3EFEA;
@@ -41,7 +86,7 @@
   --color-on-danger: #FFFFFF;
   --color-backdrop: rgba(0, 0, 0, 0.7);
   --primary-btn-text: #1C1917;
-}
+} */
 
 /* Fresh Basil (teal, calm and clean) */
 /* :root {

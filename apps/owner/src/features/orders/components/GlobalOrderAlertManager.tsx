@@ -138,6 +138,24 @@ export const GlobalOrderAlertManager: React.FC = () => {
     }
   }, [restaurantId]);
 
+  // The push worker asks the page in front whether it already shows this alert.
+  // Yes only when the order is for the restaurant open here; otherwise the worker shows a notification.
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      const msg = event.data as { type?: string; data?: { restaurantId?: string } } | null;
+      if (!msg || msg.type !== 'instadine-push') return;
+      const port = event.ports?.[0];
+      if (!port) return;
+      const orderRestaurant = msg.data?.restaurantId;
+      const handled = !orderRestaurant || (Boolean(restaurantId) && orderRestaurant === restaurantId);
+      port.postMessage({ handled });
+      if (handled && orderRestaurant) void checkPendingOrders();
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, [restaurantId, checkPendingOrders]);
+
   useEffect(() => {
     if (!restaurantId) return;
 

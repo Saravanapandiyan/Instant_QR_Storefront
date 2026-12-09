@@ -4,12 +4,13 @@ import './index.css';
 import App from './App.tsx';
 
 // Remove service workers left by old builds, but keep ours (sw.js: installable app + push notifications)
+// and the customer site's /push-sw.js (its "order ready" alerts; it caches nothing)
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then((registrations) => {
     for (const r of registrations) {
       const script = (r.active || r.waiting || r.installing)?.scriptURL || '';
       const ours = script.endsWith(`${import.meta.env.BASE_URL}sw.js`);
-      if (!ours) r.unregister();
+      if (!ours && !script.endsWith('/push-sw.js')) r.unregister();
     }
   });
 }

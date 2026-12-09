@@ -3,6 +3,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
 import { AccessModule } from './common/access/access.module';
+import { SessionsModule } from './common/sessions/sessions.module';
 import { RestaurantsModule } from './restaurants/restaurants.module';
 import { BranchesModule } from './branches/branches.module';
 import { AuthModule } from './auth/auth.module';
@@ -24,6 +25,7 @@ import { PushModule } from './push/push.module';
   imports: [
     PrismaModule,
     AccessModule,
+    SessionsModule,
     RestaurantsModule,
     BranchesModule,
     AuthModule,

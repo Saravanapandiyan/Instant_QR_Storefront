@@ -41,25 +41,25 @@ export const NewOrderAlertModal: React.FC<NewOrderAlertModalProps> = ({
       <aside
         role="alertdialog"
         aria-label={`New order #${order.orderNumber}`}
-        className="fixed z-[90] left-3 right-3 top-1/2 -translate-y-1/2 mx-auto max-w-sm md:left-auto md:top-6 md:right-6 md:translate-y-0 md:w-96 md:max-w-none max-h-[88dvh] bg-surface rounded-3xl shadow-2xl overflow-hidden flex flex-col ring-1 ring-black/5 md:border-2 md:border-orange-600"
+        className="fixed z-[90] left-3 right-3 top-1/2 -translate-y-1/2 mx-auto max-w-sm md:left-auto md:top-6 md:right-6 md:translate-y-0 md:w-96 md:max-w-none max-h-[88dvh] bg-surface rounded-3xl shadow-2xl overflow-hidden flex flex-col ring-1 ring-black/5 md:border-2 md:border-primary"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header: deep orange, white text */}
-        <div className="shrink-0 bg-orange-600 text-white px-4 py-3 flex items-center gap-3">
-          <span className="relative w-10 h-10 rounded-2xl bg-white/20 flex items-center justify-center shrink-0">
-            <Bell className="w-5 h-5 text-white" />
-            <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-white animate-ping" aria-hidden="true" />
+        {/* Header: brand colour */}
+        <div className="shrink-0 bg-primary text-on-primary px-4 py-3 flex items-center gap-3">
+          <span className="relative w-10 h-10 rounded-2xl bg-on-primary/15 flex items-center justify-center shrink-0">
+            <Bell className="w-5 h-5 text-on-primary" />
+            <span className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-on-primary animate-ping" aria-hidden="true" />
           </span>
           <div className="flex-1 min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-white/80 leading-none">New order</p>
-            <h3 className="text-2xl font-black text-white leading-tight">#{order.orderNumber}</h3>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-on-primary/80 leading-none">New order</p>
+            <h3 className="text-2xl font-black text-on-primary leading-tight">#{order.orderNumber}</h3>
           </div>
           <button
             type="button"
             onClick={onSilence}
             aria-label="Silence and close"
             title="Silence and close"
-            className="w-10 h-10 -mr-1 shrink-0 rounded-xl text-white hover:bg-white/20 flex items-center justify-center transition-colors cursor-pointer"
+            className="w-10 h-10 -mr-1 shrink-0 rounded-xl text-on-primary hover:bg-on-primary/15 flex items-center justify-center transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -90,7 +90,7 @@ export const NewOrderAlertModal: React.FC<NewOrderAlertModalProps> = ({
               )}
             </div>
             {where && (
-              <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-orange-600/10 text-orange-700 dark:text-orange-300 font-bold text-xs">
+              <span className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary-soft text-primary-soft-text font-bold text-xs">
                 {order.orderType === 'DINE_IN' ? <Utensils className="w-3.5 h-3.5" /> : <ShoppingBag className="w-3.5 h-3.5" />}
                 {where}
               </span>
@@ -157,7 +157,7 @@ export const NewOrderAlertModal: React.FC<NewOrderAlertModalProps> = ({
             <button
               type="button"
               onClick={() => onAccept(order)}
-              className="h-12 flex-1 px-4 rounded-xl text-sm font-bold whitespace-nowrap bg-orange-600 hover:bg-orange-700 text-white shadow-xs flex items-center justify-center gap-1.5 transition-transform active:scale-95 cursor-pointer"
+              className="h-12 flex-1 px-4 rounded-xl text-sm font-bold whitespace-nowrap bg-primary hover:bg-primary-hover text-on-primary shadow-xs flex items-center justify-center gap-1.5 transition-transform active:scale-95 cursor-pointer"
             >
               <ChefHat className="w-4 h-4" />
               Accept order

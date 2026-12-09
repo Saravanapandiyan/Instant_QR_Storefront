@@ -35,8 +35,9 @@ export const authApi = {
     return apiClient.post<AuthResponse>(API_ENDPOINTS.AUTH.QR_LOGIN_REDEEM, { token });
   },
 
-  changePassword: async (data: ChangePasswordInput): Promise<{ message: string }> => {
-    return apiClient.patch<{ message: string }>(API_ENDPOINTS.AUTH.CHANGE_PASSWORD, data);
+  /** accessToken: a new sign-in for this device (sign-ins made with the old password stop working) */
+  changePassword: async (data: ChangePasswordInput): Promise<{ message: string; accessToken?: string }> => {
+    return apiClient.patch<{ message: string; accessToken?: string }>(API_ENDPOINTS.AUTH.CHANGE_PASSWORD, data);
   },
 };
 

@@ -7,7 +7,9 @@ import {
 } from '@nestjs/common';
 import { IsOptional, IsString, IsEnum, IsBoolean, IsNotEmpty, IsEmail, Matches } from 'class-validator';
 import * as bcrypt from 'bcrypt';
+import { Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { SessionsService } from '../common/sessions/sessions.service';
 import { Role } from '@prisma/client';
 import { PIN_PATTERN, hashPin } from '../staff/pin.util';
 
@@ -119,7 +121,10 @@ export class UpdateUserStatusDto {
 
 @Injectable()
 export class AdminUsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly sessions?: SessionsService,
+  ) {}
 
   // 1. Get users directory with search, role/status filtering and scope filtering
   async getUsers(query: AdminUsersQuery) {
@@ -389,6 +394,8 @@ export class AdminUsersService {
       where: { id },
       data,
     });
+    // New password or role: their live connections reconnect and are checked again
+    if (data.passwordHash || dto.role !== undefined) this.sessions?.disconnectUser(id);
 
     // If PIN code provided, update in staffProfiles
     if (dto.pinCode && dto.pinCode.trim().length > 0) {
@@ -431,6 +438,7 @@ export class AdminUsersService {
         deletedBy: currentAdminId,
       },
     });
+    this.sessions?.disconnectUser(id);
 
     return {
       success: true,
@@ -527,6 +535,7 @@ export class AdminUsersService {
         updatedAt: true,
       },
     });
+    if (!isActive) this.sessions?.disconnectUser(id);
 
     return {
       message: isActive ? 'Account reactivated successfully.' : 'Account disabled successfully.',

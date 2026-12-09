@@ -19,6 +19,7 @@ const business_time_1 = require("./business-time");
 const NOT_SALES = [client_1.OrderStatus.PENDING, client_1.OrderStatus.CANCELLED];
 const RECENT_ORDERS_LIMIT = 20;
 const TOP_DISHES_LIMIT = 10;
+const ORDER_LIST_MAX_PAGE_SIZE = 500;
 const round2 = (n) => Math.round(n * 100) / 100;
 function canSeeAnalytics(access) {
     if (access.isOwner || access.isSuperAdmin)
@@ -33,7 +34,7 @@ let AnalyticsService = class AnalyticsService {
         this.prisma = prisma;
         this.access = access;
     }
-    async getRestaurantAnalytics(restaurantId, userId, query) {
+    async resolveScope(restaurantId, userId, query) {
         const access = await this.access.get(userId, restaurantId);
         if (!canSeeAnalytics(access)) {
             throw new common_1.ForbiddenException('You do not have permission to see analytics');
@@ -86,6 +87,10 @@ let AnalyticsService = class AnalyticsService {
             ...(branchIds ? { branchId: { in: branchIds } } : {}),
             ...(from || to ? { createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) } } : {}),
         };
+        return { restaurant, branchIds, from, to, tz, period, scope };
+    }
+    async getRestaurantAnalytics(restaurantId, userId, query) {
+        const { restaurant, branchIds, from, to, tz, period, scope } = await this.resolveScope(restaurantId, userId, query);
         const sales = { ...scope, status: { notIn: NOT_SALES } };
         const [groups, statusCounts, dishes, buckets, recent] = await Promise.all([
             this.prisma.order.groupBy({
@@ -218,6 +223,53 @@ let AnalyticsService = class AnalyticsService {
                 .sort((a, b) => a.date.localeCompare(b.date))
                 .map((d) => ({ ...d, revenue: round2(d.revenue) })),
             recentOrders: recent.map((o) => ({
+                id: o.id,
+                orderNumber: o.orderNumber,
+                customerName: o.customerName,
+                customerPhone: o.customerPhone,
+                orderType: o.orderType,
+                tableNumber: o.tableNumber,
+                status: o.status,
+                paymentMethod: o.paymentMethod,
+                paymentStatus: o.paymentStatus,
+                totalAmount: Number(o.totalAmount),
+                createdAt: o.createdAt,
+                branchName: o.branch?.name,
+            })),
+        };
+    }
+    async listOrders(restaurantId, userId, query) {
+        const { scope } = await this.resolveScope(restaurantId, userId, query);
+        const pageSize = Math.min(Math.max(Math.floor(Number(query.pageSize) || 50), 1), ORDER_LIST_MAX_PAGE_SIZE);
+        const page = Math.max(Math.floor(Number(query.page) || 1), 1);
+        const [total, rows] = await Promise.all([
+            this.prisma.order.count({ where: scope }),
+            this.prisma.order.findMany({
+                where: scope,
+                orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+                skip: (page - 1) * pageSize,
+                take: pageSize,
+                select: {
+                    id: true,
+                    orderNumber: true,
+                    customerName: true,
+                    customerPhone: true,
+                    orderType: true,
+                    tableNumber: true,
+                    status: true,
+                    paymentMethod: true,
+                    paymentStatus: true,
+                    totalAmount: true,
+                    createdAt: true,
+                    branch: { select: { name: true } },
+                },
+            }),
+        ]);
+        return {
+            total,
+            page,
+            pageSize,
+            orders: rows.map((o) => ({
                 id: o.id,
                 orderNumber: o.orderNumber,
                 customerName: o.customerName,

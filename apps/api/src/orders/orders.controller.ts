@@ -70,6 +70,19 @@ export class OrdersController {
     return this.ordersService.getOwnerOrders(restaurantId, user.id, query);
   }
 
+  @Get('restaurant/:restaurantId/summary')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Overview totals (all time and today) worked out in the database' })
+  async getOwnerOrderSummary(
+    @Param('restaurantId') restaurantId: string,
+    @CurrentUser() user: any,
+    @Query('branchId') branchId?: string,
+    @Query('todayStart') todayStart?: string,
+  ) {
+    return this.ordersService.getOwnerOrderSummary(restaurantId, user.id, { branchId, todayStart });
+  }
+
   // 4. Owner: Update order status (Confirm, Prep, Ready, Complete, Cancel)
   @Patch(':id/status')
   @UseGuards(JwtAuthGuard)

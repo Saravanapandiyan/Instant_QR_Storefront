@@ -13,6 +13,7 @@ exports.ProductsService = void 0;
 require("multer");
 const common_1 = require("@nestjs/common");
 const prisma_service_1 = require("../prisma/prisma.service");
+const file_usage_1 = require("../common/storage/file-usage");
 const storage_service_1 = require("../common/storage/storage.service");
 const client_1 = require("@prisma/client");
 const dish_image_util_1 = require("../common/storage/dish-image.util");
@@ -237,9 +238,7 @@ let ProductsService = class ProductsService {
             },
         });
         if (imageUrl !== undefined && product.imageUrl && product.imageUrl !== imageUrl) {
-            const stillUsed = await this.prisma.product.count({ where: { imageUrl: product.imageUrl } });
-            if (stillUsed === 0)
-                await this.storageService.deleteFile(product.imageUrl);
+            await (0, file_usage_1.deleteStoredFileIfUnused)(this.prisma, this.storageService, product.imageUrl).catch(() => undefined);
         }
         if (generateImage === 'true' && userId) {
             const aiImage = await this.queueAiImage(userId, updated.restaurantId, updated.id);

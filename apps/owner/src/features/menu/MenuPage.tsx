@@ -503,7 +503,7 @@ export const MenuPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => handleOpenNewDish(cat.id)}
-                            className="shrink-0 min-h-8 text-xs font-semibold text-[#c2410c] dark:text-orange-400 hover:underline cursor-pointer"
+                            className="shrink-0 min-h-8 text-xs font-semibold text-primary hover:underline cursor-pointer"
                             aria-label={`Add dish to ${cat.name}`}
                           >
                             <span className="md:hidden">+ Add</span>
@@ -520,7 +520,7 @@ export const MenuPage: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => handleOpenNewDish(cat.id)}
-                              className="text-[#c2410c] dark:text-orange-400 hover:underline font-semibold cursor-pointer"
+                              className="text-primary hover:underline font-semibold cursor-pointer"
                             >
                               Add one now
                             </button>
@@ -602,7 +602,7 @@ export const MenuPage: React.FC = () => {
                                       if (imageSrc) setViewingPhoto({ name: dish.name, src: imageSrc, dish });
                                       else if (canManageCatalog) handleOpenEditDish(dish);
                                     }}
-                                    className="relative w-12 h-12 rounded-[10px] bg-amber-600 overflow-hidden shrink-0 flex items-center justify-center text-white font-bold text-sm shadow-2xs cursor-pointer"
+                                    className="relative w-12 h-12 rounded-[10px] bg-primary-soft overflow-hidden shrink-0 flex items-center justify-center text-primary-soft-text font-bold text-sm shadow-2xs cursor-pointer"
                                   >
                                     {imageSrc ? (
                                       <img

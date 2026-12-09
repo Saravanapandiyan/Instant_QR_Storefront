@@ -157,6 +157,23 @@ export const DashboardPage: React.FC = () => {
     },
   });
 
+  // Totals worked out on the server (the list above holds only the latest orders). Same query
+  // key prefix, so it reloads together with the list on every order event.
+  const todayStartIso = (() => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d.toISOString();
+  })();
+  const { data: orderSummary } = useQuery({
+    queryKey: ['overview-orders', 'summary', user?.id, selectedRestaurantId, selectedBranchId, todayStartIso],
+    enabled: Boolean(selectedRestaurantId) && canViewOrders && !!user?.id,
+    queryFn: () =>
+      ordersApi.getSummary(selectedRestaurantId, {
+        branchId: selectedBranchId === 'ALL' ? undefined : selectedBranchId,
+        todayStart: todayStartIso,
+      }),
+  });
+
   useEffect(() => {
     if (!selectedRestaurantId || !canViewOrders) return;
     const socket = getOwnerSocket();
@@ -321,6 +338,34 @@ export const DashboardPage: React.FC = () => {
       .filter((o) => o.paymentStatus === 'PAID')
       .reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
 
+    // Totals: from the server summary when loaded (counts every order); the sums above only
+    // cover the latest orders in the list, so they are just the fallback.
+    const all = orderSummary?.allTime;
+    const today = orderSummary?.today;
+    if (all && today) {
+      return {
+        activeBranchesCount: activeBranches,
+        todayOrdersCount: today.count,
+        totalValidOrdersCount: all.count,
+        activeQueueOrdersCount: activeQueue.length,
+        todayActiveQueueCount: todayActiveQueue.length,
+        totalVolume: all.volume,
+        paidVolume: all.paidVolume,
+        todayVolume: today.volume,
+        liveFeedOrders: feed,
+        dineInCount: all.dineInCount,
+        todayDineInCount: today.dineInCount,
+        cashCount: all.cashCount,
+        todayCashCount: today.cashCount,
+        cashCollected: all.cashCollected,
+        todayCashCollected: today.cashCollected,
+        onlineCount: all.onlineCount,
+        todayOnlineCount: today.onlineCount,
+        onlineCollected: all.onlineCollected,
+        todayOnlineCollected: today.onlineCollected,
+      };
+    }
+
     return {
       activeBranchesCount: activeBranches,
       todayOrdersCount: todayValid.length,
@@ -342,7 +387,7 @@ export const DashboardPage: React.FC = () => {
       onlineCollected: sumOnlineCollected,
       todayOnlineCollected: sumTodayOnlineCollected,
     };
-  }, [filteredBranches, filteredOrders]);
+  }, [filteredBranches, filteredOrders, orderSummary]);
 
   // Derive checklist completion strictly from real loaded data
   const hasBranch = branches.length > 0;
