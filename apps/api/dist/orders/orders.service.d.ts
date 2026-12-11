@@ -39,8 +39,8 @@ export declare class OrdersService {
                 product: {
                     id: string;
                     name: string;
-                    translations: Prisma.JsonValue;
                     imageUrl: string | null;
+                    translations: Prisma.JsonValue;
                 };
             } & {
                 id: string;
@@ -102,8 +102,8 @@ export declare class OrdersService {
                 product: {
                     id: string;
                     name: string;
-                    translations: Prisma.JsonValue;
                     imageUrl: string | null;
+                    translations: Prisma.JsonValue;
                 };
             } & {
                 id: string;
@@ -165,8 +165,8 @@ export declare class OrdersService {
             product: {
                 id: string;
                 name: string;
-                translations: Prisma.JsonValue;
                 imageUrl: string | null;
+                translations: Prisma.JsonValue;
             };
         } & {
             id: string;
@@ -385,8 +385,8 @@ export declare class OrdersService {
                 product: {
                     id: string;
                     name: string;
-                    translations: Prisma.JsonValue;
                     imageUrl: string | null;
+                    translations: Prisma.JsonValue;
                 };
             } & {
                 id: string;
@@ -432,6 +432,7 @@ export declare class OrdersService {
         enableUpi: boolean;
         upiId: any;
         upiName: any;
+        upiType: any;
         enableTax: boolean;
         taxRate: any;
         gstNumber: any;
@@ -442,6 +443,7 @@ export declare class OrdersService {
         enableUpi: any;
         upiId: any;
         upiName: any;
+        upiType: any;
         enableTax: any;
         taxRate: any;
         gstNumber: any;

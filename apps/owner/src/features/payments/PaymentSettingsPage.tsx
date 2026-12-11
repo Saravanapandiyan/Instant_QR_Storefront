@@ -16,7 +16,7 @@ import { Button, toast } from '../../components/ui';
 import { useScope } from '../../hooks/useScope';
 import { useBranches } from '../branches/hooks/useBranches';
 import { usePermissions } from '../../hooks/usePermissions';
-import { paymentsApi } from './api/paymentsApi';
+import { paymentsApi, type UpiType } from './api/paymentsApi';
 
 interface ToggleSwitchProps {
   checked: boolean;
@@ -66,6 +66,7 @@ export const PaymentSettingsPage: React.FC = () => {
   const [enableUpi, setEnableUpi] = useState<boolean>(false);
   const [upiId, setUpiId] = useState<string>('');
   const [upiName, setUpiName] = useState<string>('');
+  const [upiType, setUpiType] = useState<UpiType>('');
   const [enableTax, setEnableTax] = useState<boolean>(false);
   const [taxRate, setTaxRate] = useState<number>(0);
   const [gstNumber, setGstNumber] = useState<string>('');
@@ -93,6 +94,7 @@ export const PaymentSettingsPage: React.FC = () => {
           setEnableUpi(Boolean(data.enableUpi));
           setUpiId(data.upiId || '');
           setUpiName(data.upiName || '');
+          setUpiType(data.upiType === 'PERSONAL' || data.upiType === 'MERCHANT' ? data.upiType : '');
           setEnableTax(Boolean(data.enableTax));
           setTaxRate(typeof data.taxRate === 'number' ? data.taxRate : 0);
           setGstNumber(data.gstNumber || '');
@@ -138,6 +140,7 @@ export const PaymentSettingsPage: React.FC = () => {
         enableUpi,
         upiId: upiId.trim(),
         upiName: upiName.trim() || selectedRestaurant?.name || '',
+        upiType,
         enableTax,
         taxRate: Number(taxRate || 0),
         gstNumber: gstNumber.trim(),
@@ -341,7 +344,7 @@ export const PaymentSettingsPage: React.FC = () => {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     <div>
                       <label className="block text-xs font-semibold text-text mb-1.5">
-                        Merchant UPI ID (VPA) <span className="text-danger">*</span>
+                        UPI ID (VPA) <span className="text-danger">*</span>
                       </label>
                       <input
                         type="text"
@@ -366,6 +369,57 @@ export const PaymentSettingsPage: React.FC = () => {
                         className="w-full min-h-10 md:min-h-0 px-3 py-2 text-sm bg-surface-2/60 border border-border rounded-xl text-text placeholder:text-muted/60 focus:outline-none focus:ring-1 focus:ring-primary"
                       />
                     </div>
+                  </div>
+
+                  {/* Personal or business UPI ID: decides what customers see at checkout */}
+                  <div>
+                    <p className="block text-xs font-semibold text-text mb-1.5">What kind of UPI ID is this?</p>
+                    <div role="radiogroup" aria-label="UPI ID type" className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {([
+                        {
+                          value: 'MERCHANT' as const,
+                          title: 'Business / Merchant',
+                          desc: 'From GPay for Business, PhonePe Business, Paytm Business, BharatPe or your bank. Customers get an "Open UPI app" button.',
+                        },
+                        {
+                          value: 'PERSONAL' as const,
+                          title: 'Personal',
+                          desc: 'Your own UPI ID (e.g. 98xxxxxx@ybl). UPI apps block "open app" links to personal IDs, so customers get "Save QR" and pay by scanning it from the gallery.',
+                        },
+                      ]).map((opt) => {
+                        const selected = upiType === opt.value;
+                        return (
+                          <button
+                            key={opt.value}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            disabled={controlsDisabled}
+                            onClick={() => setUpiType(opt.value)}
+                            className={`text-left p-3 rounded-xl border transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                              selected ? 'border-primary bg-primary-soft' : 'border-border bg-surface-2/60 hover:border-primary/50'
+                            }`}
+                          >
+                            <span className="flex items-center gap-2">
+                              <span
+                                className={`w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center ${
+                                  selected ? 'border-primary' : 'border-border'
+                                }`}
+                              >
+                                {selected && <span className="w-2 h-2 rounded-full bg-primary" />}
+                              </span>
+                              <span className={`text-sm font-semibold ${selected ? 'text-primary-soft-text' : 'text-text'}`}>{opt.title}</span>
+                            </span>
+                            <span className="block mt-1 pl-6 text-[11px] leading-snug text-muted">{opt.desc}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {!upiType && (
+                      <p className="mt-1.5 text-[11px] text-muted">
+                        Not chosen yet: customers see both the "Open UPI app" button and "Save QR".
+                      </p>
+                    )}
                   </div>
 
                   {/* Live Test UPI QR Preview (right after UPI inputs) */}

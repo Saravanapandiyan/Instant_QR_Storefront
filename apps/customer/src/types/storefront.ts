@@ -30,6 +30,8 @@ export interface StorefrontRestaurant {
     enableUpi?: boolean;
     upiId?: string;
     upiName?: string;
+    /** PERSONAL: no "Open UPI app" button (apps block it), "Save QR" instead. MERCHANT: button. */
+    upiType?: 'PERSONAL' | 'MERCHANT' | '';
     enableTax?: boolean;
     taxRate?: number;
     gstNumber?: string;

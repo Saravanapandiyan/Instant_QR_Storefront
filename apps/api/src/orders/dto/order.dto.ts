@@ -14,6 +14,7 @@ import {
   ArrayMaxSize,
   MaxLength,
   Matches,
+  IsIn,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { OrderType, PaymentMethod, OrderStatus, PaymentStatus } from '@prisma/client';
@@ -173,6 +174,12 @@ export class UpdatePaymentSettingsDto {
   @IsOptional()
   @IsString()
   upiName?: string;
+
+  /** PERSONAL: customers pay by scanning / saving the QR (UPI apps block "open app" links to personal IDs).
+   *  MERCHANT: business UPI ID, the "Open UPI app" button works. Empty: not chosen yet (both shown). */
+  @IsOptional()
+  @IsIn(['PERSONAL', 'MERCHANT', ''])
+  upiType?: 'PERSONAL' | 'MERCHANT' | '';
 
   @IsOptional()
   @IsBoolean()

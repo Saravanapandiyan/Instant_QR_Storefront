@@ -17,8 +17,8 @@ export declare class CategoriesService {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        sortOrder: number;
         translations: import("@prisma/client/runtime/library").JsonValue | null;
+        sortOrder: number;
     }>;
     findAllByRestaurant(restaurantId: string, userId: string): Promise<({
         _count: {
@@ -35,8 +35,8 @@ export declare class CategoriesService {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        sortOrder: number;
         translations: import("@prisma/client/runtime/library").JsonValue | null;
+        sortOrder: number;
     })[]>;
     findOneFor(id: string, userId: string): Promise<{
         id: string;
@@ -49,8 +49,8 @@ export declare class CategoriesService {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        sortOrder: number;
         translations: import("@prisma/client/runtime/library").JsonValue | null;
+        sortOrder: number;
     }>;
     findOne(id: string): Promise<{
         id: string;
@@ -63,8 +63,8 @@ export declare class CategoriesService {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        sortOrder: number;
         translations: import("@prisma/client/runtime/library").JsonValue | null;
+        sortOrder: number;
     }>;
     update(id: string, updateDto: UpdateCategoryDto, userId: string): Promise<{
         id: string;
@@ -77,8 +77,8 @@ export declare class CategoriesService {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        sortOrder: number;
         translations: import("@prisma/client/runtime/library").JsonValue | null;
+        sortOrder: number;
     }>;
     remove(id: string, userId: string): Promise<{
         id: string;
@@ -91,7 +91,7 @@ export declare class CategoriesService {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        sortOrder: number;
         translations: import("@prisma/client/runtime/library").JsonValue | null;
+        sortOrder: number;
     }>;
 }

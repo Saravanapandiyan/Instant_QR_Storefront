@@ -41,6 +41,7 @@ export declare class UpdatePaymentSettingsDto {
     enableUpi?: boolean;
     upiId?: string;
     upiName?: string;
+    upiType?: 'PERSONAL' | 'MERCHANT' | '';
     enableTax?: boolean;
     taxRate?: number;
     gstNumber?: string;

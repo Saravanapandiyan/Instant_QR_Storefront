@@ -26,8 +26,8 @@ export declare class OrdersController {
                 product: {
                     id: string;
                     name: string;
-                    translations: import("@prisma/client/runtime/library").JsonValue;
                     imageUrl: string | null;
+                    translations: import("@prisma/client/runtime/library").JsonValue;
                 };
             } & {
                 id: string;
@@ -89,8 +89,8 @@ export declare class OrdersController {
                 product: {
                     id: string;
                     name: string;
-                    translations: import("@prisma/client/runtime/library").JsonValue;
                     imageUrl: string | null;
+                    translations: import("@prisma/client/runtime/library").JsonValue;
                 };
             } & {
                 id: string;
@@ -170,8 +170,8 @@ export declare class OrdersController {
             product: {
                 id: string;
                 name: string;
-                translations: import("@prisma/client/runtime/library").JsonValue;
                 imageUrl: string | null;
+                translations: import("@prisma/client/runtime/library").JsonValue;
             };
         } & {
             id: string;
@@ -363,8 +363,8 @@ export declare class OrdersController {
                 product: {
                     id: string;
                     name: string;
-                    translations: import("@prisma/client/runtime/library").JsonValue;
                     imageUrl: string | null;
+                    translations: import("@prisma/client/runtime/library").JsonValue;
                 };
             } & {
                 id: string;
@@ -410,6 +410,7 @@ export declare class OrdersController {
         enableUpi: boolean;
         upiId: any;
         upiName: any;
+        upiType: any;
         enableTax: boolean;
         taxRate: any;
         gstNumber: any;
@@ -420,6 +421,7 @@ export declare class OrdersController {
         enableUpi: any;
         upiId: any;
         upiName: any;
+        upiType: any;
         enableTax: any;
         taxRate: any;
         gstNumber: any;

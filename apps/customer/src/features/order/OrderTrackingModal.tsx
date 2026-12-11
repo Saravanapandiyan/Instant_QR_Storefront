@@ -1,5 +1,6 @@
 import { OrderReadyAlert } from './OrderReadyAlert';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { SaveUpiQrButton, showOpenUpiApp, showSaveUpiQr, type UpiType } from '../../components/SaveUpiQrButton';
 import {
   Clock,
   ChefHat,
@@ -44,6 +45,7 @@ interface OrderTrackingModalProps {
     upiId: string;
     payeeName: string;
     restaurantName: string;
+    upiType?: UpiType;
   } | null;
 }
 
@@ -62,6 +64,7 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
   const [showReceipt, setShowReceipt] = useState<boolean>(false);
   const [now, setNow] = useState<number>(Date.now());
   const [loadError, setLoadError] = useState<string | null>(null);
+  const payQrRef = useRef<HTMLDivElement | null>(null);
 
   // Second tick for smooth countdown
   useEffect(() => {
@@ -567,6 +570,7 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
 
             {upiLink && upiPayment && (
               <div className="pt-1 flex flex-col items-center gap-2.5">
+                {showOpenUpiApp(upiPayment.upiType) && (
                 <a
                   href={upiLink}
                   className="w-full min-h-11 py-2.5 px-3 rounded-xl font-bold text-xs text-center flex items-center justify-center gap-2 cursor-pointer shadow-sm active:scale-[0.99] transition-transform"
@@ -579,13 +583,24 @@ export const OrderTrackingModal: React.FC<OrderTrackingModalProps> = ({
                   <span>Pay ₹{totalDue} by UPI</span>
                   <ExternalLink className="w-3.5 h-3.5 opacity-80" />
                 </a>
-                <div className="p-3 bg-white rounded-2xl border border-zinc-200 shadow-xs flex flex-col items-center">
+                )}
+                <div ref={payQrRef} className="p-3 bg-white rounded-2xl border border-zinc-200 shadow-xs flex flex-col items-center">
                   <QRCodeSVG value={upiLink} size={150} level="M" includeMargin={false} />
                   <p className="mt-2 text-[11px] font-bold text-zinc-900 text-center">
-                    Or scan to pay ₹{totalDue}
+                    {showOpenUpiApp(upiPayment.upiType) ? 'Or scan' : 'Scan'} to pay ₹{totalDue}
                   </p>
                   <p className="text-[10px] text-zinc-500 text-center">Google Pay • PhonePe • Paytm • BHIM</p>
                 </div>
+                {showSaveUpiQr(upiPayment.upiType) && (
+                  <SaveUpiQrButton
+                    qrRef={payQrRef}
+                    payeeName={upiPayment.payeeName}
+                    amountLabel={`₹${totalDue}`}
+                    upiId={upiPayment.upiId}
+                    fileName={`upi-order-${order.orderNumber}.png`}
+                    variant={showOpenUpiApp(upiPayment.upiType) ? 'outline' : 'solid'}
+                  />
+                )}
                 <p className="text-[10px] font-mono text-amber-800/90 dark:text-amber-300/90 text-center break-all">
                   UPI ID: {upiPayment.upiId}
                 </p>

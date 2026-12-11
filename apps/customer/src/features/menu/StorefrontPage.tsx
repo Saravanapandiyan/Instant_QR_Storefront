@@ -46,6 +46,7 @@ import { useStorefrontTheme } from '../../store/useStorefrontTheme.ts';
 import { useCartStore } from '../../store/useCartStore.ts';
 import { DishDetailModal } from './DishDetailModal.tsx';
 import { OrderTrackingModal } from '../order/OrderTrackingModal.tsx';
+import { SaveUpiQrButton, showOpenUpiApp, showSaveUpiQr, type UpiType } from '../../components/SaveUpiQrButton';
 import { MyOrdersModal } from '../order/MyOrdersModal.tsx';
 import { QRScannerModal } from '../landing/QRScannerModal.tsx';
 import { CustomerHelpDrawer } from '../help/CustomerHelpDrawer.tsx';
@@ -151,6 +152,8 @@ export function StorefrontPage() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isLangMenuOpen, setIsLangMenuOpen] = useState(false);
   const langMenuRef = useRef<HTMLDivElement | null>(null);
+  // The checkout UPI QR, for "Save QR" (personal UPI IDs)
+  const checkoutQrRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!isLangMenuOpen) return;
@@ -648,6 +651,7 @@ export function StorefrontPage() {
           upiId: String(paymentConfig.upiId),
           payeeName: String(paymentConfig.upiName || restaurant.name || 'Restaurant'),
           restaurantName: restaurant.name || '',
+          upiType: (paymentConfig.upiType === 'PERSONAL' || paymentConfig.upiType === 'MERCHANT' ? paymentConfig.upiType : '') as UpiType,
         }
       : null;
 
@@ -2111,6 +2115,7 @@ export function StorefrontPage() {
 
                   {/* Dynamic UPI QR Code */}
                   <div
+                    ref={checkoutQrRef}
                     className={`p-3 bg-white rounded-2xl border border-zinc-200 shadow-xs flex flex-col items-center transition-all ${
                       !isFormValid ? 'opacity-30 grayscale pointer-events-none select-none' : ''
                     }`}
@@ -2148,7 +2153,7 @@ export function StorefrontPage() {
 
                   {/* 1-Tap Mobile UPI Intent Trigger Button */}
                   <div className="w-full space-y-1">
-                    {isFormValid ? (
+                    {!showOpenUpiApp(upiPayment?.upiType) ? null : isFormValid ? (
                       <a
                         href={upiUrl}
                         className="w-full py-2.5 px-3 rounded-xl font-bold text-xs transition-all text-center flex items-center justify-center gap-2 cursor-pointer border shadow-xs active:scale-[0.99]"
@@ -2173,11 +2178,24 @@ export function StorefrontPage() {
                         <span>Open UPI App to Pay {currencySymbol}{grandTotal}</span>
                       </button>
                     )}
-                    <p className="text-[10px] text-center" style={{ color: 'var(--sf-muted)' }}>
-                      {isFormValid
-                        ? 'On mobile: Tap above to open your UPI app, or scan the QR code above.'
-                        : 'Complete mandatory fields above to enable payment.'}
-                    </p>
+                    {showOpenUpiApp(upiPayment?.upiType) && (
+                      <p className="text-[10px] text-center" style={{ color: 'var(--sf-muted)' }}>
+                        {isFormValid
+                          ? 'On mobile: Tap above to open your UPI app, or scan the QR code above.'
+                          : 'Complete mandatory fields above to enable payment.'}
+                      </p>
+                    )}
+                    {/* Personal UPI IDs: UPI apps block "open app" links, so save the QR and scan it from the gallery */}
+                    {upiPayment && showSaveUpiQr(upiPayment.upiType) && (
+                      <SaveUpiQrButton
+                        qrRef={checkoutQrRef}
+                        payeeName={upiPayment.payeeName}
+                        amountLabel={`${currencySymbol}${grandTotal}`}
+                        upiId={upiPayment.upiId}
+                        disabled={!isFormValid}
+                        variant={showOpenUpiApp(upiPayment.upiType) ? 'outline' : 'solid'}
+                      />
+                    )}
                   </div>
                 </div>
               )}

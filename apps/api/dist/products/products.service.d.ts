@@ -32,11 +32,11 @@ export declare class ProductsService {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        translations: Prisma.JsonValue | null;
         categoryId: string;
         basePrice: Prisma.Decimal;
         imageUrl: string | null;
         imageCredit: Prisma.JsonValue | null;
+        translations: Prisma.JsonValue | null;
     }) | {
         aiImage: QueueResult;
         category: {
@@ -52,11 +52,11 @@ export declare class ProductsService {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        translations: Prisma.JsonValue | null;
         categoryId: string;
         basePrice: Prisma.Decimal;
         imageUrl: string | null;
         imageCredit: Prisma.JsonValue | null;
+        translations: Prisma.JsonValue | null;
     }>;
     findAllByRestaurant(userId: string, restaurantId: string, query?: {
         categoryId?: string;
@@ -86,11 +86,11 @@ export declare class ProductsService {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        translations: Prisma.JsonValue | null;
         categoryId: string;
         basePrice: Prisma.Decimal;
         imageUrl: string | null;
         imageCredit: Prisma.JsonValue | null;
+        translations: Prisma.JsonValue | null;
     })[] | {
         data: ({
             category: {
@@ -115,11 +115,11 @@ export declare class ProductsService {
             deletedAt: Date | null;
             deletedBy: string | null;
             restaurantId: string;
-            translations: Prisma.JsonValue | null;
             categoryId: string;
             basePrice: Prisma.Decimal;
             imageUrl: string | null;
             imageCredit: Prisma.JsonValue | null;
+            translations: Prisma.JsonValue | null;
         })[];
         meta: {
             total: number;
@@ -151,11 +151,11 @@ export declare class ProductsService {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        translations: Prisma.JsonValue | null;
         categoryId: string;
         basePrice: Prisma.Decimal;
         imageUrl: string | null;
         imageCredit: Prisma.JsonValue | null;
+        translations: Prisma.JsonValue | null;
     }>;
     findOne(id: string): Promise<{
         category: {
@@ -180,11 +180,11 @@ export declare class ProductsService {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        translations: Prisma.JsonValue | null;
         categoryId: string;
         basePrice: Prisma.Decimal;
         imageUrl: string | null;
         imageCredit: Prisma.JsonValue | null;
+        translations: Prisma.JsonValue | null;
     }>;
     update(id: string, updateDto: UpdateProductDto, file: Express.Multer.File | undefined, userId: string): Promise<({
         category: {
@@ -209,11 +209,11 @@ export declare class ProductsService {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        translations: Prisma.JsonValue | null;
         categoryId: string;
         basePrice: Prisma.Decimal;
         imageUrl: string | null;
         imageCredit: Prisma.JsonValue | null;
+        translations: Prisma.JsonValue | null;
     }) | {
         aiImage: QueueResult;
         category: {
@@ -237,11 +237,11 @@ export declare class ProductsService {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        translations: Prisma.JsonValue | null;
         categoryId: string;
         basePrice: Prisma.Decimal;
         imageUrl: string | null;
         imageCredit: Prisma.JsonValue | null;
+        translations: Prisma.JsonValue | null;
     }>;
     remove(id: string, userId: string): Promise<{
         id: string;
@@ -253,10 +253,10 @@ export declare class ProductsService {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        translations: Prisma.JsonValue | null;
         categoryId: string;
         basePrice: Prisma.Decimal;
         imageUrl: string | null;
         imageCredit: Prisma.JsonValue | null;
+        translations: Prisma.JsonValue | null;
     }>;
 }

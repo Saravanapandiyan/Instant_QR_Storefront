@@ -136,8 +136,8 @@ export declare class RestaurantsService {
             deletedAt: Date | null;
             deletedBy: string | null;
             restaurantId: string;
-            sortOrder: number;
             translations: import("@prisma/client/runtime/library").JsonValue | null;
+            sortOrder: number;
         }[];
         _count: {
             branches: number;
@@ -247,8 +247,8 @@ export declare class RestaurantsService {
             deletedAt: Date | null;
             deletedBy: string | null;
             restaurantId: string;
-            sortOrder: number;
             translations: import("@prisma/client/runtime/library").JsonValue | null;
+            sortOrder: number;
         }[];
         _count: {
             branches: number;

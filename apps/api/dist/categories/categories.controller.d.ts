@@ -15,8 +15,8 @@ export declare class CategoriesController {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        sortOrder: number;
         translations: import("@prisma/client/runtime/library").JsonValue | null;
+        sortOrder: number;
     }>;
     findAllByRestaurant(restaurantId: string, user: any): Promise<({
         _count: {
@@ -33,8 +33,8 @@ export declare class CategoriesController {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        sortOrder: number;
         translations: import("@prisma/client/runtime/library").JsonValue | null;
+        sortOrder: number;
     })[]>;
     findOne(id: string, user: any): Promise<{
         id: string;
@@ -47,8 +47,8 @@ export declare class CategoriesController {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        sortOrder: number;
         translations: import("@prisma/client/runtime/library").JsonValue | null;
+        sortOrder: number;
     }>;
     update(id: string, updateCategoryDto: UpdateCategoryDto, user: any): Promise<{
         id: string;
@@ -61,8 +61,8 @@ export declare class CategoriesController {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        sortOrder: number;
         translations: import("@prisma/client/runtime/library").JsonValue | null;
+        sortOrder: number;
     }>;
     remove(id: string, user: any): Promise<{
         id: string;
@@ -75,7 +75,7 @@ export declare class CategoriesController {
         deletedAt: Date | null;
         deletedBy: string | null;
         restaurantId: string;
-        sortOrder: number;
         translations: import("@prisma/client/runtime/library").JsonValue | null;
+        sortOrder: number;
     }>;
 }

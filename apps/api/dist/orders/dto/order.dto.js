@@ -212,6 +212,7 @@ class UpdatePaymentSettingsDto {
     enableUpi;
     upiId;
     upiName;
+    upiType;
     enableTax;
     taxRate;
     gstNumber;
@@ -237,6 +238,11 @@ __decorate([
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], UpdatePaymentSettingsDto.prototype, "upiName", void 0);
+__decorate([
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsIn)(['PERSONAL', 'MERCHANT', '']),
+    __metadata("design:type", String)
+], UpdatePaymentSettingsDto.prototype, "upiType", void 0);
 __decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsBoolean)(),
